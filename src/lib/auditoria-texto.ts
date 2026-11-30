@@ -40,6 +40,9 @@ const ENTIDADES: Record<string, string> = {
   emergencia_guardia: 'el parte de guardia de Emergencia',
   emergency_profile: 'el perfil clínico de Emergencia',
   hematology_profile: 'el perfil clínico de Hematología',
+  cardiologia_guardia: 'el parte de guardia de Cardiología',
+  cardiologia_pase: 'el pase de visita de Cardiología',
+  gfr_record: 'registro de FEVI / TFG',
   viral_serology: 'los marcadores virales',
 }
 
@@ -406,6 +409,43 @@ export function describirRegistro(log: {
         detalle: unir(log.reason && log.reason, cambios.join(' · ')),
       }
     }
+
+    case 'cardiologia_guardia:update':
+      return {
+        que: 'Actualizó la Entrega de Guardia de Cardiología',
+        detalle: unir(
+          log.reason ? log.reason : null,
+          n.mode === 'auto' ? 'Cálculo automático' : n.mode === 'manual' ? 'Ajuste manual' : null,
+          lleno(n.fecha) && `Guardia: ${String(n.fecha)}`,
+          typeof n.vistos === 'number' && `Vistos: ${n.vistos}`
+        ),
+      }
+
+    case 'cardiologia_pase:create':
+    case 'cardiologia_pase:update':
+      return {
+        que:
+          log.action === 'create'
+            ? 'Registró paciente en Pase de Visita de Cardiología'
+            : 'Actualizó Pase de Visita de Cardiología',
+        detalle: unir(
+          log.reason ? log.reason : null,
+          lleno(n.areaGrupo) && `Área: ${String(n.areaGrupo)}`,
+          lleno(n.fevi) && `FEVI: ${String(n.fevi)}%`,
+          lleno(n.consentimiento) && `Nota/Consent.: ${cortar(String(n.consentimiento), 60)}`,
+          lleno(n.pendientesDestacados) && `Pendientes: ${cortar(String(n.pendientesDestacados), 70)}`
+        ),
+      }
+
+    case 'gfr_record:create':
+      return {
+        que: lleno(n.fevi) ? 'Registró valor de FEVI (%)' : 'Registró valor de TFG',
+        detalle: lleno(n.fevi)
+          ? `FEVI: ${String(n.fevi)}%`
+          : lleno(n.tfg)
+            ? `TFG: ${String(n.tfg)} mL/min/1.73m²`
+            : '',
+      }
 
     case 'viral_serology:update':
       return {

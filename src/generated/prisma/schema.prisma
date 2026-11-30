@@ -27,6 +27,7 @@ enum InterfaceMode {
   EMERGENCIA
   HEMATOLOGIA
   HEMODIALISIS
+  CARDIOLOGIA
 }
 
 enum PlanStatus {

@@ -181,15 +181,21 @@ export async function resolverNotaImportante(formData: FormData): Promise<void> 
   revalidatePath(`/dashboard/paciente/${episodeId}`)
 }
 
-// ─── 3. TASA DE FILTRACIÓN GLOMERULAR (TFG) ───
+// ─── 3. TASA DE FILTRACIÓN GLOMERULAR (TFG) / FEVI (%) ───
 export async function registrarTFG(formData: FormData): Promise<void> {
   const episodeId = String(formData.get('episodeId') ?? '')
   const { userId, role, email, episode } = await exigirPermiso(episodeId, 'registrar')
 
+  const metricLabel = String(formData.get('metricLabel') ?? 'TFG').trim().toUpperCase()
+  const esFevi = metricLabel === 'FEVI'
   const valorStr = String(formData.get('gfr') ?? '').trim()
   const gfr = parseFloat(valorStr)
 
-  if (isNaN(gfr) || gfr < 0 || gfr > 300) {
+  if (esFevi) {
+    if (isNaN(gfr) || gfr < 0 || gfr > 100) {
+      volverAlExpediente(episodeId, 'Escribe un valor de FEVI válido (0 a 100%)')
+    }
+  } else if (isNaN(gfr) || gfr < 0 || gfr > 300) {
     volverAlExpediente(episodeId, 'Escribe un valor de TFG válido (0 a 300 mL/min/1.73m²)')
   }
 
@@ -209,11 +215,12 @@ export async function registrarTFG(formData: FormData): Promise<void> {
     entityId: reg.id,
     patientId: episode.patientId,
     episodeId,
-    newValue: { tfg: gfr },
-    reason: 'Registro de valor de TFG',
+    newValue: esFevi ? { fevi: gfr, recordedBy: email, actorRole: role } : { tfg: gfr },
+    reason: esFevi ? 'Registro de valor de FEVI (%)' : 'Registro de valor de TFG',
   })
 
   revalidatePath(`/dashboard/paciente/${episodeId}`)
+  revalidatePath('/dashboard')
 }
 
 // ─── 4. REPORTES DE LABORATORIO ───

@@ -83,6 +83,23 @@ async function main() {
     },
   })
 
+  const residenciaCardiologia = await prisma.residency.upsert({
+    where: { slug: 'cardiologia' },
+    update: {},
+    create: {
+      name: 'Residencia de Cardiología',
+      slug: 'cardiologia',
+      specialty: 'Cardiología Clínica / UCI Coronaria',
+      interfaceMode: 'CARDIOLOGIA',
+      planName: 'Plan Residencia Mensual',
+      monthlyPriceUsd: 49,
+      maxActiveUsers: 40,
+      planStatus: 'ACTIVE',
+      subscriptionEndsAt: en30Dias,
+      billingContactEmail: 'admin.cardio@hospital.test',
+    },
+  })
+
   await prisma.user.createMany({
     data: [
       { email: 'superadmin@nexo.test', passwordHash, fullName: 'Propietario NEXO', role: 'SUPERADMIN' },
@@ -102,6 +119,9 @@ async function main() {
       // Usuarios demo para la nueva residencia de Hemodiálisis Ambulatoria
       { email: 'admin.hd@hospital.test', passwordHash, fullName: 'Admin Hemodiálisis', role: 'ADMIN', residencyId: residenciaHemodialisis.id },
       { email: 'hd@hospital.test', passwordHash, fullName: 'Dra. Patricia Vargas (Hemodiálisis)', role: 'DOCTOR', residencyId: residenciaHemodialisis.id },
+      // Usuarios demo para la residencia de Cardiología
+      { email: 'admin.cardio@hospital.test', passwordHash, fullName: 'Admin Cardiología', role: 'ADMIN', residencyId: residenciaCardiologia.id },
+      { email: 'cardio@hospital.test', passwordHash, fullName: 'Dr. Marcos Herrera (Cardiología)', role: 'DOCTOR', residencyId: residenciaCardiologia.id },
     ],
     skipDuplicates: true,
   })

@@ -1,9 +1,19 @@
 'use server'
 
 import { prisma } from '@/lib/prisma'
+import type { Prisma } from '@/generated/prisma'
 import { logAudit } from '@/lib/audit'
 import { ROLES_CLINICOS } from '@/lib/permisos'
-import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
+import {
+  fusionarSurgicalStatsExtra,
+  obtenerContextoResidencia,
+  verificarEscrituraResidencia,
+} from '@/lib/tenant'
+import {
+  AREAS_CARDIOLOGIA,
+  extraerCardiologiaPaseMap,
+  type AreaCardiologia,
+} from '@/lib/cardiologia-constants'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 
@@ -225,6 +235,81 @@ export async function crearPaciente(formData: FormData) {
         actorRole: String(ctx.user.role),
       },
       reason: 'Perfil inicial de Hematología creado al ingresar paciente',
+    })
+  } else if (ctx.interfaceMode === 'CARDIOLOGIA') {
+    const areaRaw = String(formData.get('cardioArea') ?? '').trim()
+    const areaGrupo: AreaCardiologia = AREAS_CARDIOLOGIA.includes(areaRaw as AreaCardiologia)
+      ? (areaRaw as AreaCardiologia)
+      : serviceType === 'interconsulta'
+        ? 'Observación'
+        : 'UCI'
+    const feviRaw = String(formData.get('cardioFevi') ?? '').trim()
+    const feviVal = feviRaw ? parseFloat(feviRaw) : null
+    const consentimiento = String(formData.get('cardioConsentimiento') ?? '').trim()
+    const indicacionesVigilancia =
+      String(formData.get('cardioVigilancia') ?? '').trim() || 'Vigilar TA, FR, FC, SAT'
+    const pendientesDestacados = String(formData.get('cardioPendientes') ?? '').trim()
+
+    if (feviVal !== null && Number.isFinite(feviVal) && feviVal >= 0 && feviVal <= 100) {
+      const regFevi = await prisma.gfrRecord.create({
+        data: {
+          episodeId,
+          value: feviVal,
+          recordedBy: ctx.user.email,
+        },
+      })
+      await logAudit({
+        actorId: ctx.user.id,
+        actorRole: String(ctx.user.role),
+        action: 'create',
+        entity: 'gfr_record',
+        entityId: regFevi.id,
+        patientId: nuevoPaciente.id,
+        episodeId,
+        newValue: { fevi: feviVal, recordedBy: ctx.user.email, actorRole: String(ctx.user.role) },
+        reason: 'Registro de valor de FEVI (%) al ingresar paciente',
+      })
+    }
+
+    const prevMap = extraerCardiologiaPaseMap(ctx.residency.surgicalStatsExtra)
+    const metaCardio = {
+      areaGrupo,
+      consentimiento,
+      indicacionesVigilancia,
+      pendientesDestacados,
+      updatedBy: ctx.user.email,
+      updatedByName: ctx.user.fullName || ctx.user.email,
+      updatedByRole: String(ctx.user.role),
+      updatedAt: new Date().toISOString(),
+    }
+
+    await prisma.residency.update({
+      where: { id: ctx.residency.id },
+      data: {
+        surgicalStatsExtra: fusionarSurgicalStatsExtra(ctx.residency.surgicalStatsExtra, {
+          cardiologiaPase: {
+            ...prevMap,
+            [episodeId]: metaCardio,
+          },
+        }) as Prisma.InputJsonValue,
+      },
+    })
+
+    initialSpecialtyMeta = {
+      ...metaCardio,
+      fevi: feviVal !== null && Number.isFinite(feviVal) ? feviVal : null,
+    }
+
+    await logAudit({
+      actorId: ctx.user.id,
+      actorRole: String(ctx.user.role),
+      action: 'create',
+      entity: 'cardiologia_pase',
+      entityId: episodeId,
+      patientId: nuevoPaciente.id,
+      episodeId,
+      newValue: initialSpecialtyMeta,
+      reason: 'Perfil inicial de Cardiología creado al ingresar paciente',
     })
   }
 

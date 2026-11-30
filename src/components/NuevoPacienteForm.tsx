@@ -5,6 +5,7 @@ import { crearPaciente } from '@/app/dashboard/nuevo-paciente/actions'
 import Link from 'next/link'
 import { ESPECIALIDADES_EMERGENCIA, NIVELES_TRIAJE_EMERGENCIA } from '@/lib/emergencia-constants'
 import { FRECUENCIAS_SIGNOS_HEMA } from '@/lib/hematologia-constants'
+import { AREAS_CARDIOLOGIA } from '@/lib/cardiologia-constants'
 
 const ESPECIALIDADES = [
   'Unidad de Cuidados Intensivos (UCI)',
@@ -35,6 +36,7 @@ export function NuevoPacienteForm({
 }) {
   const esEmergencia = interfaceMode === 'EMERGENCIA'
   const esHematologia = interfaceMode === 'HEMATOLOGIA'
+  const esCardiologia = interfaceMode === 'CARDIOLOGIA'
 
   const [tipoGuardia, setTipoGuardia] = useState<'propio' | 'interconsulta'>(tipoInicial)
   const [deptoSeleccionado, setDeptoSeleccionado] = useState('')
@@ -52,14 +54,18 @@ export function NuevoPacienteForm({
                 ? `Ingreso a Emergencia · ${residencyName}`
                 : esHematologia
                   ? `Ingreso a Hematología · ${residencyName}`
-                  : 'Ingreso a NEXO'}
+                  : esCardiologia
+                    ? `Ingreso a Cardiología · ${residencyName}`
+                    : 'Ingreso a NEXO'}
             </h1>
             <p className="text-sm text-slate-500">
               {esEmergencia
                 ? 'Registra un paciente atendido en Emergencia o una interconsulta solicitada.'
                 : esHematologia
                   ? 'Registra un paciente en Sala de Hematología o una interconsulta hematológica.'
-                  : 'Seleccione el tipo de paciente para abrir el registro en la guardia.'}
+                  : esCardiologia
+                    ? 'Registra un paciente en Cardiología (UCI, Planta, Observación) o una interconsulta cardiológica.'
+                    : 'Seleccione el tipo de paciente para abrir el registro en la guardia.'}
             </p>
           </div>
           <Link href="/dashboard" className="text-sm text-blue-600 hover:underline font-medium shrink-0">
@@ -81,7 +87,9 @@ export function NuevoPacienteForm({
               ? 'Paciente Propio (Emergencia)'
               : esHematologia
                 ? 'Paciente en Hematología'
-                : 'Paciente Propio (Sala)'}
+                : esCardiologia
+                  ? 'Paciente en Cardiología'
+                  : 'Paciente Propio (Sala)'}
           </button>
           <button
             type="button"
@@ -194,7 +202,9 @@ export function NuevoPacienteForm({
                   ? '2. Datos del Ingreso a Emergencia'
                   : esHematologia
                     ? '2. Datos del Ingreso a Hematología'
-                    : '2. Datos del Ingreso a Sala'
+                    : esCardiologia
+                      ? '2. Datos del Ingreso a Cardiología'
+                      : '2. Datos del Ingreso a Sala'
                 : '2. Datos de la Interconsulta'}
             </h2>
 
@@ -517,6 +527,77 @@ export function NuevoPacienteForm({
             </div>
           )}
 
+          {/* CAMPOS ESPECÍFICOS INICIALES PARA CARDIOLOGÍA */}
+          {esCardiologia && (
+            <div className="bg-rose-50/40 border border-rose-200 rounded-xl p-4 space-y-4">
+              <h2 className="text-base font-bold text-rose-950 border-b border-rose-200 pb-2">
+                Datos Iniciales de Cardiología (Opcional)
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Área en Pase de Visita
+                  </label>
+                  <select
+                    name="cardioArea"
+                    defaultValue={tipoGuardia === 'interconsulta' ? 'Observación' : 'UCI'}
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                  >
+                    {AREAS_CARDIOLOGIA.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    FEVI (%) Inicial
+                  </label>
+                  <input
+                    name="cardioFevi"
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    max={100}
+                    placeholder="Ej. 47"
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900 tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Consentimiento / Nota Breve
+                  </label>
+                  <input
+                    name="cardioConsentimiento"
+                    placeholder="Ej. Consentimiento firmado VMI"
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Vigilancia / Indicaciones
+                  </label>
+                  <input
+                    name="cardioVigilancia"
+                    defaultValue="Vigilar TA, FR, FC, SAT"
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Pendientes Destacados
+                  </label>
+                  <input
+                    name="cardioPendientes"
+                    placeholder="Ej. ECO TT, Hemocultivo..."
+                    className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* SECCIÓN 3: Diagnósticos */}
           <div>
             <h2 className="text-lg font-semibold text-slate-700 mb-4 border-b pb-2 mt-6">3. Diagnósticos</h2>
@@ -572,7 +653,9 @@ export function NuevoPacienteForm({
                   ? 'Guardar Paciente Propio'
                   : esHematologia
                     ? 'Guardar Paciente en Hematología'
-                    : 'Guardar Paciente de Sala'}
+                    : esCardiologia
+                      ? 'Guardar Paciente en Cardiología'
+                      : 'Guardar Paciente de Sala'}
             </button>
           </div>
         </form>

@@ -15,6 +15,12 @@ import {
   HEMODIALISIS_DEMO_PASSWORD,
   asegurarResidenciaHemodialisisDemo,
 } from '@/lib/hemodialisis-bootstrap'
+import {
+  CARDIOLOGIA_DEMO_ADMIN_EMAIL,
+  CARDIOLOGIA_DEMO_DOCTOR_EMAIL,
+  CARDIOLOGIA_DEMO_PASSWORD,
+  asegurarResidenciaCardiologiaDemo,
+} from '@/lib/cardiologia-bootstrap'
 
 const VENTANA_BLOQUEO_MS = 15 * 60 * 1000
 const MAX_INTENTOS_POR_IP = 20
@@ -94,6 +100,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           String(credentials.password) === HEMODIALISIS_DEMO_PASSWORD
         ) {
           const inicializado = await asegurarResidenciaHemodialisisDemo()
+          if (inicializado) {
+            user = await prisma.user.findFirst({
+              where: { email: { equals: emailInput, mode: 'insensitive' } },
+            })
+          }
+        }
+
+        if (
+          !user &&
+          (emailInput === CARDIOLOGIA_DEMO_ADMIN_EMAIL ||
+            emailInput === CARDIOLOGIA_DEMO_DOCTOR_EMAIL) &&
+          String(credentials.password) === CARDIOLOGIA_DEMO_PASSWORD
+        ) {
+          const inicializado = await asegurarResidenciaCardiologiaDemo()
           if (inicializado) {
             user = await prisma.user.findFirst({
               where: { email: { equals: emailInput, mode: 'insensitive' } },

@@ -137,7 +137,9 @@ export default async function SuscripcionPage({
                           ? 'Hematología'
                           : interfaceModeStr === 'HEMODIALISIS'
                             ? 'Unidad de Hemodiálisis'
-                            : 'Hospitalización / Nefrología'}
+                            : interfaceModeStr === 'CARDIOLOGIA'
+                              ? 'Cardiología'
+                              : 'Hospitalización / Nefrología'}
             </p>
           </div>
 

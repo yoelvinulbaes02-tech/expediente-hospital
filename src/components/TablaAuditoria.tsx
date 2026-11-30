@@ -16,6 +16,7 @@ export type AuditItem = {
   actorId: string
   actorRole: string
   actorName: string
+  residencyName?: string
   reason: string | null
   entryHash: string
   serverTs: string
@@ -51,18 +52,25 @@ export function TablaAuditoria({
   fechaDesde,
   fechaHasta,
   queryInicial,
+  resIdInicial = '',
+  residenciasFiltro = [],
+  mostrarResidencia = false,
   bloqueadoPorSuscripcion = false,
 }: {
   logs: AuditItem[]
   fechaDesde: string
   fechaHasta: string
   queryInicial: string
+  resIdInicial?: string
+  residenciasFiltro?: Array<{ id: string; name: string }>
+  mostrarResidencia?: boolean
   bloqueadoPorSuscripcion?: boolean
 }) {
   const router = useRouter()
   const [desde, setDesde] = useState(fechaDesde)
   const [hasta, setHasta] = useState(fechaHasta)
   const [busqueda, setBusqueda] = useState(queryInicial)
+  const [resId, setResId] = useState(resIdInicial)
 
   // APLICAR FILTROS HISTÓRICOS AL SERVIDOR
   const aplicarFiltros = (e: React.FormEvent) => {
@@ -70,6 +78,7 @@ export function TablaAuditoria({
     const params = new URLSearchParams()
     if (desde) params.set('desde', desde)
     if (hasta) params.set('hasta', hasta)
+    if (resId) params.set('resId', resId)
     if (busqueda.trim()) params.set('q', busqueda.trim())
     router.push(`/dashboard/auditoria?${params.toString()}`)
   }
@@ -78,6 +87,7 @@ export function TablaAuditoria({
     setDesde('')
     setHasta('')
     setBusqueda('')
+    setResId('')
     router.push('/dashboard/auditoria')
   }
 
@@ -88,6 +98,7 @@ export function TablaAuditoria({
     const encabezados = [
       'Secuencia',
       'Fecha y Hora',
+      ...(mostrarResidencia ? ['Residencia / Servicio'] : []),
       'Usuario / Profesional',
       'Rol',
       'Accion',
@@ -106,6 +117,7 @@ export function TablaAuditoria({
     const filas = logs.map((log) => [
       log.seq,
       sanitizarCsv(fmtFechaHora(log.serverTs)),
+      ...(mostrarResidencia ? [sanitizarCsv(log.residencyName ?? 'Plataforma Global (SuperAdmin)')] : []),
       sanitizarCsv(log.actorName),
       sanitizarCsv(log.actorRole),
       sanitizarCsv(log.action),
@@ -133,42 +145,62 @@ export function TablaAuditoria({
       {/* BARRA DE FILTROS POR FECHA Y EXPORTACIÓN */}
       <form
         onSubmit={aplicarFiltros}
-        className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col md:flex-row items-stretch md:items-end justify-between gap-3"
+        className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-end justify-between gap-3"
       >
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 flex-1">
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-end gap-3 flex-1">
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              📅 Fecha Desde:
+              Fecha Desde:
             </label>
             <input
               type="date"
               value={desde}
               onChange={(e) => setDesde(e.target.value)}
-              className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-auto"
+              className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-auto tabular-nums"
             />
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              📅 Fecha Hasta:
+              Fecha Hasta:
             </label>
             <input
               type="date"
               value={hasta}
               onChange={(e) => setHasta(e.target.value)}
-              className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-auto"
+              className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-auto tabular-nums"
             />
           </div>
 
-          <div className="flex-1">
+          {mostrarResidencia && residenciasFiltro.length > 0 && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Residencia / Servicio:
+              </label>
+              <select
+                value={resId}
+                onChange={(e) => setResId(e.target.value)}
+                className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-52"
+              >
+                <option value="">Todas las residencias</option>
+                {residenciasFiltro.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex-1 min-w-44">
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              🔍 Búsqueda:
+              Búsqueda:
             </label>
             <input
               type="text"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Doctor, paciente, motivo..."
+              placeholder={mostrarResidencia ? 'Residencia, doctor, motivo...' : 'Doctor, paciente, motivo...'}
               className="w-full px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -180,7 +212,7 @@ export function TablaAuditoria({
             >
               Filtrar
             </button>
-            {(desde || hasta || busqueda) && (
+            {(desde || hasta || busqueda || resId) && (
               <button
                 type="button"
                 onClick={limpiarFiltros}
@@ -206,7 +238,7 @@ export function TablaAuditoria({
             type="button"
             onClick={exportarExcel}
             disabled={logs.length === 0}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Exportar a Excel (CSV)
@@ -221,6 +253,9 @@ export function TablaAuditoria({
             <tr>
               <th className="px-3.5 py-3 whitespace-nowrap font-bold">N°</th>
               <th className="px-3.5 py-3 whitespace-nowrap font-bold">Fecha / Hora</th>
+              {mostrarResidencia && (
+                <th className="px-3.5 py-3 whitespace-nowrap font-bold">Residencia</th>
+              )}
               <th className="px-3.5 py-3 whitespace-nowrap font-bold">Profesional</th>
               <th className="px-3.5 py-3 whitespace-nowrap font-bold">Acción</th>
               <th className="px-3.5 py-3 whitespace-nowrap font-bold">Entidad</th>
@@ -237,12 +272,19 @@ export function TablaAuditoria({
 
               return (
                 <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
-                  <td className="px-3.5 py-2.5 text-slate-400 font-mono text-[11px] whitespace-nowrap">
+                  <td className="px-3.5 py-2.5 text-slate-400 font-mono text-[11px] whitespace-nowrap tabular-nums">
                     #{log.seq}
                   </td>
-                  <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">
                     {fmtFechaHora(log.serverTs)}
                   </td>
+                  {mostrarResidencia && (
+                    <td className="px-3.5 py-2.5 whitespace-nowrap">
+                      <span className="inline-block px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900/60 text-slate-800 dark:text-slate-100 font-semibold text-[11px]">
+                        {log.residencyName ?? 'Plataforma Global'}
+                      </span>
+                    </td>
+                  )}
                   <td className="px-3.5 py-2.5 whitespace-nowrap">
                     <strong className="text-slate-800 dark:text-slate-200 block">
                       {log.actorName}
@@ -273,7 +315,7 @@ export function TablaAuditoria({
 
             {logs.length === 0 && (
               <tr>
-                <td colSpan={7} className="text-center py-8 text-slate-400">
+                <td colSpan={mostrarResidencia ? 8 : 7} className="text-center py-8 text-slate-400">
                   No se encontraron movimientos para el filtro seleccionado.
                 </td>
               </tr>

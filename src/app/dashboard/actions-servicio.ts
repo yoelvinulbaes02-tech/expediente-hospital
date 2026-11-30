@@ -16,6 +16,12 @@ import {
 import { CATEGORIAS_DISPOSITIVOS_ORTOPEDIA } from '@/lib/ortopedia-constants'
 import { componerTituloAtb, parsearEsquemaDosis } from '@/lib/hemodialisis-atb'
 import { extraerEmergenciaGuardia } from '@/lib/emergencia-constants'
+import {
+  AREAS_CARDIOLOGIA,
+  extraerCardiologiaGuardia,
+  extraerCardiologiaPaseMap,
+  type AreaCardiologia,
+} from '@/lib/cardiologia-constants'
 import { revalidatePath } from 'next/cache'
 
 async function exigirEscrituraDashboard() {
@@ -968,6 +974,332 @@ export async function guardarEmergenciaGuardia(formData: FormData): Promise<{
   })
 
   revalidatePath('/dashboard')
+  return { ok: true }
+}
+
+// ─── 7. ENTREGA DE GUARDIA Y PASE DE VISITA DE CARDIOLOGÍA ───
+export async function guardarCardiologiaGuardia(formData: FormData): Promise<{
+  ok: boolean
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  if (ctx.interfaceMode !== 'CARDIOLOGIA') {
+    return { ok: false, error: 'Este parte solo corresponde a la interfaz de Cardiología.' }
+  }
+
+  const str = (k: string, def = '') => String(formData.get(k) ?? def).trim()
+  const num = (k: string) => Math.max(0, parseInt(String(formData.get(k) ?? '0'), 10) || 0)
+
+  const prev = extraerCardiologiaGuardia(residency.surgicalStatsExtra)
+  const mode = str('mode', 'manual') === 'auto' ? ('auto' as const) : ('manual' as const)
+  const actorNombre = ctx.user.fullName || ctx.user.email
+  const actorRole = String(ctx.user.role)
+  const nowIso = new Date().toISOString()
+
+  const payload =
+    mode === 'auto'
+      ? {
+          ...prev,
+          mode: 'auto' as const,
+          fecha: str('fecha', prev.fecha),
+          updatedBy: actorNombre,
+          updatedByRole: actorRole,
+          updatedAt: nowIso,
+        }
+      : {
+          mode: 'manual' as const,
+          fecha: str('fecha', prev.fecha),
+          vistos: num('vistos'),
+          ingreso: num('ingreso'),
+          ekg: num('ekg'),
+          interconsulta: num('interconsulta'),
+          ambulatorio: num('ambulatorio'),
+          glucotest: num('glucotest'),
+          traslado: num('traslado'),
+          nota: num('nota'),
+          egresos: num('egresos'),
+          prequirurgica: num('prequirurgica'),
+          altaPeticion: num('altaPeticion'),
+          defuncion: num('defuncion'),
+          descargo: num('descargo'),
+          updatedBy: actorNombre,
+          updatedByRole: actorRole,
+          updatedAt: nowIso,
+        }
+
+  await prisma.residency.update({
+    where: { id: residency.id },
+    data: {
+      surgicalStatsExtra: fusionarSurgicalStatsExtra(residency.surgicalStatsExtra, {
+        cardiologiaGuardia: payload,
+      }) as Prisma.InputJsonValue,
+    },
+  })
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole,
+    action: 'update',
+    entity: 'cardiologia_guardia',
+    entityId: residency.id,
+    oldValue: prev,
+    newValue: payload,
+    reason:
+      mode === 'auto'
+        ? `Restableció conteo automático en Entrega de Guardia de Cardiología${payload.fecha ? ` (${payload.fecha})` : ''}`
+        : `Actualizó Entrega de Guardia de Cardiología${payload.fecha ? ` (${payload.fecha})` : ''}`,
+  })
+
+  revalidatePath('/dashboard')
+  return { ok: true }
+}
+
+export async function actualizarPaseCardiologiaDashboard(formData: FormData): Promise<{
+  ok: boolean
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  if (ctx.interfaceMode !== 'CARDIOLOGIA') {
+    return { ok: false, error: 'Este pase solo corresponde a la interfaz de Cardiología.' }
+  }
+
+  const actorRole = String(ctx.user.role)
+  if (!ROLES_CLINICOS.includes(actorRole)) {
+    return { ok: false, error: 'Solo personal clínico puede editar el pase de visita.' }
+  }
+
+  const episodeId = String(formData.get('episodeId') ?? '').trim()
+  if (!episodeId) return { ok: false, error: 'Expediente no especificado.' }
+
+  const episode = await prisma.episode.findFirst({
+    where: { id: episodeId, residencyId: residency.id, status: 'active' },
+    select: {
+      id: true,
+      patientId: true,
+      room: true,
+      bed: true,
+      primaryDiagnosis: true,
+      secondaryDiagnoses: true,
+      currentTreatment: true,
+    },
+  })
+  if (!episode) return { ok: false, error: 'Expediente activo no encontrado en Cardiología.' }
+
+  const str = (k: string) => String(formData.get(k) ?? '').trim()
+  const optNum = (k: string, min: number, max: number, entero = true, label = k): number | null => {
+    const raw = str(k)
+    if (!raw) return null
+    const n = Number(raw)
+    if (!Number.isFinite(n) || (entero && !Number.isInteger(n)) || n < min || n > max) {
+      throw new Error(`${label}: valor fuera de rango (${min} a ${max}).`)
+    }
+    return n
+  }
+
+  let systolic: number | null = null
+  let diastolic: number | null = null
+  let heartRate: number | null = null
+  let respiratoryRate: number | null = null
+  let temperature: number | null = null
+  let oxygenSat: number | null = null
+  let feviVal: number | null = null
+
+  try {
+    systolic = optNum('systolic', 40, 300, true, 'TA Sistólica')
+    diastolic = optNum('diastolic', 20, 200, true, 'TA Diastólica')
+    if ((systolic === null) !== (diastolic === null)) {
+      return { ok: false, error: 'Indica presión sistólica y diastólica juntas.' }
+    }
+    if (systolic !== null && diastolic !== null && diastolic >= systolic) {
+      return { ok: false, error: 'La presión diastólica debe ser menor que la sistólica.' }
+    }
+    heartRate = optNum('heartRate', 20, 300, true, 'FC')
+    respiratoryRate = optNum('respiratoryRate', 4, 80, true, 'FR')
+    temperature = optNum('temperature', 30, 45, false, 'Temperatura')
+    oxygenSat = optNum('oxygenSat', 30, 100, true, 'SAT (%)')
+    feviVal = optNum('fevi', 0, 100, false, 'FEVI (%)')
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Datos numéricos inválidos.' }
+  }
+
+  const areaRaw = str('areaGrupo')
+  const areaGrupo: AreaCardiologia = AREAS_CARDIOLOGIA.includes(areaRaw as AreaCardiologia)
+    ? (areaRaw as AreaCardiologia)
+    : 'Planta'
+  const room = str('room') || episode.room || ''
+  const bed = str('bed') || episode.bed || ''
+  const primaryDiagnosis = str('primaryDiagnosis') || episode.primaryDiagnosis || null
+  const secondaryDiagnoses = str('secondaryDiagnoses') || null
+  const currentTreatment = str('currentTreatment') || null
+  const consentimiento = str('consentimiento')
+  const indicacionesVigilancia = str('indicacionesVigilancia') || 'Vigilar TA, FR, FC, SAT'
+  const pendientesDestacados = str('pendientesDestacados')
+
+  const actorNombre = ctx.user.fullName || ctx.user.email
+  const now = new Date()
+  const nowIso = now.toISOString()
+
+  await prisma.episode.update({
+    where: { id: episode.id },
+    data: {
+      room,
+      bed,
+      primaryDiagnosis,
+      secondaryDiagnoses,
+      currentTreatment,
+      ...(currentTreatment !== episode.currentTreatment
+        ? { treatmentUpdatedBy: ctx.user.email, treatmentUpdatedAt: now }
+        : {}),
+    },
+  })
+
+  if (feviVal !== null) {
+    const ultimoFevi = await prisma.gfrRecord.findFirst({
+      where: { episodeId: episode.id },
+      orderBy: { createdAt: 'desc' },
+    })
+    if (!ultimoFevi || ultimoFevi.value !== feviVal) {
+      const regFevi = await prisma.gfrRecord.create({
+        data: {
+          episodeId: episode.id,
+          value: feviVal,
+          recordedBy: ctx.user.email,
+        },
+      })
+      await logAudit({
+        actorId: ctx.user.id,
+        actorRole,
+        action: 'create',
+        entity: 'gfr_record',
+        entityId: regFevi.id,
+        patientId: episode.patientId,
+        episodeId: episode.id,
+        newValue: { fevi: feviVal, recordedBy: ctx.user.email, actorRole },
+        reason: 'Actualización de FEVI (%) desde Pase de Visita de Cardiología',
+      })
+    }
+  }
+
+  const tieneAlgunVital =
+    systolic !== null ||
+    diastolic !== null ||
+    heartRate !== null ||
+    respiratoryRate !== null ||
+    temperature !== null ||
+    oxygenSat !== null
+
+  if (tieneAlgunVital) {
+    const ultimoVital = await prisma.vitalSign.findFirst({
+      where: { episodeId: episode.id },
+      orderBy: { createdAt: 'desc' },
+    })
+    const cambioVital =
+      !ultimoVital ||
+      ultimoVital.systolic !== systolic ||
+      ultimoVital.diastolic !== diastolic ||
+      ultimoVital.heartRate !== heartRate ||
+      ultimoVital.respiratoryRate !== respiratoryRate ||
+      ultimoVital.temperature !== temperature ||
+      ultimoVital.oxygenSat !== oxygenSat
+
+    if (cambioVital) {
+      const regVital = await prisma.vitalSign.create({
+        data: {
+          episodeId: episode.id,
+          systolic,
+          diastolic,
+          heartRate,
+          respiratoryRate,
+          temperature,
+          oxygenSat,
+          recordedBy: ctx.user.email,
+        },
+      })
+      await logAudit({
+        actorId: ctx.user.id,
+        actorRole,
+        action: 'create',
+        entity: 'vital_sign',
+        entityId: regVital.id,
+        patientId: episode.patientId,
+        episodeId: episode.id,
+        newValue: {
+          systolic,
+          diastolic,
+          heartRate,
+          respiratoryRate,
+          temperature,
+          oxygenSat,
+          recordedBy: ctx.user.email,
+        },
+        reason: 'Registro de signos vitales desde Pase de Visita de Cardiología',
+      })
+    }
+  }
+
+  const prevMap = extraerCardiologiaPaseMap(residency.surgicalStatsExtra)
+  const prevMeta = prevMap[episode.id] ?? null
+  const nextMeta = {
+    areaGrupo,
+    consentimiento,
+    indicacionesVigilancia,
+    pendientesDestacados,
+    updatedBy: ctx.user.email,
+    updatedByName: actorNombre,
+    updatedByRole: actorRole,
+    updatedAt: nowIso,
+  }
+
+  await prisma.residency.update({
+    where: { id: residency.id },
+    data: {
+      surgicalStatsExtra: fusionarSurgicalStatsExtra(residency.surgicalStatsExtra, {
+        cardiologiaPase: {
+          ...prevMap,
+          [episode.id]: nextMeta,
+        },
+      }) as Prisma.InputJsonValue,
+    },
+  })
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole,
+    action: 'update',
+    entity: 'cardiologia_pase',
+    entityId: episode.id,
+    patientId: episode.patientId,
+    episodeId: episode.id,
+    oldValue: {
+      room: episode.room,
+      bed: episode.bed,
+      primaryDiagnosis: episode.primaryDiagnosis,
+      secondaryDiagnoses: episode.secondaryDiagnoses,
+      currentTreatment: episode.currentTreatment,
+      ...(prevMeta ?? {}),
+    },
+    newValue: {
+      room,
+      bed,
+      primaryDiagnosis,
+      secondaryDiagnoses,
+      currentTreatment,
+      fevi: feviVal,
+      ...nextMeta,
+    },
+    reason: 'Actualización en Pase de Visita de Cardiología',
+  })
+
+  revalidatePath('/dashboard')
+  revalidatePath(`/dashboard/paciente/${episode.id}`)
   return { ok: true }
 }
 

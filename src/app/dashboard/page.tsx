@@ -27,6 +27,13 @@ import {
   type EmergenciaGuardiaAutoStats,
   type EmergenciaGuardiaData,
 } from '@/lib/emergencia-constants'
+import {
+  extraerCardiologiaGuardia,
+  extraerCardiologiaPaseMap,
+  type CardiologiaGuardiaAutoStats,
+  type CardiologiaGuardiaData,
+  type CardiologiaPaseMeta,
+} from '@/lib/cardiologia-constants'
 import { describirRegistro } from '@/lib/auditoria-texto'
 import {
   etiquetaRolClinico,
@@ -74,6 +81,7 @@ export default async function DashboardPage({
   const esModoOrtopedia = ctx.interfaceMode === 'ORTOPEDIA'
   const esModoEmergencia = ctx.interfaceMode === 'EMERGENCIA'
   const esModoHematologia = ctx.interfaceMode === 'HEMATOLOGIA'
+  const esModoCardiologia = ctx.interfaceMode === 'CARDIOLOGIA'
   const esModoQuirurgicoBase = esModoCirugia || esModoOrtopedia
   const esModoNefrologia =
     !esModoConsultas &&
@@ -81,7 +89,8 @@ export default async function DashboardPage({
     !esModoMedicinaInterna &&
     !esModoQuirurgicoBase &&
     !esModoEmergencia &&
-    !esModoHematologia
+    !esModoHematologia &&
+    !esModoCardiologia
   const requiereTeamServicio = esModoMedicinaInterna || esModoQuirurgicoBase
 
   const vistaInicial: 'propio' | 'interconsulta' | 'curas' | 'hemodialisis' | 'biopsias' =
@@ -473,6 +482,177 @@ export default async function DashboardPage({
       fallecido,
       pacientesIngresados: propiosActivosCount,
       pacientesTraumaShock,
+    }
+  }
+
+  const cardiologiaGuardia: CardiologiaGuardiaData | undefined = esModoCardiologia
+    ? extraerCardiologiaGuardia(residency.surgicalStatsExtra)
+    : undefined
+  const cardiologiaPaseMap: Record<string, CardiologiaPaseMeta> = esModoCardiologia
+    ? extraerCardiologiaPaseMap(residency.surgicalStatsExtra)
+    : {}
+
+  let cardiologiaAutoStats: CardiologiaGuardiaAutoStats | undefined
+  const latestFeviMap = new Map<
+    string,
+    { value: number; recordedBy: string; createdAt: string }
+  >()
+  const latestVitalMap = new Map<
+    string,
+    {
+      systolic: number | null
+      diastolic: number | null
+      heartRate: number | null
+      respiratoryRate: number | null
+      temperature: number | null
+      oxygenSat: number | null
+      createdAt: string
+    }
+  >()
+
+  if (esModoCardiologia) {
+    const hace24h = hace24Horas()
+    const epIds = episodesBase.map((e) => e.id)
+
+    const [
+      closedCardio24h,
+      ekg24h,
+      glucoLabs24h,
+      glucoVitals24h,
+      notas24h,
+      feviRows,
+      vitalRows,
+    ] = await Promise.all([
+      prisma.episode
+        .findMany({
+          where: {
+            residencyId: residency.id,
+            status: 'closed',
+            updatedAt: { gte: hace24h },
+          },
+          select: { id: true, dischargeType: true, serviceType: true },
+        })
+        .catch(() => []),
+      prisma.studyReport
+        .count({
+          where: {
+            episode: { residencyId: residency.id },
+            createdAt: { gte: hace24h },
+            OR: [
+              { studyType: { contains: 'ekg', mode: 'insensitive' } },
+              { title: { contains: 'ekg', mode: 'insensitive' } },
+              { title: { contains: 'electro', mode: 'insensitive' } },
+            ],
+          },
+        })
+        .catch(() => 0),
+      prisma.labReport
+        .count({
+          where: {
+            isDeleted: false,
+            episode: { residencyId: residency.id },
+            createdAt: { gte: hace24h },
+            testName: { contains: 'gluc', mode: 'insensitive' },
+          },
+        })
+        .catch(() => 0),
+      prisma.vitalSign
+        .count({
+          where: {
+            episode: { residencyId: residency.id },
+            createdAt: { gte: hace24h },
+            glucose: { not: null },
+          },
+        })
+        .catch(() => 0),
+      prisma.note
+        .count({
+          where: {
+            episode: { residencyId: residency.id },
+            createdAt: { gte: hace24h },
+          },
+        })
+        .catch(() => 0),
+      epIds.length > 0
+        ? prisma.gfrRecord
+            .findMany({
+              where: { episodeId: { in: epIds } },
+              orderBy: { createdAt: 'desc' },
+              select: { episodeId: true, value: true, recordedBy: true, createdAt: true },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      epIds.length > 0
+        ? prisma.vitalSign
+            .findMany({
+              where: { episodeId: { in: epIds } },
+              orderBy: { createdAt: 'desc' },
+              select: {
+                episodeId: true,
+                systolic: true,
+                diastolic: true,
+                heartRate: true,
+                respiratoryRate: true,
+                temperature: true,
+                oxygenSat: true,
+                createdAt: true,
+              },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+    ])
+
+    for (const f of feviRows) {
+      if (!latestFeviMap.has(f.episodeId)) {
+        latestFeviMap.set(f.episodeId, {
+          value: f.value,
+          recordedBy: f.recordedBy,
+          createdAt: f.createdAt.toISOString(),
+        })
+      }
+    }
+
+    for (const v of vitalRows) {
+      if (!latestVitalMap.has(v.episodeId)) {
+        latestVitalMap.set(v.episodeId, {
+          systolic: v.systolic,
+          diastolic: v.diastolic,
+          heartRate: v.heartRate,
+          respiratoryRate: v.respiratoryRate,
+          temperature: v.temperature,
+          oxygenSat: v.oxygenSat,
+          createdAt: v.createdAt.toISOString(),
+        })
+      }
+    }
+
+    const propiosActivos = episodesBase.filter((e) => (e.serviceType ?? 'propio') === 'propio').length
+    const interconsultasActivas = episodesBase.filter((e) => e.serviceType === 'interconsulta').length
+    let egresos = 0
+    let altaPeticion = 0
+    let defuncion = 0
+    let descargo = 0
+    for (const c of closedCardio24h) {
+      if (c.dischargeType === 'egreso') egresos += 1
+      else if (c.dischargeType === 'alta_peticion') altaPeticion += 1
+      else if (c.dischargeType === 'fallecido') defuncion += 1
+      else if (c.dischargeType === 'descargo') descargo += 1
+    }
+
+    cardiologiaAutoStats = {
+      vistos: episodesBase.length + closedCardio24h.length,
+      ingreso: propiosActivos,
+      ekg: ekg24h,
+      interconsulta: interconsultasActivas,
+      ambulatorio: 0,
+      glucotest: glucoLabs24h + glucoVitals24h,
+      traslado: 0,
+      nota: notas24h,
+      egresos,
+      prequirurgica: 0,
+      altaPeticion,
+      defuncion,
+      descargo,
     }
   }
 
@@ -1005,6 +1185,8 @@ export default async function DashboardPage({
     surgicalProfile: perfilesCirugia.get(ep.id) ?? null,
     hematologyProfile: perfilesHema.get(ep.id) ?? null,
     emergencyProfile: perfilesEmergencia.get(ep.id) ?? null,
+    latestFevi: latestFeviMap.get(ep.id) ?? null,
+    latestVital: latestVitalMap.get(ep.id) ?? null,
   }))
 
   const textoBadge = turnosPendientes > 9 ? '+9' : String(turnosPendientes)
@@ -1314,17 +1496,19 @@ export default async function DashboardPage({
             puedeEditarServicio={puedeEditarServicio}
             suscripcionBloqueada={suscripcionBloqueada}
             interfaceMode={
-              esModoEmergencia
-                ? 'EMERGENCIA'
-                : esModoHematologia
-                  ? 'HEMATOLOGIA'
-                  : esModoMedicinaInterna
-                    ? 'MEDICINA_INTERNA'
-                    : esModoOrtopedia
-                      ? 'ORTOPEDIA'
-                      : esModoCirugia
-                        ? 'CIRUGIA'
-                        : 'HOSPITALIZACION'
+              esModoCardiologia
+                ? 'CARDIOLOGIA'
+                : esModoEmergencia
+                  ? 'EMERGENCIA'
+                  : esModoHematologia
+                    ? 'HEMATOLOGIA'
+                    : esModoMedicinaInterna
+                      ? 'MEDICINA_INTERNA'
+                      : esModoOrtopedia
+                        ? 'ORTOPEDIA'
+                        : esModoCirugia
+                          ? 'CIRUGIA'
+                          : 'HOSPITALIZACION'
             }
             teamData={teamData}
             sugerenciaAutoTeam={sugerenciaAutoTeam}
@@ -1333,6 +1517,9 @@ export default async function DashboardPage({
             conteosDispositivosCirugia={conteosDispositivosCirugia}
             emergenciaGuardia={emergenciaGuardia}
             emergenciaAutoStats={emergenciaAutoStats}
+            cardiologiaGuardia={cardiologiaGuardia}
+            cardiologiaAutoStats={cardiologiaAutoStats}
+            cardiologiaPaseMap={cardiologiaPaseMap}
             curas={curasSerializadas}
             hemodialisisItems={hemodialisisSerializados}
             biopsiasRecords={biopsiasSerializadas}

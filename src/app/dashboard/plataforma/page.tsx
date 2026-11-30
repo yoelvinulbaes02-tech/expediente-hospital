@@ -6,6 +6,7 @@ import {
   registrarCierreSesionNonce,
 } from '@/lib/session-control'
 import { asegurarResidenciaHemodialisisDemo } from '@/lib/hemodialisis-bootstrap'
+import { asegurarResidenciaCardiologiaDemo } from '@/lib/cardiologia-bootstrap'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
@@ -115,14 +116,22 @@ export default async function PlataformaPage({
   const filtroAlcance = alcance === 'INDIVIDUAL' || alcance === 'RESIDENCY' ? alcance : ''
   const filtroTextoPago = (pq ?? '').trim()
 
-  const tieneResidenciaHd = await prisma.residency
-    .findFirst({
-      where: { OR: [{ slug: 'hemodialisis' }, { interfaceMode: 'HEMODIALISIS' }] },
-      select: { id: true },
-    })
-    .catch(() => null)
+  const [tieneResidenciaHd, tieneResidenciaCardio] = await Promise.all([
+    prisma.residency
+      .findFirst({
+        where: { OR: [{ slug: 'hemodialisis' }, { interfaceMode: 'HEMODIALISIS' }] },
+        select: { id: true },
+      })
+      .catch(() => null),
+    prisma.residency
+      .findFirst({
+        where: { OR: [{ slug: 'cardiologia' }, { interfaceMode: 'CARDIOLOGIA' }] },
+        select: { id: true },
+      })
+      .catch(() => null),
+  ])
 
-  if (!tieneResidenciaHd) {
+  if (!tieneResidenciaHd || !tieneResidenciaCardio) {
     const esBaseDemo = await prisma.user
       .findFirst({
         where: {
@@ -134,7 +143,8 @@ export default async function PlataformaPage({
       })
       .catch(() => null)
     if (esBaseDemo) {
-      await asegurarResidenciaHemodialisisDemo()
+      if (!tieneResidenciaHd) await asegurarResidenciaHemodialisisDemo()
+      if (!tieneResidenciaCardio) await asegurarResidenciaCardiologiaDemo()
     }
   }
 
@@ -930,6 +940,7 @@ export default async function PlataformaPage({
                 <option value="EMERGENCIA">Interfaz de Emergencia (Trauma Shock / Observación)</option>
                 <option value="HEMATOLOGIA">Interfaz de Hematología (Sala y Pase)</option>
                 <option value="HEMODIALISIS">Interfaz de Hemodiálisis (Unidad Ambulatoria)</option>
+                <option value="CARDIOLOGIA">Interfaz de Cardiología (Sala, UCI y Pase)</option>
               </select>
             </div>
 
@@ -1212,6 +1223,7 @@ export default async function PlataformaPage({
                           <option value="EMERGENCIA">Emergencia</option>
                           <option value="HEMATOLOGIA">Hematología</option>
                           <option value="HEMODIALISIS">Hemodiálisis (Ambulatoria)</option>
+                          <option value="CARDIOLOGIA">Cardiología</option>
                           <option value="CONSULTAS">Consultas Externas</option>
                         </select>
                         <select

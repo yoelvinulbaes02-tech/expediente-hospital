@@ -14,9 +14,16 @@ import { BiopsiasConsultaPanel } from '@/components/BiopsiasConsultaPanel'
 import { EmergenciaGuardiaPanel } from '@/components/EmergenciaGuardiaPanel'
 import { EmergenciaTablaPanel } from '@/components/EmergenciaTablaPanel'
 import { HematologiaResumenPanel } from '@/components/HematologiaResumenPanel'
+import { CardiologiaGuardiaPanel } from '@/components/CardiologiaGuardiaPanel'
+import { CardiologiaPasePanel } from '@/components/CardiologiaPasePanel'
 import { ESTADOS_CIRUGIA, type TeamServicioData } from '@/lib/cirugia-constants'
 import { ESTADOS_ORTOPEDIA } from '@/lib/ortopedia-constants'
 import type { EmergenciaGuardiaAutoStats, EmergenciaGuardiaData } from '@/lib/emergencia-constants'
+import type {
+  CardiologiaGuardiaAutoStats,
+  CardiologiaGuardiaData,
+  CardiologiaPaseMeta,
+} from '@/lib/cardiologia-constants'
 import type { BiopsyRecordItem } from '@/lib/consultas-auth'
 
 type TareaPendienteResumen = {
@@ -86,6 +93,21 @@ type Episodio = {
     updatedByName?: string | null
     updatedByRole?: string | null
     updatedAt?: string | null
+  } | null
+  currentTreatment?: string | null
+  latestFevi?: {
+    value: number
+    recordedBy: string
+    createdAt: string
+  } | null
+  latestVital?: {
+    systolic: number | null
+    diastolic: number | null
+    heartRate: number | null
+    respiratoryRate: number | null
+    temperature: number | null
+    oxygenSat: number | null
+    createdAt: string
   } | null
   _count: { tasks: number }
   handoffs: { recibidoPor: string }[]
@@ -167,6 +189,9 @@ export function ListaPacientes({
   conteosDispositivosCirugia,
   emergenciaGuardia,
   emergenciaAutoStats,
+  cardiologiaGuardia,
+  cardiologiaAutoStats,
+  cardiologiaPaseMap = {},
   curas = [],
   hemodialisisItems = [],
   biopsiasRecords = [],
@@ -188,6 +213,7 @@ export function ListaPacientes({
     | 'ORTOPEDIA'
     | 'EMERGENCIA'
     | 'HEMATOLOGIA'
+    | 'CARDIOLOGIA'
   teamData?: TeamServicioData
   sugerenciaAutoTeam?: { ma: string; r4: string; r3: string; r2: string; r1: string }
   resumenCirugiaAuto?: Omit<ResumenCirugiaStats, 'mode'>
@@ -195,6 +221,9 @@ export function ListaPacientes({
   conteosDispositivosCirugia?: Record<string, number>
   emergenciaGuardia?: EmergenciaGuardiaData
   emergenciaAutoStats?: EmergenciaGuardiaAutoStats
+  cardiologiaGuardia?: CardiologiaGuardiaData
+  cardiologiaAutoStats?: CardiologiaGuardiaAutoStats
+  cardiologiaPaseMap?: Record<string, CardiologiaPaseMeta>
   curas?: CuraPacienteItem[]
   hemodialisisItems?: HemodialisisItemData[]
   biopsiasRecords?: BiopsyRecordItem[]
@@ -216,6 +245,7 @@ export function ListaPacientes({
   const esCirugiaBase = esCirugia || esOrtopedia
   const esEmergencia = interfaceMode === 'EMERGENCIA'
   const esHematologia = interfaceMode === 'HEMATOLOGIA'
+  const esCardiologia = interfaceMode === 'CARDIOLOGIA'
   const esNefrologia = interfaceMode === 'HOSPITALIZACION'
   const router = useRouter()
   const [areaGuardia, setAreaGuardia] = useState<
@@ -398,6 +428,16 @@ export function ListaPacientes({
         />
       )}
 
+      {/* PANEL DE ENTREGA DE GUARDIA DE CARDIOLOGÍA */}
+      {esCardiologia && cardiologiaGuardia && (
+        <CardiologiaGuardiaPanel
+          data={cardiologiaGuardia}
+          autoStats={cardiologiaAutoStats}
+          puedeEditar={puedeEditarServicio}
+          propiosActivosCount={totalPropios}
+        />
+      )}
+
       {/* PANELES INICIALES DE CIRUGÍA / ORTOPEDIA: RESUMEN + DISPOSITIVOS (RETRAÍBLES) */}
       {esCirugiaBase && resumenCirugiaAuto && conteosDispositivosCirugia && (
         <CirugiaResumenPanel
@@ -543,12 +583,37 @@ export function ListaPacientes({
               ? areaGuardia === 'interconsulta'
                 ? 'Ingresar Interconsulta a Hematología'
                 : 'Ingresar Paciente en Hematología'
-              : areaGuardia === 'interconsulta'
-                ? 'Ingresar Interconsulta'
-                : 'Ingresar Paciente de Sala'}
+              : esCardiologia
+                ? areaGuardia === 'interconsulta'
+                  ? 'Ingresar Interconsulta a Cardiología'
+                  : 'Ingresar Paciente en Cardiología'
+                : areaGuardia === 'interconsulta'
+                  ? 'Ingresar Interconsulta'
+                  : 'Ingresar Paciente de Sala'}
           </Link>
         ) : null}
       </div>
+
+      {/* PASE DE VISITA CARDIOLOGÍA */}
+      {esCardiologia && (
+        <CardiologiaPasePanel
+          episodes={episodes.map((ep) => ({
+            id: String(ep.id),
+            serviceType: ep.serviceType ?? null,
+            room: ep.room,
+            bed: ep.bed,
+            primaryDiagnosis: ep.primaryDiagnosis ?? null,
+            secondaryDiagnoses: ep.secondaryDiagnoses ?? null,
+            chiefComplaint: ep.chiefComplaint,
+            currentTreatment: ep.currentTreatment ?? null,
+            patient: ep.patient,
+            latestFevi: ep.latestFevi ?? null,
+            latestVital: ep.latestVital ?? null,
+          }))}
+          paseMap={cardiologiaPaseMap}
+          puedeEditar={puedeMarcarTareas}
+        />
+      )}
 
       {/* PASE DE VISITA HEMATOLOGÍA */}
       {esHematologia && (
@@ -616,21 +681,25 @@ export function ListaPacientes({
               ? areaGuardia === 'propio'
                 ? 'Sala de Hematología'
                 : 'Interconsultas a Hematología'
-              : esOrtopedia
+              : esCardiologia
                 ? areaGuardia === 'propio'
-                  ? '🦴 Sala de Ortopedia y Traumatología'
-                  : '📋 Interconsultas a Ortopedia'
-                : esCirugia
+                  ? 'Sala de Cardiología'
+                  : 'Interconsultas a Cardiología'
+                : esOrtopedia
                   ? areaGuardia === 'propio'
-                    ? '🔪 Sala de Cirugía'
-                    : '📋 Interconsultas a Cirugía'
-                  : esMedicinaInterna
+                    ? '🦴 Sala de Ortopedia y Traumatología'
+                    : '📋 Interconsultas a Ortopedia'
+                  : esCirugia
                     ? areaGuardia === 'propio'
-                      ? '🩺 Sala de Medicina Interna'
-                      : '📋 Interconsultas a Medicina Interna'
-                    : areaGuardia === 'propio'
-                      ? '🏥 Sala de Hospitalización'
-                      : '📋 Pacientes de Interconsulta'}
+                      ? '🔪 Sala de Cirugía'
+                      : '📋 Interconsultas a Cirugía'
+                    : esMedicinaInterna
+                      ? areaGuardia === 'propio'
+                        ? '🩺 Sala de Medicina Interna'
+                        : '📋 Interconsultas a Medicina Interna'
+                      : areaGuardia === 'propio'
+                        ? '🏥 Sala de Hospitalización'
+                        : '📋 Pacientes de Interconsulta'}
         </h2>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -850,6 +919,24 @@ export function ListaPacientes({
                         ? ` · ${episode.hematologyProfile.pendingBloodProducts}`
                         : ''}
                     </p>
+                  )}
+
+                  {!soloPendientes && esCardiologia && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs tabular-nums">
+                      <span className="bg-amber-100/90 text-amber-950 border border-amber-200 px-2 py-0.5 rounded font-bold">
+                        FEVI: {episode.latestFevi ? `${episode.latestFevi.value}%` : 'Pendiente'}
+                      </span>
+                      {cardiologiaPaseMap[epId]?.consentimiento && (
+                        <span className="bg-slate-100 text-slate-800 border border-slate-200 px-2 py-0.5 rounded font-semibold">
+                          {cardiologiaPaseMap[epId].consentimiento}
+                        </span>
+                      )}
+                      {cardiologiaPaseMap[epId]?.pendientesDestacados && (
+                        <span className="bg-rose-50 text-rose-900 border border-rose-200 px-2 py-0.5 rounded font-semibold">
+                          {cardiologiaPaseMap[epId].pendientesDestacados}
+                        </span>
+                      )}
+                    </div>
                   )}
 
                   {!soloPendientes &&
