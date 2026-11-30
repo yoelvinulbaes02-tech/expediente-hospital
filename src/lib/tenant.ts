@@ -1,6 +1,6 @@
 import { obtenerSesionSegura } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import type { BillingMode, InterfaceMode, PlanStatus, Residency, User } from '@/generated/prisma'
+import type { BillingMode, InterfaceMode, PlanStatus, Prisma, Residency, User } from '@/generated/prisma'
 
 const DIAS_GRACIA = 5
 
@@ -218,6 +218,47 @@ export function fusionarSurgicalStatsExtra(
       ? { ...(actual as Record<string, unknown>) }
       : {}
   return { ...base, ...patch }
+}
+
+export async function actualizarSurgicalStatsExtraConLock<T = undefined>(
+  residencyId: string,
+  buildPatch: (
+    actualExtra: unknown,
+    residency: { monthlyPriceUsd: number; surgicalStatsExtra: Prisma.JsonValue }
+  ) => {
+    patch: Record<string, unknown>
+    extraUpdate?: Prisma.ResidencyUpdateInput
+    meta?: T
+  }
+): Promise<{ monthlyPriceUsd: number; surgicalStatsExtra: Prisma.JsonValue; meta: T | undefined } | null> {
+  return prisma.$transaction(async (tx) => {
+    if (typeof (tx as { $executeRawUnsafe?: unknown }).$executeRawUnsafe === 'function') {
+      await tx.$executeRawUnsafe(
+        'SELECT pg_advisory_xact_lock(hashtext($1))',
+        `residency-extra:${residencyId}`
+      )
+    }
+
+    const actual = await tx.residency.findUnique({
+      where: { id: residencyId },
+      select: { monthlyPriceUsd: true, surgicalStatsExtra: true },
+    })
+    if (!actual) return null
+
+    const { patch, extraUpdate, meta } = buildPatch(actual.surgicalStatsExtra, actual)
+    const nuevoExtra = fusionarSurgicalStatsExtra(actual.surgicalStatsExtra, patch)
+
+    const updated = await tx.residency.update({
+      where: { id: residencyId },
+      data: {
+        ...(extraUpdate ?? {}),
+        surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+      },
+      select: { monthlyPriceUsd: true, surgicalStatsExtra: true },
+    })
+
+    return { ...updated, meta }
+  })
 }
 
 export function calcularTarifaGrupalResidencia(

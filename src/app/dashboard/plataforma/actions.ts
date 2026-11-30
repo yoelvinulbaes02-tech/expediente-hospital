@@ -1,12 +1,13 @@
 'use server'
 
+import { randomInt } from 'crypto'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import {
+  actualizarSurgicalStatsExtraConLock,
   calcularTarifaGrupalResidencia,
   contarUsuariosActivosResidencia,
-  fusionarSurgicalStatsExtra,
   obtenerContextoResidencia,
 } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
@@ -116,7 +117,7 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
 
   const slugBase = crearSlug(name) || `residencia-${Date.now()}`
   const slugExiste = await prisma.residency.findUnique({ where: { slug: slugBase }, select: { id: true } })
-  const slug = slugExiste ? `${slugBase}-${Math.floor(100 + Math.random() * 900)}` : slugBase
+  const slug = slugExiste ? `${slugBase}-${randomInt(100, 1000)}` : slugBase
 
   const passwordHash = await bcrypt.hash(adminPassword, 12)
   const subscriptionEndsAt = new Date(Date.now() + diasVigencia * 24 * 60 * 60 * 1000)
@@ -310,23 +311,20 @@ export async function actualizarTarifaGrupalDinamica(formData: FormData): Promis
       ? Math.round(perUserParsed * 100) / 100
       : 0
 
-  const nuevoExtra = fusionarSurgicalStatsExtra(actual.surgicalStatsExtra, {
-    groupPricing: {
-      enabled,
-      basePriceUsd,
-      includedUsers,
-      pricePerUserUsd,
+  const actualizada = await actualizarSurgicalStatsExtraConLock(residencyId, () => ({
+    patch: {
+      groupPricing: {
+        enabled,
+        basePriceUsd,
+        includedUsers,
+        pricePerUserUsd,
+      },
     },
-  })
-
-  const actualizada = await prisma.residency.update({
-    where: { id: residencyId },
-    data: {
+    extraUpdate: {
       monthlyPriceUsd: Math.round(basePriceUsd),
-      surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
     },
-    select: { monthlyPriceUsd: true, surgicalStatsExtra: true },
-  })
+  }))
+  if (!actualizada) return
 
   const activos = await contarUsuariosActivosResidencia(residencyId)
   const calculo = calcularTarifaGrupalResidencia(actualizada, activos)

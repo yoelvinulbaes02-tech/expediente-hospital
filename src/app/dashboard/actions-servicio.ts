@@ -6,9 +6,8 @@ import { ROLES_CLINICOS } from '@/lib/permisos'
 import {
   obtenerContextoResidencia,
   verificarEscrituraResidencia,
-  fusionarSurgicalStatsExtra,
+  actualizarSurgicalStatsExtraConLock,
 } from '@/lib/tenant'
-import type { Prisma } from '@/generated/prisma'
 import {
   CATEGORIAS_DISPOSITIVOS_CIRUGIA,
   resolverTeamAutomatico,
@@ -28,6 +27,9 @@ async function exigirEscrituraDashboard() {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user || !ctx.residency) {
     return { ok: false as const, error: 'Sesión inválida o sin residencia asignada.' }
+  }
+  if (ctx.user.mustChangePassword) {
+    return { ok: false as const, error: 'Debes cambiar tu contraseña temporal antes de continuar.' }
   }
   const rol = String(ctx.user.role)
   if (!ROLES_CLINICOS.includes(rol) && rol !== 'ADMIN') {
@@ -161,14 +163,9 @@ export async function guardarResumenCirugiaConfig(formData: FormData): Promise<{
 
   const accion = String(formData.get('accion') ?? 'manual').trim()
   if (accion === 'auto') {
-    await prisma.residency.update({
-      where: { id: residency.id },
-      data: {
-        surgicalStatsExtra: fusionarSurgicalStatsExtra(residency.surgicalStatsExtra, {
-          mode: 'auto',
-        }) as Prisma.InputJsonValue,
-      },
-    })
+    await actualizarSurgicalStatsExtraConLock(residency.id, () => ({
+      patch: { mode: 'auto' },
+    }))
     revalidatePath('/dashboard')
     return { ok: true }
   }
@@ -185,15 +182,9 @@ export async function guardarResumenCirugiaConfig(formData: FormData): Promise<{
     updatedAt: new Date().toISOString(),
   }
 
-  await prisma.residency.update({
-    where: { id: residency.id },
-    data: {
-      surgicalStatsExtra: fusionarSurgicalStatsExtra(
-        residency.surgicalStatsExtra,
-        payload
-      ) as Prisma.InputJsonValue,
-    },
-  })
+  await actualizarSurgicalStatsExtraConLock(residency.id, () => ({
+    patch: payload,
+  }))
 
   const esOrtopedia = ctx.interfaceMode === 'ORTOPEDIA'
   await logAudit({
@@ -885,77 +876,79 @@ export async function guardarEmergenciaGuardia(formData: FormData): Promise<{
   const str = (k: string, def = '') => String(formData.get(k) ?? def).trim()
   const num = (k: string) => Math.max(0, parseInt(String(formData.get(k) ?? '0'), 10) || 0)
 
-  const prev = extraerEmergenciaGuardia(residency.surgicalStatsExtra)
   const accion = str('accion', 'manual') // 'auto' | 'equipo' | 'manual'
   const actorNombre = ctx.user.fullName || ctx.user.email
   const actorRole = String(ctx.user.role)
   const nowIso = new Date().toISOString()
 
-  const payload =
-    accion === 'auto' && !formData.has('fecha')
-      ? {
-          ...prev,
-          mode: 'auto' as const,
-          updatedBy: actorNombre,
-          updatedByRole: actorRole,
-          updatedAt: nowIso,
-        }
-      : {
-          mode: (accion === 'manual' ? 'manual' : 'auto') as 'auto' | 'manual',
-          fecha: str('fecha'),
-          teamServicio: str('teamServicio'),
-          ortopedia: str('ortopedia'),
-          cirugia: str('cirugia'),
-          residentesEmergenciologia: str('residentesEmergenciologia'),
-          residentesMaxilofacial: str('residentesMaxilofacial'),
-          residentesMedicinaInterna: str('residentesMedicinaInterna'),
-          medicosAsistentes: str('medicosAsistentes'),
-          ma: str('ma'),
-          ri: str('ri'),
-          mg: str('mg'),
-          totalVistos: accion === 'equipo' ? prev.totalVistos : num('totalVistos'),
-          triage: accion === 'equipo' ? prev.triage : num('triage'),
-          emergencias: accion === 'equipo' ? prev.emergencias : num('emergencias'),
-          ingresosTotales: accion === 'equipo' ? prev.ingresosTotales : num('ingresosTotales'),
-          medicinaInterna: accion === 'equipo' ? prev.medicinaInterna : num('medicinaInterna'),
-          cirugiaCount: accion === 'equipo' ? prev.cirugiaCount : num('cirugiaCount'),
-          ortopediaCount: accion === 'equipo' ? prev.ortopediaCount : num('ortopediaCount'),
-          neurocirugia: accion === 'equipo' ? prev.neurocirugia : num('neurocirugia'),
-          enviadosSala: accion === 'equipo' ? prev.enviadosSala : num('enviadosSala'),
-          enviadoUci: accion === 'equipo' ? prev.enviadoUci : num('enviadoUci'),
-          traslado: accion === 'equipo' ? prev.traslado : num('traslado'),
-          referimientos: accion === 'equipo' ? prev.referimientos : num('referimientos'),
-          fallecido: accion === 'equipo' ? prev.fallecido : num('fallecido'),
-          traidoFallecido: num('traidoFallecido'),
-          procEkg: num('procEkg'),
-          procSondaPleurostomia: num('procSondaPleurostomia'),
-          procTrombolisis: num('procTrombolisis'),
-          procToracocentesis: num('procToracocentesis'),
-          procParacentesis: num('procParacentesis'),
-          procRcp: num('procRcp'),
-          procDesfibrilacion: num('procDesfibrilacion'),
-          procViaCentral: num('procViaCentral'),
-          procSondaVesical: num('procSondaVesical'),
-          procIntubacion: num('procIntubacion'),
-          procCardioversion: num('procCardioversion'),
-          pacientesIngresados: accion === 'equipo' ? prev.pacientesIngresados : num('pacientesIngresados'),
-          pacientesTraumaShock: accion === 'equipo' ? prev.pacientesTraumaShock : num('pacientesTraumaShock'),
-          camasDisponibles: num('camasDisponibles'),
-          situacionesAdministrativas: str('situacionesAdministrativas', '0') || '0',
-          camillasRetenidas: num('camillasRetenidas'),
-          updatedBy: actorNombre,
-          updatedByRole: actorRole,
-          updatedAt: nowIso,
-        }
-
-  await prisma.residency.update({
-    where: { id: residency.id },
-    data: {
-      surgicalStatsExtra: fusionarSurgicalStatsExtra(residency.surgicalStatsExtra, {
-        emergenciaGuardia: payload,
-      }) as Prisma.InputJsonValue,
-    },
+  const guardado = await actualizarSurgicalStatsExtraConLock(residency.id, (actualExtra) => {
+    const prev = extraerEmergenciaGuardia(actualExtra)
+    const payload =
+      accion === 'auto' && !formData.has('fecha')
+        ? {
+            ...prev,
+            mode: 'auto' as const,
+            updatedBy: actorNombre,
+            updatedByRole: actorRole,
+            updatedAt: nowIso,
+          }
+        : {
+            mode: (accion === 'manual' ? 'manual' : 'auto') as 'auto' | 'manual',
+            fecha: str('fecha'),
+            teamServicio: str('teamServicio'),
+            ortopedia: str('ortopedia'),
+            cirugia: str('cirugia'),
+            residentesEmergenciologia: str('residentesEmergenciologia'),
+            residentesMaxilofacial: str('residentesMaxilofacial'),
+            residentesMedicinaInterna: str('residentesMedicinaInterna'),
+            medicosAsistentes: str('medicosAsistentes'),
+            ma: str('ma'),
+            ri: str('ri'),
+            mg: str('mg'),
+            totalVistos: accion === 'equipo' ? prev.totalVistos : num('totalVistos'),
+            triage: accion === 'equipo' ? prev.triage : num('triage'),
+            emergencias: accion === 'equipo' ? prev.emergencias : num('emergencias'),
+            ingresosTotales: accion === 'equipo' ? prev.ingresosTotales : num('ingresosTotales'),
+            medicinaInterna: accion === 'equipo' ? prev.medicinaInterna : num('medicinaInterna'),
+            cirugiaCount: accion === 'equipo' ? prev.cirugiaCount : num('cirugiaCount'),
+            ortopediaCount: accion === 'equipo' ? prev.ortopediaCount : num('ortopediaCount'),
+            neurocirugia: accion === 'equipo' ? prev.neurocirugia : num('neurocirugia'),
+            enviadosSala: accion === 'equipo' ? prev.enviadosSala : num('enviadosSala'),
+            enviadoUci: accion === 'equipo' ? prev.enviadoUci : num('enviadoUci'),
+            traslado: accion === 'equipo' ? prev.traslado : num('traslado'),
+            referimientos: accion === 'equipo' ? prev.referimientos : num('referimientos'),
+            fallecido: accion === 'equipo' ? prev.fallecido : num('fallecido'),
+            traidoFallecido: num('traidoFallecido'),
+            procEkg: num('procEkg'),
+            procSondaPleurostomia: num('procSondaPleurostomia'),
+            procTrombolisis: num('procTrombolisis'),
+            procToracocentesis: num('procToracocentesis'),
+            procParacentesis: num('procParacentesis'),
+            procRcp: num('procRcp'),
+            procDesfibrilacion: num('procDesfibrilacion'),
+            procViaCentral: num('procViaCentral'),
+            procSondaVesical: num('procSondaVesical'),
+            procIntubacion: num('procIntubacion'),
+            procCardioversion: num('procCardioversion'),
+            pacientesIngresados: accion === 'equipo' ? prev.pacientesIngresados : num('pacientesIngresados'),
+            pacientesTraumaShock: accion === 'equipo' ? prev.pacientesTraumaShock : num('pacientesTraumaShock'),
+            camasDisponibles: num('camasDisponibles'),
+            situacionesAdministrativas: str('situacionesAdministrativas', '0') || '0',
+            camillasRetenidas: num('camillasRetenidas'),
+            updatedBy: actorNombre,
+            updatedByRole: actorRole,
+            updatedAt: nowIso,
+          }
+    return {
+      patch: { emergenciaGuardia: payload },
+      meta: { prev, payload },
+    }
   })
+
+  if (!guardado?.meta) {
+    return { ok: false, error: 'Residencia no encontrada.' }
+  }
+  const { prev, payload } = guardado.meta
 
   await logAudit({
     actorId: ctx.user.id,
@@ -994,51 +987,53 @@ export async function guardarCardiologiaGuardia(formData: FormData): Promise<{
   const str = (k: string, def = '') => String(formData.get(k) ?? def).trim()
   const num = (k: string) => Math.max(0, parseInt(String(formData.get(k) ?? '0'), 10) || 0)
 
-  const prev = extraerCardiologiaGuardia(residency.surgicalStatsExtra)
   const mode = str('mode', 'manual') === 'auto' ? ('auto' as const) : ('manual' as const)
   const actorNombre = ctx.user.fullName || ctx.user.email
   const actorRole = String(ctx.user.role)
   const nowIso = new Date().toISOString()
 
-  const payload =
-    mode === 'auto'
-      ? {
-          ...prev,
-          mode: 'auto' as const,
-          fecha: str('fecha', prev.fecha),
-          updatedBy: actorNombre,
-          updatedByRole: actorRole,
-          updatedAt: nowIso,
-        }
-      : {
-          mode: 'manual' as const,
-          fecha: str('fecha', prev.fecha),
-          vistos: num('vistos'),
-          ingreso: num('ingreso'),
-          ekg: num('ekg'),
-          interconsulta: num('interconsulta'),
-          ambulatorio: num('ambulatorio'),
-          glucotest: num('glucotest'),
-          traslado: num('traslado'),
-          nota: num('nota'),
-          egresos: num('egresos'),
-          prequirurgica: num('prequirurgica'),
-          altaPeticion: num('altaPeticion'),
-          defuncion: num('defuncion'),
-          descargo: num('descargo'),
-          updatedBy: actorNombre,
-          updatedByRole: actorRole,
-          updatedAt: nowIso,
-        }
-
-  await prisma.residency.update({
-    where: { id: residency.id },
-    data: {
-      surgicalStatsExtra: fusionarSurgicalStatsExtra(residency.surgicalStatsExtra, {
-        cardiologiaGuardia: payload,
-      }) as Prisma.InputJsonValue,
-    },
+  const guardado = await actualizarSurgicalStatsExtraConLock(residency.id, (actualExtra) => {
+    const prev = extraerCardiologiaGuardia(actualExtra)
+    const payload =
+      mode === 'auto'
+        ? {
+            ...prev,
+            mode: 'auto' as const,
+            fecha: str('fecha', prev.fecha),
+            updatedBy: actorNombre,
+            updatedByRole: actorRole,
+            updatedAt: nowIso,
+          }
+        : {
+            mode: 'manual' as const,
+            fecha: str('fecha', prev.fecha),
+            vistos: num('vistos'),
+            ingreso: num('ingreso'),
+            ekg: num('ekg'),
+            interconsulta: num('interconsulta'),
+            ambulatorio: num('ambulatorio'),
+            glucotest: num('glucotest'),
+            traslado: num('traslado'),
+            nota: num('nota'),
+            egresos: num('egresos'),
+            prequirurgica: num('prequirurgica'),
+            altaPeticion: num('altaPeticion'),
+            defuncion: num('defuncion'),
+            descargo: num('descargo'),
+            updatedBy: actorNombre,
+            updatedByRole: actorRole,
+            updatedAt: nowIso,
+          }
+    return {
+      patch: { cardiologiaGuardia: payload },
+      meta: { prev, payload },
+    }
   })
+
+  if (!guardado?.meta) {
+    return { ok: false, error: 'Residencia no encontrada.' }
+  }
+  const { prev, payload } = guardado.meta
 
   await logAudit({
     actorId: ctx.user.id,
@@ -1245,8 +1240,6 @@ export async function actualizarPaseCardiologiaDashboard(formData: FormData): Pr
     }
   }
 
-  const prevMap = extraerCardiologiaPaseMap(residency.surgicalStatsExtra)
-  const prevMeta = prevMap[episode.id] ?? null
   const nextMeta = {
     areaGrupo,
     consentimiento,
@@ -1258,17 +1251,21 @@ export async function actualizarPaseCardiologiaDashboard(formData: FormData): Pr
     updatedAt: nowIso,
   }
 
-  await prisma.residency.update({
-    where: { id: residency.id },
-    data: {
-      surgicalStatsExtra: fusionarSurgicalStatsExtra(residency.surgicalStatsExtra, {
+  const guardado = await actualizarSurgicalStatsExtraConLock(residency.id, (actualExtra) => {
+    const prevMap = extraerCardiologiaPaseMap(actualExtra)
+    const prevMeta = prevMap[episode.id] ?? null
+    return {
+      patch: {
         cardiologiaPase: {
           ...prevMap,
           [episode.id]: nextMeta,
         },
-      }) as Prisma.InputJsonValue,
-    },
+      },
+      meta: { prevMeta },
+    }
   })
+
+  const prevMeta = guardado?.meta?.prevMeta ?? null
 
   await logAudit({
     actorId: ctx.user.id,

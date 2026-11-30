@@ -76,6 +76,7 @@ function aDecimalOpcional(v: unknown): number | null {
 export async function persistirConsultaClinica(payload: PayloadConsultaClinica): Promise<{
   ok: boolean
   error?: string
+  statusCode?: number
   finalizada?: boolean
   reabierta?: boolean
   savedAtIso?: string
@@ -86,18 +87,26 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
 }> {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) {
-    return { ok: false, error: 'Sesión expirada. Inicia sesión nuevamente.' }
+    return { ok: false, statusCode: 401, error: 'Sesión expirada. Inicia sesión nuevamente.' }
   }
   if (ctx.user.mustChangePassword) {
-    return { ok: false, error: 'Debes cambiar tu contraseña temporal antes de continuar.' }
+    return {
+      ok: false,
+      statusCode: 403,
+      error: 'Debes cambiar tu contraseña temporal antes de continuar.',
+    }
   }
   if (!ROLES_CLINICOS.includes(ctx.user.role)) {
-    return { ok: false, error: 'No tienes permisos clínicos para modificar consultas.' }
+    return {
+      ok: false,
+      statusCode: 403,
+      error: 'No tienes permisos clínicos para modificar consultas.',
+    }
   }
 
   const consultationId = String(payload.consultationId ?? '').trim()
   if (!consultationId) {
-    return { ok: false, error: 'Falta el identificador de la consulta.' }
+    return { ok: false, statusCode: 400, error: 'Falta el identificador de la consulta.' }
   }
 
   const consulta = await prisma.consultation.findUnique({
@@ -132,16 +141,16 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   })
 
   if (!consulta) {
-    return { ok: false, error: 'Consulta no encontrada.' }
+    return { ok: false, statusCode: 404, error: 'Consulta no encontrada.' }
   }
 
   if (!ctx.esSuperAdmin && (!ctx.residency || consulta.residencyId !== ctx.residency.id)) {
-    return { ok: false, error: 'No tienes acceso a esta residencia.' }
+    return { ok: false, statusCode: 403, error: 'No tienes acceso a esta residencia.' }
   }
 
   const check = await verificarEscrituraResidencia(consulta.residencyId)
   if (!check.ok) {
-    return { ok: false, error: check.error }
+    return { ok: false, statusCode: 403, error: check.error }
   }
 
   const accion = payload.accion ?? 'guardar'
@@ -150,6 +159,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     const autor = consulta.doctorName || consulta.updatedBy || 'el médico autor'
     return {
       ok: false,
+      statusCode: 403,
       error: `Esta consulta pertenece a ${autor}. No puedes modificar lo que otro médico registró en consulta.`,
     }
   }
@@ -185,22 +195,49 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     ? consultationTypeRaw
     : consulta.consultationType || 'Consulta general'
 
-  const bloodPressure =
+  const bloodPressureRaw =
     payload.bloodPressure !== undefined ? aTextoOpcional(payload.bloodPressure) : consulta.bloodPressure
+  if (bloodPressureRaw && bloodPressureRaw.length > 24) {
+    return { ok: false, statusCode: 400, error: 'La presión arterial excede la longitud permitida.' }
+  }
+  const bloodPressure = bloodPressureRaw
+
   const heartRate =
     payload.heartRate !== undefined ? aEnteroOpcional(payload.heartRate) : consulta.heartRate
+  if (heartRate !== null && (heartRate < 20 || heartRate > 300)) {
+    return { ok: false, statusCode: 400, error: 'Frecuencia cardíaca fuera de rango clínico (20–300 lpm).' }
+  }
+
   const temperature =
     payload.temperature !== undefined ? aDecimalOpcional(payload.temperature) : consulta.temperature
+  if (temperature !== null && (temperature < 30 || temperature > 45)) {
+    return { ok: false, statusCode: 400, error: 'Temperatura fuera de rango clínico (30–45 °C).' }
+  }
+
   const oxygenSat =
     payload.oxygenSat !== undefined ? aEnteroOpcional(payload.oxygenSat) : consulta.oxygenSat
+  if (oxygenSat !== null && (oxygenSat < 30 || oxygenSat > 100)) {
+    return { ok: false, statusCode: 400, error: 'Saturación de oxígeno fuera de rango clínico (30–100%).' }
+  }
+
   const weight =
     payload.weight !== undefined ? aDecimalOpcional(payload.weight) : consulta.weight
+  if (weight !== null && (weight <= 0 || weight > 500)) {
+    return { ok: false, statusCode: 400, error: 'El peso debe estar entre 0.1 y 500.' }
+  }
+
   const weightUnit =
     payload.weightUnit !== undefined
-      ? String(payload.weightUnit ?? 'kg').trim() || 'kg'
+      ? String(payload.weightUnit ?? 'kg').trim() === 'lb'
+        ? 'lb'
+        : 'kg'
       : consulta.weightUnit ?? 'kg'
+
   const heightCm =
     payload.heightCm !== undefined ? aDecimalOpcional(payload.heightCm) : consulta.heightCm
+  if (heightCm !== null && (heightCm < 20 || heightCm > 260)) {
+    return { ok: false, statusCode: 400, error: 'La talla debe estar entre 20 y 260 cm.' }
+  }
 
   const historyIllness =
     payload.historyIllness !== undefined

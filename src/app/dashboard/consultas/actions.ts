@@ -1,5 +1,6 @@
 'use server'
 
+import { randomInt } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import { ROLES_CLINICOS, ROLES_MEDICOS } from '@/lib/permisos'
@@ -157,10 +158,21 @@ export async function crearConsulta(formData: FormData): Promise<{
       if (firstName.length < 2 || lastName.length < 2) {
         return { ok: false, error: 'Escribe el nombre y apellido del paciente.' }
       }
+      if (age !== null && (Number.isNaN(age) || age < 0 || age > 130)) {
+        return { ok: false, error: 'La edad del paciente debe estar entre 0 y 130 años.' }
+      }
 
+      const primerTokenNombre = firstName.split(/\s+/)[0] || firstName
+      const primerTokenApellido = lastName.split(/\s+/)[0] || lastName
       const nombreNormalizado = normalizarNombreCompleto(firstName, lastName)
       const candidatos = await prisma.patient.findMany({
-        where: { residencyId },
+        where: {
+          residencyId,
+          AND: [
+            { firstName: { contains: primerTokenNombre, mode: 'insensitive' } },
+            { lastName: { contains: primerTokenApellido, mode: 'insensitive' } },
+          ],
+        },
         select: {
           id: true,
           firstName: true,
@@ -171,7 +183,7 @@ export async function crearConsulta(formData: FormData): Promise<{
           _count: { select: { allergies: true } },
         },
         orderBy: { createdAt: 'desc' },
-        take: 5000,
+        take: 50,
       })
 
       const coincidente = candidatos.find(
@@ -210,7 +222,7 @@ export async function crearConsulta(formData: FormData): Promise<{
       } else {
         const expedienteNumber =
           expInput ||
-          `CON-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+          `CON-${new Date().getFullYear()}-${randomInt(1000, 10000)}`
 
         const duplicado = await prisma.patient.findFirst({
           where: { residencyId, expedienteNumber },
@@ -220,18 +232,29 @@ export async function crearConsulta(formData: FormData): Promise<{
           return { ok: false, error: `Ya existe un paciente con el expediente ${expedienteNumber}.` }
         }
 
-        const nuevoPaciente = await prisma.patient.create({
-          data: {
-            residencyId,
-            expedienteNumber,
-            firstName,
-            lastName,
-            age: age !== null && !isNaN(age) ? age : null,
-            sex,
-            phone,
-            cedula,
-          },
-        })
+        let nuevoPaciente
+        try {
+          nuevoPaciente = await prisma.patient.create({
+            data: {
+              residencyId,
+              expedienteNumber,
+              firstName,
+              lastName,
+              age: age !== null && !isNaN(age) ? age : null,
+              sex,
+              phone,
+              cedula,
+            },
+          })
+        } catch (createErr: unknown) {
+          if ((createErr as { code?: string })?.code === 'P2002') {
+            return {
+              ok: false,
+              error: `Ya existe un paciente con el expediente ${expedienteNumber}.`,
+            }
+          }
+          throw createErr
+        }
 
         await prisma.allergy.create({
           data: {

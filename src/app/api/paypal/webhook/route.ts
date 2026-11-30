@@ -201,11 +201,29 @@ export async function POST(req: NextRequest) {
           })
         }
 
+        let auditActorId = targetUser?.id ?? null
+        let auditActorRole = targetUser?.role ?? 'ADMIN'
+        if (!auditActorId) {
+          const fallbackAdmin = await tx.user.findFirst({
+            where: {
+              OR: [
+                { residencyId: residency.id, isActive: true, role: 'ADMIN' },
+                { residencyId: residency.id, isActive: true },
+                { role: 'SUPERADMIN', isActive: true },
+              ],
+            },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, role: true },
+          })
+          auditActorId = fallbackAdmin?.id ?? null
+          auditActorRole = fallbackAdmin?.role ? String(fallbackAdmin.role) : 'ADMIN'
+        }
+
         return {
           processed: true as const,
           residencyId: residency.id,
-          actorId: targetUser?.id ?? userId ?? residency.id,
-          actorRole: targetUser?.role ?? 'ADMIN',
+          actorId: auditActorId,
+          actorRole: auditActorRole,
           montoUsd,
           nuevaFecha,
         }
@@ -294,10 +312,16 @@ export async function POST(req: NextRequest) {
                   : `${limpiarTagSuscripcionDeNota(r.lastPaymentNote)} · Renovación automática detenida (${eventType})`.trim(),
               },
             })
-            if (userId) {
+            const actorResidencia = await prisma.user.findFirst({
+              where: userId
+                ? { id: userId, residencyId: r.id }
+                : { residencyId: r.id, isActive: true, role: 'ADMIN' },
+              select: { id: true, role: true },
+            })
+            if (actorResidencia) {
               await logAudit({
-                actorId: userId,
-                actorRole: 'ADMIN',
+                actorId: actorResidencia.id,
+                actorRole: String(actorResidencia.role),
                 action: 'update',
                 entity: 'subscription_payment',
                 entityId: subscriptionId,

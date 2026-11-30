@@ -28,9 +28,26 @@ const MAX_INTENTOS_POR_CUENTA = 6
 
 const intentosPorIp = new Map<string, number[]>()
 
+const MAX_IPS_EN_MEMORIA = 2000
+
 function registrarIntentoIp(ip: string): boolean {
   if (!ip) return true
   const ahora = Date.now()
+  if (intentosPorIp.size > 500) {
+    for (const [k, tiempos] of intentosPorIp.entries()) {
+      const vigentes = tiempos.filter((t) => ahora - t < VENTANA_BLOQUEO_MS)
+      if (vigentes.length === 0) {
+        intentosPorIp.delete(k)
+      } else {
+        intentosPorIp.set(k, vigentes)
+      }
+    }
+    while (intentosPorIp.size >= MAX_IPS_EN_MEMORIA) {
+      const primeraClave = intentosPorIp.keys().next().value
+      if (!primeraClave) break
+      intentosPorIp.delete(primeraClave)
+    }
+  }
   const recientes = (intentosPorIp.get(ip) ?? []).filter((t) => ahora - t < VENTANA_BLOQUEO_MS)
   if (recientes.length >= MAX_INTENTOS_POR_IP) {
     intentosPorIp.set(ip, recientes)

@@ -10,13 +10,16 @@ export async function POST(req: NextRequest) {
     })
 
     if (!res.ok) {
-      return NextResponse.json(res, { status: 400 })
+      return NextResponse.json(
+        { ok: false, error: res.error },
+        { status: res.statusCode ?? 400 }
+      )
     }
 
     return NextResponse.json(res)
-  } catch (err: unknown) {
+  } catch {
     return NextResponse.json(
-      { ok: false, error: (err as Error)?.message || 'Error en guardado automático.' },
+      { ok: false, error: 'Error en guardado automático.' },
       { status: 500 }
     )
   }

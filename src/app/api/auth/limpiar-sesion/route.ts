@@ -38,13 +38,45 @@ function esCookieDeAutenticacion(nombre: string): boolean {
   )
 }
 
+function obtenerHostPermitido(req: NextRequest): Set<string> {
+  const permitidos = new Set<string>()
+  const reqHost = req.headers.get('host')?.split(',')[0]?.trim().toLowerCase()
+  if (reqHost && /^[a-z0-9.-]+(:\d+)?$/i.test(reqHost)) {
+    permitidos.add(reqHost)
+  }
+  if (req.nextUrl.host) {
+    permitidos.add(req.nextUrl.host.toLowerCase())
+  }
+  for (const envUrl of [process.env.AUTH_URL, process.env.NEXTAUTH_URL]) {
+    if (!envUrl) continue
+    try {
+      const parsed = new URL(envUrl)
+      if (parsed.host) permitidos.add(parsed.host.toLowerCase())
+    } catch {
+      // Ignorar URLs de entorno malformadas
+    }
+  }
+  return permitidos
+}
+
 function construirUrlLogin(req: NextRequest): URL {
   const motivo = req.nextUrl.searchParams.get('motivo')
   const suffix = motivo === 'limite_sesiones' ? '/login?reset=1&motivo=limite_sesiones' : '/login?reset=1'
-  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
-  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
-  if (forwardedHost) {
-    const proto = forwardedProto === 'http' ? 'http' : 'https'
+  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim().toLowerCase()
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+  const hostsPermitidos = obtenerHostPermitido(req)
+
+  if (
+    forwardedHost &&
+    /^[a-z0-9.-]+(:\d+)?$/i.test(forwardedHost) &&
+    hostsPermitidos.has(forwardedHost)
+  ) {
+    const proto =
+      req.nextUrl.protocol === 'https:' || forwardedProto === 'https'
+        ? 'https'
+        : forwardedProto === 'http'
+          ? 'http'
+          : 'https'
     return new URL(suffix, `${proto}://${forwardedHost}`)
   }
   return new URL(suffix, req.nextUrl.origin)
@@ -54,7 +86,8 @@ function limpiarYRedirigir(req: NextRequest): NextResponse {
   const destino = construirUrlLogin(req)
   const esHttps =
     destino.protocol === 'https:' ||
-    req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https'
+    req.nextUrl.protocol === 'https:' ||
+    req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase() === 'https'
 
   const response = NextResponse.redirect(destino, { status: 307 })
   response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')

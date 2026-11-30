@@ -20,7 +20,6 @@ import { calcularPermisos } from '@/lib/permisos'
 import { describirRegistro } from '@/lib/auditoria-texto'
 
 // Componentes clínicos
-import { ChevronDown } from 'lucide-react'
 import { NotasImportantes } from '@/components/NotasImportantes'
 import { BloqueNefrologico } from '@/components/BloqueNefrologico'
 import { BloqueCardiologico } from '@/components/BloqueCardiologico'
@@ -39,39 +38,6 @@ import { TratamientoActual } from '@/components/TratamientoActual'
 import { PlanDepartamentoBase, type PlanBaseEntryItem } from '@/components/PlanDepartamentoBase'
 import { CirugiaTratamientoPlanBloque } from '@/components/CirugiaTratamientoPlanBloque'
 import { ControlDrenajes, type EpisodeDrainItem } from '@/components/ControlDrenajes'
-
-function PanelRetraible({
-  enabled,
-  title,
-  badge,
-  children,
-}: {
-  enabled: boolean
-  title: string
-  badge?: string
-  children: React.ReactNode
-}) {
-  if (!enabled) return <>{children}</>
-  return (
-    <details className="group bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden print:block">
-      <summary className="list-none cursor-pointer px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/80 hover:bg-slate-100/70 [&::-webkit-details-marker]:hidden">
-        <div className="flex items-center gap-2 min-w-0">
-          <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
-          <span className="text-sm font-bold text-slate-800 truncate">{title}</span>
-          {badge && (
-            <span className="text-xs font-semibold text-slate-500 tabular-nums shrink-0">
-              · {badge}
-            </span>
-          )}
-        </div>
-        <span className="text-xs font-medium text-slate-500 group-open:hidden shrink-0">
-          Expandir
-        </span>
-      </summary>
-      <div className="border-t border-slate-200 p-2.5 bg-slate-50/40">{children}</div>
-    </details>
-  )
-}
 
 const ETIQUETA_ROL: Record<string, string> = {
   SUPERADMIN: 'Propietario Plataforma',
@@ -1379,15 +1345,13 @@ export default async function ExpedientePage({
             </div>
 
             {/* 3. ANTECEDENTES */}
-            <PanelRetraible enabled={esModoCardiologia} title="Antecedentes Médicos">
-              <SeccionAntecedentes
-                episodeId={episode.id}
-                antecedentes={episode.patient.medicalHistory}
-                nombres={nombres}
-                roles={roles}
-                puedeRegistrar={permisos.puedeRegistrar}
-              />
-            </PanelRetraible>
+            <SeccionAntecedentes
+              episodeId={episode.id}
+              antecedentes={episode.patient.medicalHistory}
+              nombres={nombres}
+              roles={roles}
+              puedeRegistrar={permisos.puedeRegistrar}
+            />
 
             {/* FORMULARIO DE SIGNOS VITALES */}
             {permisos.puedeRegistrar && (
@@ -1439,179 +1403,146 @@ export default async function ExpedientePage({
                   </form>
                 </div>
               ) : (
-                <PanelRetraible enabled={esModoCardiologia} title="Registrar Signos Vitales">
-                  <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-                    <h2 className="text-lg font-bold text-slate-800 border-b pb-2 mb-4">Registrar Signos Vitales</h2>
-                    <form action={guardarSignosVitales} className="space-y-3">
-                      <input type="hidden" name="episodeId" value={episode.id} />
-                      <div className="grid grid-cols-2 gap-3 md:gap-2">
-                        <div className="col-span-2">
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Presión (Sist/Diast)</label>
-                          <div className="flex gap-2 md:gap-1">
-                            <input name="systolic" type="number" inputMode="numeric" placeholder="120" className={entradaVital} />
-                            <input name="diastolic" type="number" inputMode="numeric" placeholder="80" className={entradaVital} />
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">F. Cardíaca</label>
-                          <input name="heartRate" type="number" inputMode="numeric" placeholder="75" className={entradaVital} />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">F. Resp.</label>
-                          <input name="respiratoryRate" type="number" inputMode="numeric" placeholder="16" className={entradaVital} />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Temp (°C)</label>
-                          <input name="temperature" type="number" inputMode="decimal" step="0.1" placeholder="36.5" className={entradaVital} />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">SpO2 (%)</label>
-                          <input name="oxygenSat" type="number" inputMode="numeric" placeholder="98" className={entradaVital} />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Glucosa (mg/dL)</label>
-                          <input name="glucose" type="number" inputMode="numeric" placeholder="100" className={entradaVital} />
-                        </div>
-
-                        {/* PESO CON SELECTOR KG / LB */}
-                        {!ocultarPesoSignos && (
-                          <div>
-                            <label className="block text-xs font-bold text-emerald-800 mb-1">Peso</label>
-                            <div className="flex gap-1">
-                              <input name="weight" type="number" inputMode="decimal" step="0.1" placeholder="70.5" className="flex-1 px-2 py-1 border rounded text-xs text-slate-900" />
-                              <select name="weightUnit" className="px-1.5 py-1 border rounded text-xs bg-slate-100 font-bold">
-                                <option value="kg">kg</option>
-                                <option value="lb">lb</option>
-                              </select>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className={ocultarPesoSignos ? 'col-span-2' : ''}>
-                          <label className="block text-xs font-bold text-sky-800 mb-1">Diuresis (mL)</label>
-                          <input name="diuresis" type="number" inputMode="numeric" placeholder="Ej. 600" className={entradaVital} />
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+                  <h2 className="text-lg font-bold text-slate-800 border-b pb-2 mb-4">Registrar Signos Vitales</h2>
+                  <form action={guardarSignosVitales} className="space-y-3">
+                    <input type="hidden" name="episodeId" value={episode.id} />
+                    <div className="grid grid-cols-2 gap-3 md:gap-2">
+                      <div className="col-span-2">
+                        <label className="block text-xs font-medium text-slate-700 mb-1">Presión (Sist/Diast)</label>
+                        <div className="flex gap-2 md:gap-1">
+                          <input name="systolic" type="number" inputMode="numeric" placeholder="120" className={entradaVital} />
+                          <input name="diastolic" type="number" inputMode="numeric" placeholder="80" className={entradaVital} />
                         </div>
                       </div>
-                      <button type="submit" className="w-full bg-emerald-600 text-white px-4 py-3 md:py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors mt-2 cursor-pointer">
-                        Guardar Signos
-                      </button>
-                    </form>
-                  </div>
-                </PanelRetraible>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">F. Cardíaca</label>
+                        <input name="heartRate" type="number" inputMode="numeric" placeholder="75" className={entradaVital} />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">F. Resp.</label>
+                        <input name="respiratoryRate" type="number" inputMode="numeric" placeholder="16" className={entradaVital} />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">Temp (°C)</label>
+                        <input name="temperature" type="number" inputMode="decimal" step="0.1" placeholder="36.5" className={entradaVital} />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">SpO2 (%)</label>
+                        <input name="oxygenSat" type="number" inputMode="numeric" placeholder="98" className={entradaVital} />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">Glucosa (mg/dL)</label>
+                        <input name="glucose" type="number" inputMode="numeric" placeholder="100" className={entradaVital} />
+                      </div>
+
+                      {/* PESO CON SELECTOR KG / LB */}
+                      {!ocultarPesoSignos && (
+                        <div>
+                          <label className="block text-xs font-bold text-emerald-800 mb-1">Peso</label>
+                          <div className="flex gap-1">
+                            <input name="weight" type="number" inputMode="decimal" step="0.1" placeholder="70.5" className="flex-1 px-2 py-1 border rounded text-xs text-slate-900" />
+                            <select name="weightUnit" className="px-1.5 py-1 border rounded text-xs bg-slate-100 font-bold">
+                              <option value="kg">kg</option>
+                              <option value="lb">lb</option>
+                            </select>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className={ocultarPesoSignos ? 'col-span-2' : ''}>
+                        <label className="block text-xs font-bold text-sky-800 mb-1">Diuresis (mL)</label>
+                        <input name="diuresis" type="number" inputMode="numeric" placeholder="Ej. 600" className={entradaVital} />
+                      </div>
+                    </div>
+                    <button type="submit" className="w-full bg-emerald-600 text-white px-4 py-3 md:py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors mt-2 cursor-pointer">
+                      Guardar Signos
+                    </button>
+                  </form>
+                </div>
               )
             )}
 
             {/* Alergias (en Cirugía y Ortopedia ya está integrada en los 4 cuadritos lineales superiores) */}
             {permisos.puedeRegistrar && !esModoQuirurgicoBase && (
-              <PanelRetraible
-                enabled={esModoCardiologia}
-                title="Gestión de Alergias"
-                badge={`${episode.allergies.length} reg.`}
-              >
-                <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
-                  <h2 className="text-lg font-bold text-slate-800 border-b pb-2">Gestión de Alergias</h2>
-                  
-                  <form action={marcarSinAlergias}>
-                    <input type="hidden" name="episodeId" value={episode.id} />
-                    <button type="submit" className="w-full bg-emerald-50 text-emerald-800 border border-emerald-300 px-3 py-2 rounded-lg text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer">
-                      ✅ Marcar: Paciente Niega Alergias
-                    </button>
-                  </form>
+              <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                <h2 className="text-lg font-bold text-slate-800 border-b pb-2">Gestión de Alergias</h2>
+                
+                <form action={marcarSinAlergias}>
+                  <input type="hidden" name="episodeId" value={episode.id} />
+                  <button type="submit" className="w-full bg-emerald-50 text-emerald-800 border border-emerald-300 px-3 py-2 rounded-lg text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer">
+                    ✅ Marcar: Paciente Niega Alergias
+                  </button>
+                </form>
 
-                  <form action={agregarAlergia} className="space-y-3 pt-2 border-t">
-                    <p className="text-xs font-bold text-slate-700">O registrar alergia conocida:</p>
-                    <input type="hidden" name="episodeId" value={episode.id} />
-                    <input name="allergen" required className="w-full px-3 py-2 border rounded-lg text-base md:text-sm text-slate-900" placeholder="Alérgeno (Ej. Penicilina, AINEs...)" />
-                    <input name="reaction" className="w-full px-3 py-2 border rounded-lg text-base md:text-sm text-slate-900" placeholder="Reacción (opcional, ej. Edema, rash)" />
-                    <button type="submit" className="w-full bg-red-600 text-white px-4 py-3 md:py-2 rounded-lg text-sm font-medium hover:bg-red-700 cursor-pointer">
-                      Guardar Alergia
-                    </button>
-                  </form>
-                </div>
-              </PanelRetraible>
+                <form action={agregarAlergia} className="space-y-3 pt-2 border-t">
+                  <p className="text-xs font-bold text-slate-700">O registrar alergia conocida:</p>
+                  <input type="hidden" name="episodeId" value={episode.id} />
+                  <input name="allergen" required className="w-full px-3 py-2 border rounded-lg text-base md:text-sm text-slate-900" placeholder="Alérgeno (Ej. Penicilina, AINEs...)" />
+                  <input name="reaction" className="w-full px-3 py-2 border rounded-lg text-base md:text-sm text-slate-900" placeholder="Reacción (opcional, ej. Edema, rash)" />
+                  <button type="submit" className="w-full bg-red-600 text-white px-4 py-3 md:py-2 rounded-lg text-sm font-medium hover:bg-red-700 cursor-pointer">
+                    Guardar Alergia
+                  </button>
+                </form>
+              </div>
             )}
           </div>
 
           {/* Columna Derecha */}
           <div className="lg:col-span-2 space-y-6">
             <div className="print:hidden">
-              <PanelRetraible
-                enabled={esModoCardiologia}
-                title="Checklist y Pendientes"
-                badge={`${episode.tasks.filter((t) => t.status === 'pendiente').length} pendientes`}
-              >
-                <ChecklistTareas
-                  episodeId={episode.id}
-                  tareas={episode.tasks}
-                  nombres={nombres}
-                  roles={roles}
-                  puedeMarcar={permisos.puedeMarcarTareas}
-                  puedeEditar={permisos.puedeEditar}
-                  puedeAgregar={permisos.puedeRegistrar}
-                />
-              </PanelRetraible>
+              <ChecklistTareas
+                episodeId={episode.id}
+                tareas={episode.tasks}
+                nombres={nombres}
+                roles={roles}
+                puedeMarcar={permisos.puedeMarcarTareas}
+                puedeEditar={permisos.puedeEditar}
+                puedeAgregar={permisos.puedeRegistrar}
+              />
             </div>
 
             {/* 4. REPORTES DE LABORATORIO */}
             <div className="print:hidden">
-              <PanelRetraible
-                enabled={esModoCardiologia}
-                title="Reportes de Laboratorio"
-                badge={`${episode.labReports.length} reg.`}
-              >
-                <ReportesLaboratorio
-                  episodeId={episode.id}
-                  reportes={episode.labReports}
-                  nombres={nombres}
-                  roles={roles}
-                  puedeRegistrar={permisos.puedeRegistrar}
-                />
-              </PanelRetraible>
+              <ReportesLaboratorio
+                episodeId={episode.id}
+                reportes={episode.labReports}
+                nombres={nombres}
+                roles={roles}
+                puedeRegistrar={permisos.puedeRegistrar}
+              />
             </div>
 
             {/* 5. REPORTES DE ESTUDIOS */}
             <div className="print:hidden">
-              <PanelRetraible
-                enabled={esModoCardiologia}
-                title="Reportes de Estudios e Imágenes"
-                badge={`${episode.studyReports.length} reg.`}
-              >
-                <ReportesEstudios
-                  episodeId={episode.id}
-                  estudios={episode.studyReports}
-                  nombres={nombres}
-                  puedeRegistrar={permisos.puedeRegistrar}
-                />
-              </PanelRetraible>
+              <ReportesEstudios
+                episodeId={episode.id}
+                estudios={episode.studyReports}
+                nombres={nombres}
+                puedeRegistrar={permisos.puedeRegistrar}
+              />
             </div>
 
             {/* Tendencia */}
             <div className="print:hidden">
-              <PanelRetraible enabled={esModoCardiologia} title="Tendencia de Signos Vitales">
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                  <h2 className="text-lg font-bold text-slate-800 border-b pb-2 mb-4">
-                    {soloDiuresisInterconsulta
-                      ? 'Control y Tendencia de Diuresis'
-                      : ocultarPesoSignos
-                        ? 'Tendencia de Signos Vitales y Diuresis'
-                        : 'Tendencia de Signos Vitales, Peso y Diuresis'}
-                  </h2>
-                  <GraficasSignos
-                    registros={registrosGrafica}
-                    hideWeight={ocultarPesoSignos}
-                    showDrainage={false}
-                  />
-                </div>
-              </PanelRetraible>
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                <h2 className="text-lg font-bold text-slate-800 border-b pb-2 mb-4">
+                  {soloDiuresisInterconsulta
+                    ? 'Control y Tendencia de Diuresis'
+                    : ocultarPesoSignos
+                      ? 'Tendencia de Signos Vitales y Diuresis'
+                      : 'Tendencia de Signos Vitales, Peso y Diuresis'}
+                </h2>
+                <GraficasSignos
+                  registros={registrosGrafica}
+                  hideWeight={ocultarPesoSignos}
+                  showDrainage={false}
+                />
+              </div>
             </div>
 
             {/* TABLA DE SIGNOS VITALES */}
-            <PanelRetraible
-              enabled={esModoCardiologia}
-              title="Últimos Signos Vitales"
-              badge={`${episode.vitals.length} tomas`}
-            >
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 overflow-x-auto print:border-none print:shadow-none print:p-0">
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 overflow-x-auto print:border-none print:shadow-none print:p-0">
                 <div className="flex justify-between items-center border-b pb-2 mb-4">
                   <h2 className="text-lg font-bold text-slate-800">
                     {soloDiuresisInterconsulta ? 'Historial de Diuresis' : 'Últimos Signos Vitales'}
@@ -1776,7 +1707,6 @@ export default async function ExpedientePage({
                   </tbody>
                 </table>
               </div>
-            </PanelRetraible>
 
             {/* 6. EVOLUCIÓN */}
             {permisos.puedeRegistrar && (
@@ -1786,34 +1716,28 @@ export default async function ExpedientePage({
             )}
 
             {/* Historial de Notas */}
-            <PanelRetraible
-              enabled={esModoCardiologia}
-              title="Historial de Notas de Evolución"
-              badge={`${episode.notes.length} notas`}
-            >
-              <ListaEvoluciones
-                episodeId={episode.id}
-                notas={episode.notes.map((nota) => ({
-                  id: nota.id,
-                  content: nota.content,
-                  subjective: nota.subjective,
-                  objective: nota.objective,
-                  assessment: nota.assessment,
-                  plan: nota.plan,
-                  createdBy: nota.createdBy,
-                  createdAtFormatted: fechaHoraNota(nota.createdAt),
-                  updatedBy: nota.updatedBy ?? null,
-                  updatedAtFormatted: nota.updatedAt ? fechaHoraNota(nota.updatedAt) : null,
-                  puedeEditar:
-                    permisos.puedeRegistrar &&
-                    nota.createdBy.trim().toLowerCase() === ctx.user.email.trim().toLowerCase(),
-                }))}
-                nombres={nombres}
-                roles={roles}
-                etiquetasRol={ETIQUETA_ROL}
-                action={editarNota}
-              />
-            </PanelRetraible>
+            <ListaEvoluciones
+              episodeId={episode.id}
+              notas={episode.notes.map((nota) => ({
+                id: nota.id,
+                content: nota.content,
+                subjective: nota.subjective,
+                objective: nota.objective,
+                assessment: nota.assessment,
+                plan: nota.plan,
+                createdBy: nota.createdBy,
+                createdAtFormatted: fechaHoraNota(nota.createdAt),
+                updatedBy: nota.updatedBy ?? null,
+                updatedAtFormatted: nota.updatedAt ? fechaHoraNota(nota.updatedAt) : null,
+                puedeEditar:
+                  permisos.puedeRegistrar &&
+                  nota.createdBy.trim().toLowerCase() === ctx.user.email.trim().toLowerCase(),
+              }))}
+              nombres={nombres}
+              roles={roles}
+              etiquetasRol={ETIQUETA_ROL}
+              action={editarNota}
+            />
           </div>
         </div>
         </div>
