@@ -65,21 +65,25 @@ function lineasPlanHema(ep: EpisodioHematologiaResumen): string[] {
 export function HematologiaResumenPanel({
   episodes,
   puedeEditar,
+  ahoraIso = '',
 }: {
   episodes: EpisodioHematologiaResumen[]
   puedeEditar: boolean
+  ahoraIso?: string
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [editId, setEditId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const fechaHoy = new Date().toLocaleDateString('es-DO', {
-    timeZone: 'America/Santo_Domingo',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  })
+  const fechaHoy = ahoraIso
+    ? new Date(ahoraIso).toLocaleDateString('es-DO', {
+        timeZone: 'America/Santo_Domingo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : ''
 
   const ordenados = [...episodes].sort((a, b) => {
     const locA = `${a.room ?? ''} ${a.bed ?? ''}`.trim()

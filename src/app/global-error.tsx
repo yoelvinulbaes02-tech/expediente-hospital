@@ -3,6 +3,34 @@
 import { useEffect } from 'react'
 import { AlertTriangle, RefreshCw, LogOut } from 'lucide-react'
 
+const STORAGE_GLOBAL_RELOAD_KEY = 'nexo_global_reload_ts'
+const STORAGE_GLOBAL_RETRY_KEY = 'nexo_global_manual_retry_ts'
+const COOLDOWN_MS = 25_000
+
+function esErrorGlobalRecuperable(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && 'digest' in error && typeof (error as { digest?: unknown }).digest === 'string') {
+    return true
+  }
+  const msg =
+    error instanceof Error
+      ? `${error.name} ${error.message}`.toLowerCase()
+      : typeof error === 'string'
+        ? error.toLowerCase()
+        : ''
+  return (
+    msg.includes('chunkloaderror') ||
+    msg.includes('loading chunk') ||
+    msg.includes('dynamically imported module') ||
+    msg.includes('failed to find server action') ||
+    msg.includes("reading 'call'") ||
+    msg.includes('server components render') ||
+    msg.includes('unexpected response') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('load failed') ||
+    msg.includes('hydration')
+  )
+}
+
 export default function GlobalError({
   error,
   retry,
@@ -14,9 +42,35 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error('[NEXO GlobalError]', error)
+    if (!esErrorGlobalRecuperable(error)) return
+    try {
+      const ultimo = Number(window.sessionStorage.getItem(STORAGE_GLOBAL_RELOAD_KEY) ?? '0')
+      const ahora = Date.now()
+      if (!ultimo || ahora - ultimo > COOLDOWN_MS) {
+        window.sessionStorage.setItem(STORAGE_GLOBAL_RELOAD_KEY, String(ahora))
+        window.location.reload()
+      }
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
   }, [error])
 
   const handleReintentar = () => {
+    const ahora = Date.now()
+    let reintentoReciente = false
+    try {
+      const prev = Number(window.sessionStorage.getItem(STORAGE_GLOBAL_RETRY_KEY) ?? '0')
+      reintentoReciente = Boolean(prev && ahora - prev < 10_000)
+      window.sessionStorage.setItem(STORAGE_GLOBAL_RETRY_KEY, String(ahora))
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
+
+    if (reintentoReciente) {
+      window.location.reload()
+      return
+    }
+
     if (typeof retry === 'function') {
       retry()
       return

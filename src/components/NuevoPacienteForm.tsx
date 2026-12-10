@@ -24,14 +24,34 @@ const ESPECIALIDADES = [
   'OTRO',
 ]
 
+function formatFechaHoraLocalRD(iso?: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d
+    .toLocaleString('sv-SE', {
+      timeZone: 'America/Santo_Domingo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    .replace(' ', 'T')
+    .slice(0, 16)
+}
+
 export function NuevoPacienteForm({
   interfaceMode,
   residencyName,
   tipoInicial = 'propio',
+  ahoraIso = '',
 }: {
   interfaceMode: string
   residencyName: string
   tipoInicial?: 'propio' | 'interconsulta'
+  ahoraIso?: string
 }) {
   const esEmergencia = interfaceMode === 'EMERGENCIA'
   const esHematologia = interfaceMode === 'HEMATOLOGIA'
@@ -41,7 +61,7 @@ export function NuevoPacienteForm({
   const [deptoSeleccionado, setDeptoSeleccionado] = useState('')
   const [unidadPeso, setUnidadPeso] = useState<'kg' | 'lb'>('kg')
 
-  const hoyLocal = new Date().toISOString().slice(0, 16)
+  const hoyLocal = formatFechaHoraLocalRD(ahoraIso)
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-8">

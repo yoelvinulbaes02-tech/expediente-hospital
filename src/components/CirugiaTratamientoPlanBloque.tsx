@@ -68,6 +68,7 @@ export function CirugiaTratamientoPlanBloque({
   roles,
   puedeRegistrar,
   modoOrtopedia = false,
+  ahoraIso = '',
 }: {
   episodeId: string
   tratamiento: string | null
@@ -80,6 +81,7 @@ export function CirugiaTratamientoPlanBloque({
   roles: Record<string, string>
   puedeRegistrar: boolean
   modoOrtopedia?: boolean
+  ahoraIso?: string
 }) {
   const [editandoTratamiento, setEditandoTratamiento] = useState(false)
   const [agregandoAbx, setAgregandoAbx] = useState(false)
@@ -100,9 +102,11 @@ export function CirugiaTratamientoPlanBloque({
         new Date(a.updatedAt ?? a.createdAt).getTime()
     )
 
-  const hoyIso = new Date().toLocaleDateString('en-CA', {
-    timeZone: 'America/Santo_Domingo',
-  })
+  const hoyIso = ahoraIso
+    ? new Date(ahoraIso).toLocaleDateString('en-CA', {
+        timeZone: 'America/Santo_Domingo',
+      })
+    : ''
 
   const renderAutorBadge = (email: string) => {
     const nombre = nombres[email] ?? email

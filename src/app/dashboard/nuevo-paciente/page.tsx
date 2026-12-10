@@ -20,6 +20,7 @@ export default async function NuevoPacientePage({
       interfaceMode={String(ctx.interfaceMode ?? 'HOSPITALIZACION')}
       residencyName={ctx.residency.name}
       tipoInicial={tipoInicial}
+      ahoraIso={new Date().toISOString()}
     />
   )
 }

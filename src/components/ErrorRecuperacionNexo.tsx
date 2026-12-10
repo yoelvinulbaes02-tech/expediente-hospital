@@ -2,25 +2,53 @@
 
 import { useEffect } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AlertTriangle, RefreshCw, LogOut, Home } from 'lucide-react'
 
 const STORAGE_RELOAD_KEY = 'nexo_auto_reload_ts'
-const COOLDOWN_MS = 30_000
+const STORAGE_MANUAL_RETRY_KEY = 'nexo_manual_retry_ts'
+const COOLDOWN_MS = 25_000
+const MANUAL_RETRY_WINDOW_MS = 10_000
 
-function esErrorDeDespliegueDesactualizado(error: unknown): boolean {
-  const msg =
-    error instanceof Error
-      ? `${error.name} ${error.message}`
-      : typeof error === 'string'
-        ? error
-        : ''
-  const lower = msg.toLowerCase()
+function extraerInfoError(error: unknown): { texto: string; digest: string } {
+  if (error instanceof Error) {
+    const withDigest = error as Error & { digest?: unknown }
+    return {
+      texto: `${error.name} ${error.message}`.toLowerCase(),
+      digest: typeof withDigest.digest === 'string' ? withDigest.digest : '',
+    }
+  }
+  if (typeof error === 'object' && error !== null) {
+    const obj = error as { name?: unknown; message?: unknown; digest?: unknown }
+    return {
+      texto: `${String(obj.name ?? '')} ${String(obj.message ?? '')}`.toLowerCase(),
+      digest: typeof obj.digest === 'string' ? obj.digest : '',
+    }
+  }
+  return {
+    texto: typeof error === 'string' ? error.toLowerCase() : '',
+    digest: '',
+  }
+}
+
+function esErrorDeDespliegueOTransitorio(error: unknown): boolean {
+  const { texto, digest } = extraerInfoError(error)
+  if (digest) return true
   return (
-    lower.includes('chunkloaderror') ||
-    lower.includes('loading chunk') ||
-    lower.includes('failed to fetch dynamically imported module') ||
-    lower.includes('failed to find server action') ||
-    lower.includes("reading 'call'")
+    texto.includes('chunkloaderror') ||
+    texto.includes('loading chunk') ||
+    texto.includes('dynamically imported module') ||
+    texto.includes('failed to find server action') ||
+    texto.includes('server action') ||
+    texto.includes("reading 'call'") ||
+    texto.includes('an error occurred in the server components render') ||
+    texto.includes('unexpected response was received from the server') ||
+    texto.includes('failed to fetch') ||
+    texto.includes('networkerror') ||
+    texto.includes('load failed') ||
+    texto.includes('connection closed') ||
+    texto.includes('minified react error') ||
+    texto.includes('hydration')
   )
 }
 
@@ -35,9 +63,11 @@ export function ErrorRecuperacionNexo({
   reset?: () => void
   enDashboard?: boolean
 }) {
+  const router = useRouter()
+
   useEffect(() => {
     console.error('[NEXO ErrorBoundary]', error)
-    if (!esErrorDeDespliegueDesactualizado(error)) return
+    if (!esErrorDeDespliegueOTransitorio(error)) return
 
     try {
       const ultimo = Number(window.sessionStorage.getItem(STORAGE_RELOAD_KEY) ?? '0')
@@ -52,6 +82,22 @@ export function ErrorRecuperacionNexo({
   }, [error])
 
   const handleReintentar = () => {
+    const ahora = Date.now()
+    let reintentoReciente = false
+    try {
+      const prev = Number(window.sessionStorage.getItem(STORAGE_MANUAL_RETRY_KEY) ?? '0')
+      reintentoReciente = Boolean(prev && ahora - prev < MANUAL_RETRY_WINDOW_MS)
+      window.sessionStorage.setItem(STORAGE_MANUAL_RETRY_KEY, String(ahora))
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
+
+    if (reintentoReciente) {
+      window.location.reload()
+      return
+    }
+
+    router.refresh()
     if (typeof retry === 'function') {
       retry()
       return

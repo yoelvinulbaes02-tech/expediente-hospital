@@ -62,7 +62,7 @@ export function CardiologiaGuardiaPanel({
 }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
-  const detailsRef = useRef<HTMLDetailsElement>(null)
+  const [abierto, setAbierto] = useState(false)
   const [editando, setEditando] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
@@ -119,13 +119,19 @@ export function CardiologiaGuardiaPanel({
   }
 
   return (
-    <details
-      ref={detailsRef}
-      className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl mb-5 overflow-hidden"
-    >
-      <summary className="list-none cursor-pointer px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-700/30 [&::-webkit-details-marker]:hidden">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
+    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl mb-5 overflow-hidden">
+      <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-700/30">
+        <button
+          type="button"
+          onClick={() => setAbierto((v) => !v)}
+          aria-expanded={abierto}
+          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+        >
+          <ChevronDown
+            className={`w-4 h-4 text-slate-500 transition-transform shrink-0 ${
+              abierto ? 'rotate-0' : '-rotate-90'
+            }`}
+          />
           <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
           <div className="min-w-0">
             <h2 className="text-sm md:text-base font-bold text-slate-900 dark:text-white">
@@ -157,17 +163,14 @@ export function CardiologiaGuardiaPanel({
               )}
             </p>
           </div>
-        </div>
+        </button>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {puedeEditar && !esModoAuto && autoStats && !editando && (
             <button
               type="button"
               disabled={isPending}
-              onClick={(e) => {
-                e.preventDefault()
-                enviar('auto')
-              }}
+              onClick={() => enviar('auto')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -177,9 +180,8 @@ export function CardiologiaGuardiaPanel({
           {puedeEditar && !editando && (
             <button
               type="button"
-              onClick={(e) => {
-                e.preventDefault()
-                if (detailsRef.current) detailsRef.current.open = true
+              onClick={() => {
+                setAbierto(true)
                 setEditando(true)
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer whitespace-nowrap"
@@ -188,12 +190,19 @@ export function CardiologiaGuardiaPanel({
               <span>Editar entrega</span>
             </button>
           )}
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400 group-open:hidden">
-            Expandir
-          </span>
+          {!abierto && (
+            <button
+              type="button"
+              onClick={() => setAbierto(true)}
+              className="text-xs font-medium text-slate-500 dark:text-slate-400 cursor-pointer"
+            >
+              Expandir
+            </button>
+          )}
         </div>
-      </summary>
+      </div>
 
+      {abierto && (
       <div className="px-4 pb-4 pt-3 border-t border-slate-200 dark:border-slate-700 space-y-4">
         {feedback && (
           <div
@@ -277,6 +286,7 @@ export function CardiologiaGuardiaPanel({
           </div>
         )}
       </div>
-    </details>
+      )}
+    </div>
   )
 }

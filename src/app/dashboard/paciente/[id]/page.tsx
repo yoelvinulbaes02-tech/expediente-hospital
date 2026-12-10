@@ -456,13 +456,15 @@ export default async function ExpedientePage({
           .catch(() => [])
       : []
 
-  const usuarios = await prisma.user.findMany({
-    where: {
-      email: { in: Array.from(emails) },
-      ...(episode.residencyId ? { residencyId: episode.residencyId } : {}),
-    },
-    select: { email: true, fullName: true, role: true },
-  })
+  const usuarios = await prisma.user
+    .findMany({
+      where: {
+        email: { in: Array.from(emails) },
+        ...(episode.residencyId ? { residencyId: episode.residencyId } : {}),
+      },
+      select: { email: true, fullName: true, role: true },
+    })
+    .catch(() => [])
   const nombres: Record<string, string> = Object.fromEntries(usuarios.map((u) => [u.email, u.fullName]))
   const roles: Record<string, string> = Object.fromEntries(usuarios.map((u) => [u.email, u.role]))
 
@@ -487,7 +489,7 @@ export default async function ExpedientePage({
 
   const auditSecciones: Record<string, { byName: string; byRole: string; atIso: string }> = {}
   for (const log of auditLogsEspecialidad) {
-    if (log.actor.email) {
+    if (log.actor?.email) {
       if (!nombres[log.actor.email]) nombres[log.actor.email] = log.actor.fullName
       if (!roles[log.actor.email]) roles[log.actor.email] = String(log.actor.role)
     }
@@ -1074,6 +1076,7 @@ export default async function ExpedientePage({
             roles={roles}
             puedeRegistrar={permisos.puedeRegistrar}
             modoOrtopedia={esModoOrtopedia}
+            ahoraIso={new Date().toISOString()}
           />
         ) : (
           <>

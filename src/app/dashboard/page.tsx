@@ -273,10 +273,12 @@ export default async function DashboardPage({
     const hemaEmails = Array.from(new Set(listaHema.map((p) => p.updatedBy).filter(Boolean)))
     const hemaUsers =
       hemaEmails.length > 0
-        ? await prisma.user.findMany({
-            where: { residencyId: residency.id, email: { in: hemaEmails } },
-            select: { email: true, fullName: true, role: true },
-          })
+        ? await prisma.user
+            .findMany({
+              where: { residencyId: residency.id, email: { in: hemaEmails } },
+              select: { email: true, fullName: true, role: true },
+            })
+            .catch(() => [])
         : []
     const mapaHemaUsers = new Map(hemaUsers.map((u) => [u.email, u]))
     perfilesHema = new Map(
@@ -337,10 +339,12 @@ export default async function DashboardPage({
     const emEmails = Array.from(new Set(listaEmergencia.map((p) => p.updatedBy).filter(Boolean)))
     const emUsers =
       emEmails.length > 0
-        ? await prisma.user.findMany({
-            where: { residencyId: residency.id, email: { in: emEmails } },
-            select: { email: true, fullName: true, role: true },
-          })
+        ? await prisma.user
+            .findMany({
+              where: { residencyId: residency.id, email: { in: emEmails } },
+              select: { email: true, fullName: true, role: true },
+            })
+            .catch(() => [])
         : []
     const mapaEmUsers = new Map(emUsers.map((u) => [u.email, u]))
     perfilesEmergencia = new Map(
@@ -787,8 +791,8 @@ export default async function DashboardPage({
       const desc = describirRegistro(log)
       return {
         id: String(log.id),
-        actorName: log.actor.fullName || log.actor.email,
-        actorRole: String(log.actorRole || log.actor.role),
+        actorName: log.actor?.fullName || log.actor?.email || 'Sistema',
+        actorRole: String(log.actorRole || log.actor?.role || ''),
         atIso: log.serverTs.toISOString(),
         que: desc.que,
         detalle: desc.detalle,
@@ -835,8 +839,8 @@ export default async function DashboardPage({
       const desc = describirRegistro(log)
       return {
         id: String(log.id),
-        actorName: log.actor.fullName || log.actor.email,
-        actorRole: String(log.actorRole || log.actor.role),
+        actorName: log.actor?.fullName || log.actor?.email || 'Sistema',
+        actorRole: String(log.actorRole || log.actor?.role || ''),
         atIso: log.serverTs.toISOString(),
         que: desc.que,
         detalle: desc.detalle,
@@ -868,15 +872,17 @@ export default async function DashboardPage({
 
   if (requiereTeamServicio) {
     const [usuariosTeam, dispositivosActivos, curasDb, perfilesQ] = await Promise.all([
-      prisma.user.findMany({
-        where: {
-          residencyId: residency.id,
-          isActive: true,
-          role: { in: ['DOCTOR', 'RESIDENT'] },
-        },
-        select: { fullName: true, role: true },
-        orderBy: { fullName: 'asc' },
-      }),
+      prisma.user
+        .findMany({
+          where: {
+            residencyId: residency.id,
+            isActive: true,
+            role: { in: ['DOCTOR', 'RESIDENT'] },
+          },
+          select: { fullName: true, role: true },
+          orderBy: { fullName: 'asc' },
+        })
+        .catch(() => []),
       esModoQuirurgicoBase
         ? prisma.surgicalDevice
             .findMany({
@@ -934,13 +940,15 @@ export default async function DashboardPage({
 
     const usuariosNombres =
       emailsResolver.size > 0
-        ? await prisma.user.findMany({
-            where: {
-              residencyId: residency.id,
-              email: { in: Array.from(emailsResolver) },
-            },
-            select: { email: true, fullName: true },
-          })
+        ? await prisma.user
+            .findMany({
+              where: {
+                residencyId: residency.id,
+                email: { in: Array.from(emailsResolver) },
+              },
+              select: { email: true, fullName: true },
+            })
+            .catch(() => [])
         : []
     const mapaNombres = Object.fromEntries(usuariosNombres.map((u) => [u.email, u.fullName]))
 
@@ -1421,6 +1429,7 @@ export default async function DashboardPage({
             suscripcionBloqueada={suscripcionBloqueada}
             consultaRecienCerrada={cerrada === '1'}
             historialActividad={historialActividadConsultas}
+            ahoraIso={ahoraIso}
           />
         ) : esModoHemodialisis ? (
           <div className="space-y-6">

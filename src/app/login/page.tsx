@@ -1,6 +1,6 @@
 import { obtenerSesionSegura, signIn } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { redirect } from 'next/navigation'
+import { redirect, unstable_rethrow } from 'next/navigation'
 import { AuthError } from 'next-auth'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -45,6 +45,7 @@ export default async function LoginPage({
         redirectTo: '/dashboard',
       })
     } catch (err) {
+      unstable_rethrow(err)
       if (err instanceof AuthError) {
         redirect('/login?error=Credenciales incorrectas')
       }

@@ -111,21 +111,26 @@ function AcapiteClinico({
   badgeExtra?: React.ReactNode
   children: React.ReactNode
 }) {
-  const detailsRef = useRef<HTMLDetailsElement>(null)
+  const [abierto, setAbierto] = useState(Boolean(abiertoPorDefecto))
   return (
-    <details
-      ref={detailsRef}
-      {...(abiertoPorDefecto ? { open: true } : {})}
-      className="group rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/30 p-4"
-    >
-      <summary className="list-none cursor-pointer flex flex-wrap items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
-        <div className="flex items-center gap-2 min-w-0">
-          <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
+    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/30 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setAbierto((v) => !v)}
+          aria-expanded={abierto}
+          className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+        >
+          <ChevronDown
+            className={`w-4 h-4 text-slate-500 transition-transform shrink-0 ${
+              abierto ? 'rotate-0' : '-rotate-90'
+            }`}
+          />
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
             {titulo}
           </h3>
           {badgeExtra}
-        </div>
+        </button>
 
         <div className="flex flex-wrap items-center gap-2 ml-auto">
           {meta && (
@@ -155,10 +160,9 @@ function AcapiteClinico({
             puedeEditar && (
               <button
                 type="button"
-                onClick={(e) => {
-                  e.preventDefault()
-                  if (!editando && detailsRef.current) {
-                    detailsRef.current.open = true
+                onClick={() => {
+                  if (!editando) {
+                    setAbierto(true)
                   }
                   onToggleEditar()
                 }}
@@ -183,12 +187,14 @@ function AcapiteClinico({
             )
           )}
         </div>
-      </summary>
-
-      <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70">
-        {children}
       </div>
-    </details>
+
+      {abierto && (
+        <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70">
+          {children}
+        </div>
+      )}
+    </div>
   )
 }
 

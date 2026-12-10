@@ -60,22 +60,26 @@ export function CardiologiaPasePanel({
   episodes,
   paseMap,
   puedeEditar,
+  ahoraIso = '',
 }: {
   episodes: EpisodioCardiologiaPase[]
   paseMap: Record<string, CardiologiaPaseMeta>
   puedeEditar: boolean
+  ahoraIso?: string
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [editId, setEditId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const fechaHoy = new Date().toLocaleDateString('es-DO', {
-    timeZone: 'America/Santo_Domingo',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  })
+  const fechaHoy = ahoraIso
+    ? new Date(ahoraIso).toLocaleDateString('es-DO', {
+        timeZone: 'America/Santo_Domingo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : ''
 
   const grupos: Record<AreaCardiologia, EpisodioCardiologiaPase[]> = {
     UCI: [],

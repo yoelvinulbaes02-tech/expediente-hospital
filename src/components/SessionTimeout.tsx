@@ -26,6 +26,9 @@ function limpiarBorradoresClinicos() {
   }
 }
 
+const DEPLOY_CHECK_INTERVAL_MS = 60_000
+const STORAGE_DEPLOY_RELOAD_KEY = 'nexo_deploy_reload_id'
+
 export function SessionTimeout() {
   const [showWarning, setShowWarning] = useState(false)
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS)
@@ -34,6 +37,8 @@ export function SessionTimeout() {
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const warningVisibleRef = useRef(false)
   const lastActivityRef = useRef(0)
+  const initialVersionRef = useRef<string | null>(null)
+  const lastVersionCheckRef = useRef(0)
 
   const clearAllTimers = useCallback(() => {
     if (inactivityTimerRef.current) {
@@ -86,6 +91,54 @@ export function SessionTimeout() {
   }, [startInactivityTimer])
 
   useEffect(() => {
+    const checkDeploymentVersion = async (force = false) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const now = Date.now()
+      if (!force && now - lastVersionCheckRef.current < DEPLOY_CHECK_INTERVAL_MS) return
+      lastVersionCheckRef.current = now
+
+      try {
+        const res = await fetch('/api/Version', { cache: 'no-store' })
+        if (!res.ok) return
+        const data = (await res.json()) as { commit?: string; deployment?: string | null }
+        const idVersion = data.deployment || (data.commit && data.commit !== 'local' ? data.commit : null)
+        if (!idVersion) return
+
+        if (!initialVersionRef.current) {
+          initialVersionRef.current = idVersion
+          return
+        }
+
+        if (initialVersionRef.current !== idVersion && !warningVisibleRef.current) {
+          const activeTag = document.activeElement?.tagName ?? ''
+          const editandoCampo =
+            activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT'
+          if (editandoCampo) return
+
+          try {
+            const yaRecargado = window.sessionStorage.getItem(STORAGE_DEPLOY_RELOAD_KEY)
+            if (yaRecargado === idVersion) return
+            window.sessionStorage.setItem(STORAGE_DEPLOY_RELOAD_KEY, idVersion)
+          } catch {
+            // Ignorar si sessionStorage no está disponible
+          }
+          window.location.reload()
+        }
+      } catch {
+        // Ignorar cortes temporales de red al consultar versión
+      }
+    }
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void checkDeploymentVersion(false)
+      }
+    }
+
+    void checkDeploymentVersion(true)
+    document.addEventListener('visibilitychange', onVisibilityOrFocus)
+    window.addEventListener('focus', onVisibilityOrFocus)
+
     const onUserActivity = () => {
       // Si el aviso ya está visible, exige confirmación explícita en el modal
       if (warningVisibleRef.current) return
@@ -110,6 +163,8 @@ export function SessionTimeout() {
 
     return () => {
       clearAllTimers()
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus)
+      window.removeEventListener('focus', onVisibilityOrFocus)
       for (const ev of events) {
         window.removeEventListener(ev, onUserActivity)
       }

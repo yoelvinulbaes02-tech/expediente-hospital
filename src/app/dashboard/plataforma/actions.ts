@@ -11,7 +11,7 @@ import {
   obtenerContextoResidencia,
 } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { redirect, unstable_rethrow } from 'next/navigation'
 import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated/prisma'
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
@@ -265,6 +265,7 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
       reason: 'Configuración de residencia actualizada desde plataforma',
     })
   } catch (err) {
+    unstable_rethrow(err)
     console.error('Error al actualizar residencia:', err)
     redirect(
       `${targetErrorUrl}?error=${encodeURIComponent(

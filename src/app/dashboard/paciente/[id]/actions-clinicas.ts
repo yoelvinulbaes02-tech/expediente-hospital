@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import { exigirPermiso, volverAlExpediente } from '@/lib/permisos'
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { redirect, unstable_rethrow } from 'next/navigation'
 import { marcarResultadoLab, parseResultadoLab } from '@/lib/texto-clinico'
 
 // ─── 1. ANTECEDENTES ───
@@ -2205,6 +2205,7 @@ export async function actualizarResumenHematologiaDashboard(formData: FormData):
     revalidatePath(`/dashboard/paciente/${episodeId}`)
     return { ok: true }
   } catch (e: unknown) {
+    unstable_rethrow(e)
     return { ok: false, error: (e as Error)?.message || 'No se pudo actualizar el registro de Hematología.' }
   }
 }
@@ -2371,6 +2372,7 @@ export async function actualizarResumenEmergenciaDashboard(formData: FormData): 
     revalidatePath(`/dashboard/paciente/${episodeId}`)
     return { ok: true }
   } catch (e: unknown) {
+    unstable_rethrow(e)
     return { ok: false, error: (e as Error)?.message || 'No se pudo actualizar el paciente de Emergencia.' }
   }
 }

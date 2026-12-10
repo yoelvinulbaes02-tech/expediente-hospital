@@ -612,6 +612,7 @@ export function ListaPacientes({
           }))}
           paseMap={cardiologiaPaseMap}
           puedeEditar={puedeMarcarTareas}
+          ahoraIso={ahoraIso}
         />
       )}
 
@@ -629,6 +630,7 @@ export function ListaPacientes({
             hematologyProfile: ep.hematologyProfile ?? null,
           }))}
           puedeEditar={puedeMarcarTareas}
+          ahoraIso={ahoraIso}
         />
       )}
 
@@ -647,6 +649,7 @@ export function ListaPacientes({
           }))}
           guardiaData={emergenciaGuardia}
           puedeEditar={puedeMarcarTareas}
+          ahoraIso={ahoraIso}
         />
       )}
 
@@ -785,12 +788,14 @@ export function ListaPacientes({
           const pendientes = tareasVisiblesDe(episode)
           const pendientesExpandido = soloPendientes || !!pendientesExpandidos[epId]
 
-          const diffInterconsulta = new Date().getTime() - new Date(episode.admissionDate).getTime()
+          const ahoraMs = ahoraIso ? new Date(ahoraIso).getTime() : null
+          const diffInterconsulta =
+            ahoraMs !== null ? ahoraMs - new Date(episode.admissionDate).getTime() : 0
           const diaInterconsulta = Math.max(1, Math.floor(diffInterconsulta / (1000 * 60 * 60 * 24)) + 1)
 
           let diaHospital: number | null = null
-          if (episode.hospitalAdmissionDate) {
-            const diffHosp = new Date().getTime() - new Date(episode.hospitalAdmissionDate).getTime()
+          if (episode.hospitalAdmissionDate && ahoraMs !== null) {
+            const diffHosp = ahoraMs - new Date(episode.hospitalAdmissionDate).getTime()
             diaHospital = Math.max(1, Math.floor(diffHosp / (1000 * 60 * 60 * 24)) + 1)
           }
 

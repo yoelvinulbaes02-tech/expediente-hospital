@@ -52,12 +52,8 @@ function fmtModificacion(fecha?: string | null): string {
   })
 }
 
-function fmtTiempoIngreso(fecha: Date | string): string {
+function fmtTiempoIngreso(fecha: Date | string, ahoraIso?: string): string {
   const f = new Date(fecha)
-  const diffMs = Math.max(0, Date.now() - f.getTime())
-  const totalMin = Math.floor(diffMs / 60000)
-  const dias = Math.floor(totalMin / (60 * 24))
-  const horas = Math.floor((totalMin % (60 * 24)) / 60)
   const fechaStr = f.toLocaleString('es-DO', {
     timeZone: 'America/Santo_Domingo',
     day: '2-digit',
@@ -65,6 +61,12 @@ function fmtTiempoIngreso(fecha: Date | string): string {
     hour: '2-digit',
     minute: '2-digit',
   })
+  if (!ahoraIso) return fechaStr
+  const refMs = new Date(ahoraIso).getTime()
+  const diffMs = Math.max(0, refMs - f.getTime())
+  const totalMin = Math.floor(diffMs / 60000)
+  const dias = Math.floor(totalMin / (60 * 24))
+  const horas = Math.floor((totalMin % (60 * 24)) / 60)
   if (dias >= 1) return `${dias}d ${horas}h · ${fechaStr}`
   if (horas >= 1) return `${horas}h · ${fechaStr}`
   return `${Math.max(1, totalMin)}m · ${fechaStr}`
@@ -74,10 +76,12 @@ export function EmergenciaTablaPanel({
   episodes,
   guardiaData,
   puedeEditar,
+  ahoraIso = '',
 }: {
   episodes: EpisodioEmergenciaTabla[]
   guardiaData?: EmergenciaGuardiaData
   puedeEditar: boolean
+  ahoraIso?: string
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -343,7 +347,7 @@ export function EmergenciaTablaPanel({
                         {camaLabel}
                       </td>
                       <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">
-                        {fmtTiempoIngreso(ep.admissionDate)}
+                        {fmtTiempoIngreso(ep.admissionDate, ahoraIso)}
                       </td>
                       <td className="px-3 py-2.5 text-slate-800 dark:text-slate-100 whitespace-nowrap tabular-nums">
                         {prof?.amc?.trim() || '—'}

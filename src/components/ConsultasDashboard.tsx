@@ -139,6 +139,7 @@ export function ConsultasDashboard({
   suscripcionBloqueada,
   consultaRecienCerrada = false,
   historialActividad = [],
+  ahoraIso = '',
 }: {
   consultas: ConsultaItem[]
   pacientes: PacienteResumen[]
@@ -156,10 +157,12 @@ export function ConsultasDashboard({
     que: string
     detalle: string
   }>
+  ahoraIso?: string
 }) {
   const router = useRouter()
   const [busqueda, setBusqueda] = useState('')
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
+  const [cerradosPacAbiertos, setCerradosPacAbiertos] = useState<Record<string, boolean>>({})
   const [patientMode, setPatientMode] = useState<'new' | 'existing'>('new')
   const [selectedExistingId, setSelectedExistingId] = useState('')
   const [nombreNuevo, setNombreNuevo] = useState('')
@@ -318,7 +321,23 @@ export function ConsultasDashboard({
     [cerradosAgrupadosPorPaciente]
   )
 
-  const defaultFechaHora = new Date().toISOString().slice(0, 16)
+  const defaultFechaHora = useMemo(() => {
+    if (!ahoraIso) return ''
+    const d = new Date(ahoraIso)
+    if (Number.isNaN(d.getTime())) return ''
+    return d
+      .toLocaleString('sv-SE', {
+        timeZone: 'America/Santo_Domingo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+      .replace(' ', 'T')
+      .slice(0, 16)
+  }, [ahoraIso])
 
   const abrirNuevaVisitaConCopia = (patientId: string, consultaOrigen: ConsultaItem) => {
     setPatientMode('existing')
@@ -1059,14 +1078,29 @@ export function ConsultasDashboard({
               const planUltimaVisita = masReciente
                 ? construirResumenSeguimiento(masReciente)
                 : ''
+              const estaAbierto = Boolean(cerradosPacAbiertos[patient.id])
               return (
-                <details
+                <div
                   key={patient.id}
-                  className="group/pac bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden"
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden"
                 >
-                  <summary className="list-none cursor-pointer px-4 py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-700/40 [&::-webkit-details-marker]:hidden">
-                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                      <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open/pac:rotate-0 -rotate-90 shrink-0 mt-1" />
+                  <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-700/40">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCerradosPacAbiertos((prev) => ({
+                          ...prev,
+                          [patient.id]: !prev[patient.id],
+                        }))
+                      }
+                      aria-expanded={estaAbierto}
+                      className="flex items-start gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 transition-transform shrink-0 mt-1 ${
+                          estaAbierto ? 'rotate-0' : '-rotate-90'
+                        }`}
+                      />
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1111,23 +1145,21 @@ export function ConsultasDashboard({
                           </div>
                         )}
                       </div>
-                    </div>
+                    </button>
 
                     {puedeRegistrar && !suscripcionBloqueada && masReciente && (
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.preventDefault()
-                          abrirNuevaVisitaConCopia(patient.id, masReciente)
-                        }}
+                        onClick={() => abrirNuevaVisitaConCopia(patient.id, masReciente)}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 text-[11px] font-bold cursor-pointer shrink-0 self-start"
                       >
                         <PlusCircle className="w-3.5 h-3.5" />
                         <span>+ Nueva visita</span>
                       </button>
                     )}
-                  </summary>
+                  </div>
 
+                  {estaAbierto && (
                   <div className="border-t border-slate-200 dark:border-slate-700 divide-y divide-slate-200/80 dark:divide-slate-700/80 bg-slate-50/50 dark:bg-slate-900/40">
                     {listaPaciente.map((c, idx) => {
                       const meta = ESTADO_META[c.status] ?? ESTADO_META.COMPLETADA
@@ -1225,7 +1257,8 @@ export function ConsultasDashboard({
                       )
                     })}
                   </div>
-                </details>
+                  )}
+                </div>
               )
             })
           )}
