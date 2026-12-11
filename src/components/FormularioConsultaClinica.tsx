@@ -697,7 +697,7 @@ export function FormularioConsultaClinica({
               Tipo de consulta / Estatus del paciente
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-300">
-              Modificable en cualquier momento de la evolución (ej. de Pre-diálisis a Hemodiálisis).
+              Modificable en cualquier momento de la evolución (ej. de Consulta general a Psiquiatría).
             </p>
           </div>
           {camposActualesEditables || puedeCambiarTipo ? (

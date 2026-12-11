@@ -170,7 +170,6 @@ export function ConsultasDashboard({
   const [consultationTypeInput, setConsultationTypeInput] = useState<string>('Consulta general')
   const [motivoInput, setMotivoInput] = useState('')
   const [visitTypeInput, setVisitTypeInput] = useState('Primera vez')
-  const [initialStatusInput, setInitialStatusInput] = useState('EN_SALA')
   const [sourceConsultationId, setSourceConsultationId] = useState('')
   const [abrirAlCrear, setAbrirAlCrear] = useState(true)
   const [enviando, setEnviando] = useState(false)
@@ -346,7 +345,6 @@ export function ConsultasDashboard({
     setConsultationTypeInput(consultaOrigen.consultationType || 'Consulta general')
     setMotivoInput('Control de seguimiento')
     setVisitTypeInput('Seguimiento')
-    setInitialStatusInput('EN_CONSULTA')
     setMostrarFormulario(true)
     setMensaje(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -401,7 +399,6 @@ export function ConsultasDashboard({
       setConsultationTypeInput('Consulta general')
       setMotivoInput('')
       setVisitTypeInput('Primera vez')
-      setInitialStatusInput('EN_SALA')
       setSourceConsultationId('')
       if (abrirAlCrear && res.consultationId) {
         router.push(`/dashboard/consultas/${res.consultationId}`)
@@ -508,6 +505,7 @@ export function ConsultasDashboard({
           <input type="hidden" name="patientMode" value={patientMode} />
           <input type="hidden" name="sourceConsultationId" value={sourceConsultationId} />
           <input type="hidden" name="consultationType" value={consultationTypeInput} />
+          <input type="hidden" name="initialStatus" value="EN_SALA" />
 
           {/* RENGLÓN INICIAL: TIPO DE CONSULTA */}
           <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 p-3.5 space-y-2">
@@ -761,7 +759,6 @@ export function ConsultasDashboard({
                         onClick={() => {
                           setSourceConsultationId(prev.id)
                           setVisitTypeInput('Seguimiento')
-                          setInitialStatusInput('EN_CONSULTA')
                           if (!motivoInput.trim()) {
                             setMotivoInput('Control de seguimiento')
                           }
@@ -782,7 +779,7 @@ export function ConsultasDashboard({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Fecha y Hora *
@@ -813,21 +810,6 @@ export function ConsultasDashboard({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Estado inicial
-              </label>
-              <select
-                name="initialStatus"
-                value={initialStatusInput}
-                onChange={(e) => setInitialStatusInput(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              >
-                <option value="EN_SALA">En sala de espera</option>
-                <option value="PROGRAMADA">Cita programada</option>
-                <option value="EN_CONSULTA">En consulta ahora</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Médico que atiende
               </label>
               <select
@@ -842,7 +824,7 @@ export function ConsultasDashboard({
                 ))}
               </select>
             </div>
-            <div className="sm:col-span-2 md:col-span-4">
+            <div className="sm:col-span-2 md:col-span-3">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Motivo de Consulta *
               </label>

@@ -209,10 +209,7 @@ export type AntecedentesConsultaState = {
 
 export const TIPOS_CONSULTA_EXTERNA = [
   'Consulta general',
-  'Glomerulopatías',
-  'Biopsias',
-  'Pre-diálisis',
-  'Hemodiálisis',
+  'Psiquiatría',
 ] as const
 
 export type TipoConsultaExterna = (typeof TIPOS_CONSULTA_EXTERNA)[number]
