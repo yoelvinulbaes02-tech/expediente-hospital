@@ -206,6 +206,7 @@ export function FormularioConsultaClinica({
   autorNotas,
   bloqueadoPorAutoria = false,
   historialVisitas = [],
+  actualParaRetorno,
   metaSeccionesInicial = {},
   usuarioActual,
 }: {
@@ -216,6 +217,7 @@ export function FormularioConsultaClinica({
   autorNotas?: string | null
   bloqueadoPorAutoria?: boolean
   historialVisitas?: HistorialVisitaResumen[]
+  actualParaRetorno?: string
   metaSeccionesInicial?: MapaMetaSecciones
   usuarioActual: { fullName: string; role: string }
 }) {
@@ -649,10 +651,10 @@ export function FormularioConsultaClinica({
           </button>
           {visitaSeleccionadaId && (
             <Link
-              href={`/dashboard/consultas/${visitaSeleccionadaId}`}
+              href={`/dashboard/consultas/${visitaSeleccionadaId}?desde=${encodeURIComponent(actualParaRetorno || consulta.id)}`}
               className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
             >
-              Ver anterior
+              📂 Ver ingreso anterior (solo lectura)
             </Link>
           )}
         </div>

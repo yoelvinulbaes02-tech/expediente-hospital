@@ -1,10 +1,26 @@
 'use client'
 
-import { useState } from 'react'
-import { crearPaciente } from '@/app/dashboard/nuevo-paciente/actions'
+import { useActionState, useMemo, useState } from 'react'
+import { crearPaciente, type CrearPacienteState } from '@/app/dashboard/nuevo-paciente/actions'
 import Link from 'next/link'
 import { ESPECIALIDADES_EMERGENCIA, NIVELES_TRIAJE_EMERGENCIA } from '@/lib/emergencia-constants'
 import { FRECUENCIAS_SIGNOS_HEMA } from '@/lib/hematologia-constants'
+import { normalizar } from '@/lib/normalizar'
+
+export type PacientePrevioReingreso = {
+  id: string
+  expedienteNumber: string
+  firstName: string
+  lastName: string
+  age: number | null
+  sex: string
+  cedula: string | null
+  ultimoIngresoId: string | null
+  ultimoIngresoFecha: string | null
+  ultimoEgresoFecha: string | null
+  ultimoDiagnostico: string | null
+  alergiasConocidas: string[]
+}
 
 const ESPECIALIDADES = [
   'Unidad de Cuidados Intensivos (UCI)',
@@ -47,21 +63,92 @@ export function NuevoPacienteForm({
   residencyName,
   tipoInicial = 'propio',
   ahoraIso = '',
+  pacientesPrevios = [],
 }: {
   interfaceMode: string
   residencyName: string
   tipoInicial?: 'propio' | 'interconsulta'
   ahoraIso?: string
+  pacientesPrevios?: PacientePrevioReingreso[]
 }) {
   const esEmergencia = interfaceMode === 'EMERGENCIA'
   const esHematologia = interfaceMode === 'HEMATOLOGIA'
   const esCardiologia = interfaceMode === 'CARDIOLOGIA'
 
+  const [state, formAction, isPending] = useActionState<CrearPacienteState, FormData>(
+    crearPaciente,
+    null
+  )
+
   const [tipoGuardia, setTipoGuardia] = useState<'propio' | 'interconsulta'>(tipoInicial)
   const [deptoSeleccionado, setDeptoSeleccionado] = useState('')
   const [unidadPeso, setUnidadPeso] = useState<'kg' | 'lb'>('kg')
 
+  // Campos de identificación (controlados para permitir autocompletar al reingresar)
+  const [selectedPatientId, setSelectedPatientId] = useState('')
+  const [expedienteNumber, setExpedienteNumber] = useState('')
+  const [age, setAge] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [sex, setSex] = useState('Masculino')
+  const [cedula, setCedula] = useState('')
+  const [alergiasEstado, setAlergiasEstado] = useState('sin_alergias')
+
+  // Buscador de pacientes dados de alta para reingreso
+  const [busquedaReingreso, setBusquedaReingreso] = useState('')
+  const [mostrarReingreso, setMostrarReingreso] = useState(false)
+
   const hoyLocal = formatFechaHoraLocalRD(ahoraIso)
+
+  const pacienteDetectado = useMemo(() => {
+    if (selectedPatientId) {
+      return pacientesPrevios.find((p) => p.id === selectedPatientId) ?? null
+    }
+    const expTrim = expedienteNumber.trim().toLowerCase()
+    if (!expTrim) return null
+    return (
+      pacientesPrevios.find((p) => p.expedienteNumber.trim().toLowerCase() === expTrim) ??
+      null
+    )
+  }, [selectedPatientId, expedienteNumber, pacientesPrevios])
+
+  const sugerenciasReingreso = useMemo(() => {
+    const q = normalizar(busquedaReingreso).trim()
+    if (!q) return pacientesPrevios.slice(0, 8)
+    const tokens = q.split(/\s+/).filter(Boolean)
+    return pacientesPrevios
+      .filter((p) => {
+        const texto = normalizar(
+          `${p.firstName} ${p.lastName} ${p.expedienteNumber} ${p.cedula ?? ''}`
+        )
+        return tokens.every((t) => texto.includes(t))
+      })
+      .slice(0, 12)
+  }, [busquedaReingreso, pacientesPrevios])
+
+  const seleccionarPacienteParaReingreso = (p: PacientePrevioReingreso) => {
+    setSelectedPatientId(p.id)
+    setExpedienteNumber(p.expedienteNumber)
+    setFirstName(p.firstName)
+    setLastName(p.lastName)
+    setAge(p.age !== null && p.age !== undefined ? String(p.age) : '')
+    setSex(p.sex === 'Femenino' ? 'Femenino' : 'Masculino')
+    setCedula(p.cedula ?? '')
+    setAlergiasEstado(p.alergiasConocidas.length > 0 ? 'mantener_previas' : 'sin_alergias')
+    setMostrarReingreso(false)
+    setBusquedaReingreso('')
+  }
+
+  const limpiarReingreso = () => {
+    setSelectedPatientId('')
+    setExpedienteNumber('')
+    setFirstName('')
+    setLastName('')
+    setAge('')
+    setSex('Masculino')
+    setCedula('')
+    setAlergiasEstado('sin_alergias')
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-8">
@@ -123,8 +210,133 @@ export function NuevoPacienteForm({
           </button>
         </div>
 
-        <form action={crearPaciente} className="bg-white p-6 md:p-8 rounded-xl shadow-sm border border-slate-200 space-y-6">
+        {/* PANEL RÁPIDO PARA REINGRESAR PACIENTE DADO DE ALTA */}
+        {pacientesPrevios.length > 0 && (
+          <div className="mb-5 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-slate-800">
+                  ¿El paciente ya estuvo ingresado y fue dado de alta?
+                </p>
+                <p className="text-xs text-slate-500">
+                  Puedes buscarlo aquí para reingresarlo o escribir su mismo número de expediente abajo.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {pacienteDetectado && (
+                  <button
+                    type="button"
+                    onClick={limpiarReingreso}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Limpiar / Nuevo paciente
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMostrarReingreso((v) => !v)}
+                  className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                >
+                  {mostrarReingreso ? 'Ocultar buscador' : `Buscar paciente previo (${pacientesPrevios.length})`}
+                </button>
+              </div>
+            </div>
+
+            {mostrarReingreso && (
+              <div className="mt-3 pt-3 border-t border-slate-200 space-y-2.5">
+                <input
+                  type="text"
+                  value={busquedaReingreso}
+                  onChange={(e) => setBusquedaReingreso(e.target.value)}
+                  placeholder="Buscar por nombre, apellido, número de expediente o cédula..."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {sugerenciasReingreso.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-2">
+                    No se encontraron pacientes dados de alta con ese criterio.
+                  </p>
+                ) : (
+                  <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                    {sugerenciasReingreso.map((p) => (
+                      <div
+                        key={p.id}
+                        className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900 truncate">
+                            {p.firstName} {p.lastName}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Exp: <strong>{p.expedienteNumber}</strong>
+                            {p.age !== null ? ` · ${p.age} años` : ''}
+                            {` · ${p.sex}`}
+                            {p.ultimoEgresoFecha ? ` · Último egreso: ${p.ultimoEgresoFecha}` : ''}
+                          </p>
+                          {p.ultimoDiagnostico && (
+                            <p className="text-[11px] text-slate-500 truncate max-w-md">
+                              Dx previo: {p.ultimoDiagnostico}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => seleccionarPacienteParaReingreso(p)}
+                          className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Seleccionar para reingreso
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        <form action={formAction} className="bg-white p-6 md:p-8 rounded-xl shadow-sm border border-slate-200 space-y-6">
           <input type="hidden" name="serviceType" value={tipoGuardia} />
+          <input type="hidden" name="selectedPatientId" value={selectedPatientId} />
+
+          {state?.ok === false && state.error && (
+            <div className="bg-red-50 border border-red-300 text-red-900 px-4 py-3 rounded-xl text-sm space-y-2">
+              <p className="font-bold">⚠️ {state.error}</p>
+              {state.activeEpisodeId && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link
+                    href={`/dashboard/paciente/${state.activeEpisodeId}`}
+                    className="inline-flex items-center px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold"
+                  >
+                    Abrir expediente activo de {state.patientName || 'este paciente'} →
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+
+          {pacienteDetectado && (
+            <div className="bg-blue-50 border border-blue-200 text-blue-950 px-4 py-3 rounded-xl text-xs space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-sm">
+                  Reingreso detectado: {pacienteDetectado.firstName} {pacienteDetectado.lastName} (Exp: {pacienteDetectado.expedienteNumber})
+                </p>
+                {pacienteDetectado.ultimoIngresoId && (
+                  <Link
+                    href={`/dashboard/paciente/${pacienteDetectado.ultimoIngresoId}`}
+                    className="font-bold text-blue-700 hover:underline"
+                  >
+                    Ver ingreso anterior en solo lectura →
+                  </Link>
+                )}
+              </div>
+              <p>
+                Se abrirá un nuevo ingreso para este paciente manteniendo sus antecedentes e historial previo accesible en modo solo lectura.
+                {pacienteDetectado.alergiasConocidas.length > 0 && (
+                  <> Alergias previas registradas: <strong>{pacienteDetectado.alergiasConocidas.join(', ')}</strong>.</>
+                )}
+              </p>
+            </div>
+          )}
 
           {/* SECCIÓN 1: Identificación y Peso Inicial */}
           <div>
@@ -134,11 +346,16 @@ export function NuevoPacienteForm({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Número de Expediente / Registro (Único) *
+                  Número de Expediente / Registro *
                 </label>
                 <input
                   name="expedienteNumber"
                   required
+                  value={expedienteNumber}
+                  onChange={(e) => {
+                    setExpedienteNumber(e.target.value)
+                    if (selectedPatientId) setSelectedPatientId('')
+                  }}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 placeholder:text-slate-400"
                   placeholder="Ej. EXP-2026-0003"
                 />
@@ -149,6 +366,8 @@ export function NuevoPacienteForm({
                   name="age"
                   type="number"
                   required
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 placeholder:text-slate-400"
                   placeholder="Ej. 45"
                 />
@@ -158,6 +377,8 @@ export function NuevoPacienteForm({
                 <input
                   name="firstName"
                   required
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 placeholder:text-slate-400"
                   placeholder="Ej. Juan"
                 />
@@ -167,13 +388,21 @@ export function NuevoPacienteForm({
                 <input
                   name="lastName"
                   required
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 placeholder:text-slate-400"
                   placeholder="Ej. Rodríguez"
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Sexo *</label>
-                <select name="sex" required className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white text-slate-900">
+                <select
+                  name="sex"
+                  required
+                  value={sex}
+                  onChange={(e) => setSex(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white text-slate-900"
+                >
                   <option value="Masculino">Masculino</option>
                   <option value="Femenino">Femenino</option>
                 </select>
@@ -182,6 +411,8 @@ export function NuevoPacienteForm({
                 <label className="block text-sm font-medium text-slate-700 mb-1">Cédula / ID (Opcional)</label>
                 <input
                   name="cedula"
+                  value={cedula}
+                  onChange={(e) => setCedula(e.target.value)}
                   className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 placeholder:text-slate-400"
                   placeholder="Ej. 001-1234567-8"
                 />
@@ -577,7 +808,18 @@ export function NuevoPacienteForm({
           {/* SECCIÓN 4: Alergias */}
           <div>
             <h2 className="text-lg font-semibold text-slate-700 mb-4 border-b pb-2 mt-6">4. Evaluación de Alergias</h2>
-            <select name="alergiasEstado" required className="w-full px-3 py-2 border rounded-lg bg-white text-slate-900">
+            <select
+              name="alergiasEstado"
+              required
+              value={alergiasEstado}
+              onChange={(e) => setAlergiasEstado(e.target.value)}
+              className="w-full px-3 py-2 border rounded-lg bg-white text-slate-900"
+            >
+              {pacienteDetectado && pacienteDetectado.alergiasConocidas.length > 0 && (
+                <option value="mantener_previas">
+                  Conservar alergias previas ({pacienteDetectado.alergiasConocidas.join(', ')})
+                </option>
+              )}
               <option value="sin_alergias">Niega alergias (Sin alergias conocidas)</option>
               <option value="no_evaluada">No evaluadas (Pendiente de evaluación)</option>
             </select>
@@ -589,21 +831,26 @@ export function NuevoPacienteForm({
             </Link>
             <button
               type="submit"
-              className={`px-6 py-2.5 rounded-lg font-bold text-white transition-colors shadow-sm cursor-pointer ${
+              disabled={isPending}
+              className={`px-6 py-2.5 rounded-lg font-bold text-white transition-colors shadow-sm cursor-pointer disabled:opacity-60 ${
                 tipoGuardia === 'interconsulta'
                   ? 'bg-purple-600 hover:bg-purple-700'
                   : 'bg-blue-600 hover:bg-blue-700'
               }`}
             >
-              {tipoGuardia === 'interconsulta'
-                ? 'Guardar Interconsulta'
-                : esEmergencia
-                  ? 'Guardar Paciente Propio'
-                  : esHematologia
-                    ? 'Guardar Paciente en Hematología'
-                    : esCardiologia
-                      ? 'Guardar Paciente en Cardiología'
-                      : 'Guardar Paciente de Sala'}
+              {isPending
+                ? 'Guardando ingreso...'
+                : pacienteDetectado
+                  ? 'Registrar Reingreso'
+                  : tipoGuardia === 'interconsulta'
+                    ? 'Guardar Interconsulta'
+                    : esEmergencia
+                      ? 'Guardar Paciente Propio'
+                      : esHematologia
+                        ? 'Guardar Paciente en Hematología'
+                        : esCardiologia
+                          ? 'Guardar Paciente en Cardiología'
+                          : 'Guardar Paciente de Sala'}
             </button>
           </div>
         </form>

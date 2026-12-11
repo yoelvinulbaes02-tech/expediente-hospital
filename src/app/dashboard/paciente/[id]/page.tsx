@@ -82,19 +82,34 @@ const fechaHoraCompleta = (d: Date) => {
   })
 }
 
+const fechaSoloFecha = (d: Date) =>
+  new Date(d).toLocaleDateString('es-DO', {
+    timeZone: 'America/Santo_Domingo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+
+const ETIQUETA_ALTA: Record<string, string> = {
+  descargo: 'Descargo',
+  egreso: 'Egreso',
+  alta_peticion: 'Alta a petición',
+  fallecido: 'Fallecido',
+}
+
 export default async function ExpedientePage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ error?: string; vista?: string }>
+  searchParams: Promise<{ error?: string; vista?: string; desde?: string }>
 }) {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
 
   const { id } = await params
-  const { error, vista } = await searchParams
+  const { error, vista, desde } = await searchParams
   const userId = ctx.user.id
   const role = String(ctx.user.role)
 
@@ -102,12 +117,14 @@ export default async function ExpedientePage({
     where: { id },
     select: {
       id: true,
+      patientId: true,
       residencyId: true,
       serviceType: true,
       consultingDepartment: true,
       consultingResident: true,
       hospitalAdmissionDate: true,
       status: true,
+      updatedAt: true,
       responsibleId: true,
       admissionDate: true,
       admissionType: true,
@@ -202,6 +219,8 @@ export default async function ExpedientePage({
     surgicalDevices,
     basePlanEntriesDb,
     episodeDrainsDb,
+    ingresosAnteriores,
+    episodioRetorno,
   ] = await Promise.all([
     esModoMedicinaInterna
       ? prisma.internalMedicineProfile
@@ -256,7 +275,78 @@ export default async function ExpedientePage({
           })
           .catch(() => [])
       : Promise.resolve([]),
+    prisma.episode
+      .findMany({
+        where: {
+          patientId: episode.patientId,
+          ...(episode.residencyId ? { residencyId: episode.residencyId } : {}),
+          id: { not: episode.id },
+          status: 'closed',
+        },
+        orderBy: [{ admissionDate: 'desc' }, { updatedAt: 'desc' }],
+        select: {
+          id: true,
+          admissionDate: true,
+          updatedAt: true,
+          serviceType: true,
+          primaryDiagnosis: true,
+          chiefComplaint: true,
+          dischargeType: true,
+          room: true,
+          bed: true,
+        },
+        take: 30,
+      })
+      .catch(() => []),
+    desde && desde !== episode.id
+      ? prisma.episode
+          .findFirst({
+            where: {
+              id: desde,
+              patientId: episode.patientId,
+              ...(episode.residencyId ? { residencyId: episode.residencyId } : {}),
+            },
+            select: {
+              id: true,
+              status: true,
+              serviceType: true,
+              admissionDate: true,
+            },
+          })
+          .catch(() => null)
+      : episode.status !== 'active'
+        ? prisma.episode
+            .findFirst({
+              where: {
+                patientId: episode.patientId,
+                ...(episode.residencyId ? { residencyId: episode.residencyId } : {}),
+                status: 'active',
+              },
+              orderBy: { admissionDate: 'desc' },
+              select: {
+                id: true,
+                status: true,
+                serviceType: true,
+                admissionDate: true,
+              },
+            })
+            .catch(() => null)
+        : Promise.resolve(null),
   ])
+
+  const retornoActualId =
+    episode.status !== 'active' ? (episodioRetorno?.id ?? null) : null
+  const buildEpisodeHref = (targetId: string, desdeId?: string | null) => {
+    const qs = new URLSearchParams()
+    if (vista) qs.set('vista', vista)
+    if (desdeId) qs.set('desde', desdeId)
+    const str = qs.toString()
+    return str ? `/dashboard/paciente/${targetId}?${str}` : `/dashboard/paciente/${targetId}`
+  }
+  const retornoActualHref = retornoActualId ? buildEpisodeHref(retornoActualId) : null
+  const actualParaRetorno = retornoActualId ?? (episode.status === 'active' ? episode.id : null)
+  const hrefIngresoAnterior = (prevId: string) =>
+    buildEpisodeHref(prevId, actualParaRetorno)
 
   let basePlanEntries: PlanBaseEntryItem[] = basePlanEntriesDb.map((e) => ({
     id: e.id,
@@ -568,18 +658,32 @@ export default async function ExpedientePage({
       {/* BARRA FIJA SUPERIOR CON EL NOMBRE DEL PACIENTE AL HACER SCROLL */}
       <div className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs print:hidden">
         <div className="max-w-6xl mx-auto px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href={volverHref}
-              className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0"
-            >
-              ← {esInterconsulta || vista === 'interconsulta' ? 'Interconsultas' : 'Volver'}
-            </Link>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {retornoActualHref ? (
+              <Link
+                href={retornoActualHref}
+                className="text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors shrink-0 shadow-xs"
+              >
+                ← Volver al expediente actual
+              </Link>
+            ) : (
+              <Link
+                href={volverHref}
+                className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0"
+              >
+                ← {esInterconsulta || vista === 'interconsulta' ? 'Interconsultas' : 'Volver'}
+              </Link>
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="text-sm md:text-base font-extrabold text-slate-900 truncate">
                   {episode.patient.firstName} {episode.patient.lastName}
                 </p>
+                {!permisos.activo && (
+                  <span className="hidden sm:inline-block bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0">
+                    Solo lectura
+                  </span>
+                )}
                 {esInterconsulta && (
                   <span className="hidden sm:inline-block bg-purple-100 text-purple-900 border border-purple-200 text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0">
                     Interconsulta
@@ -593,6 +697,15 @@ export default async function ExpedientePage({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {episode.status === 'active' && ingresosAnteriores.length > 0 && (
+              <Link
+                href={hrefIngresoAnterior(ingresosAnteriores[0].id)}
+                className="hidden md:inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-900 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors"
+                title="Abrir ingreso anterior en solo lectura"
+              >
+                📂 Ingreso anterior{ingresosAnteriores.length > 1 ? ` (${ingresosAnteriores.length})` : ''}
+              </Link>
+            )}
             <span className="bg-blue-50 text-blue-900 border border-blue-200 px-2.5 py-1 rounded-lg text-xs font-bold tabular-nums">
               {esInterconsulta
                 ? `${episode.room} · Cama ${episode.bed}`
@@ -633,23 +746,45 @@ export default async function ExpedientePage({
         )}
 
         {!permisos.activo && (
-          <div className="bg-amber-100 border border-amber-300 text-amber-800 px-4 py-3 rounded-lg mb-6 flex flex-wrap items-center justify-between gap-2 print:hidden">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
               <span className="text-xl">🔒</span>
-              <strong>Expediente Cerrado:</strong>{' '}
-              <span>{esInterconsulta ? 'Esta interconsulta ha sido finalizada y dada de alta.' : 'Este paciente ha sido dado de alta.'}</span>
-              {episode.dischargeType && (
-                <span className="bg-amber-200 text-amber-950 px-2 py-0.5 rounded text-xs font-bold uppercase">
-                  {({
-                    descargo: 'Descargo',
-                    egreso: 'Egreso',
-                    alta_peticion: 'Alta a petición',
-                    fallecido: 'Fallecido',
-                  } as Record<string, string>)[episode.dischargeType] ?? episode.dischargeType}
-                </span>
-              )}
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong>
+                    {retornoActualHref
+                      ? 'Ingreso anterior · Modo solo lectura:'
+                      : 'Expediente Cerrado (Solo lectura):'}
+                  </strong>{' '}
+                  <span>
+                    {esInterconsulta
+                      ? 'Esta interconsulta fue finalizada y cerrada.'
+                      : 'Este ingreso fue dado de alta y no permite modificaciones.'}
+                  </span>
+                  {episode.dischargeType && (
+                    <span className="bg-amber-200 text-amber-950 px-2 py-0.5 rounded text-xs font-bold uppercase">
+                      {ETIQUETA_ALTA[episode.dischargeType] ?? episode.dischargeType}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-amber-800 mt-0.5 tabular-nums">
+                  Ingreso: {fechaSoloFecha(episode.admissionDate)} · Egreso / cierre: {fechaSoloFecha(episode.updatedAt)}
+                </p>
+              </div>
             </div>
-            <Link href="/dashboard/archivo" className="text-sm font-bold underline hover:text-amber-900">Volver al Archivo</Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {retornoActualHref && (
+                <Link
+                  href={retornoActualHref}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow-sm transition-colors"
+                >
+                  ← Volver al expediente actual
+                </Link>
+              )}
+              <Link href="/dashboard/archivo" className="text-xs sm:text-sm font-bold underline hover:text-amber-950 px-2 py-1">
+                Ir al Archivo
+              </Link>
+            </div>
           </div>
         )}
 
@@ -754,6 +889,64 @@ export default async function ExpedientePage({
 
           {/* ACCIONES SUPERIORES */}
           <div className="flex flex-wrap items-center gap-2 print:hidden">
+            {retornoActualHref && (
+              <Link
+                href={retornoActualHref}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm"
+              >
+                ← Volver al expediente actual
+              </Link>
+            )}
+
+            {ingresosAnteriores.length === 1 && (
+              <Link
+                href={hrefIngresoAnterior(ingresosAnteriores[0].id)}
+                className="bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm inline-flex items-center gap-1.5"
+              >
+                📂 Ingreso anterior ({fechaSoloFecha(ingresosAnteriores[0].admissionDate)})
+              </Link>
+            )}
+
+            {ingresosAnteriores.length > 1 && (
+              <details className="relative">
+                <summary className="list-none cursor-pointer bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm inline-flex items-center gap-1.5">
+                  📂 Ingreso anterior ({ingresosAnteriores.length}) ▾
+                </summary>
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white p-3 rounded-xl border border-slate-200 shadow-2xl z-30 text-left space-y-2 max-h-96 overflow-y-auto">
+                  <p className="text-xs font-bold text-slate-800 border-b border-slate-200 pb-1.5">
+                    Ingresos anteriores (Solo lectura)
+                  </p>
+                  <div className="space-y-1.5">
+                    {ingresosAnteriores.map((prev, idx) => (
+                      <Link
+                        key={prev.id}
+                        href={hrefIngresoAnterior(prev.id)}
+                        className="block p-2.5 rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/60 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 tabular-nums">
+                            {idx === 0 ? 'Último ingreso anterior · ' : ''}
+                            {fechaSoloFecha(prev.admissionDate)} → {fechaSoloFecha(prev.updatedAt)}
+                          </span>
+                          <span className="text-[10px] font-bold text-blue-700 shrink-0">
+                            Solo lectura →
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-700 font-medium truncate mt-0.5">
+                          {prev.primaryDiagnosis || prev.chiefComplaint || 'Sin diagnóstico registrado'}
+                        </p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          {prev.serviceType === 'interconsulta' ? 'Interconsulta' : 'Paciente Propio'}
+                          {prev.room ? ` · Hab. ${prev.room}${prev.bed ? ` - Cama ${prev.bed}` : ''}` : ''}
+                          {prev.dischargeType ? ` · ${ETIQUETA_ALTA[prev.dischargeType] ?? prev.dischargeType}` : ''}
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </details>
+            )}
+
             {!esSoloLectura && (
               <Link href={`/dashboard/paciente/${episode.id}/turno`} className="bg-indigo-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors shadow-sm">
                 📋 Entrega de Turno

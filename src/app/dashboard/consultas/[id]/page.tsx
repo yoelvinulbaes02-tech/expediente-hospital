@@ -77,16 +77,27 @@ const ETIQUETA_ESTADO_CONSULTA: Record<string, string> = {
   CANCELADA: 'Cancelada',
 }
 
+const fmtSoloFecha = (d: Date) =>
+  d.toLocaleDateString('es-DO', {
+    timeZone: 'America/Santo_Domingo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+
 export default async function ConsultaDetallePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ desde?: string }>
 }) {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
 
   const { id } = await params
+  const { desde } = await searchParams
 
   const consulta = await prisma.consultation.findUnique({
     where: { id },
@@ -319,14 +330,38 @@ export default async function ConsultaDetallePage({
       notes: v.notes,
     }))
 
+  const consultasDelPaciente = historialVisitas
+    .filter((v) => v.id !== consulta.id)
+    .sort((a, b) => new Date(b.consultationDate).getTime() - new Date(a.consultationDate).getTime())
+
+  const consultaDesde =
+    desde && desde !== consulta.id
+      ? consultasDelPaciente.find((v) => v.id === desde) ?? null
+      : null
+  const consultaActivaReciente =
+    !consultaDesde && (consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA')
+      ? consultasDelPaciente.find(
+          (v) => v.status === 'PROGRAMADA' || v.status === 'EN_SALA' || v.status === 'EN_CONSULTA'
+        ) ?? null
+      : null
+
+  const retornoActualId = consultaDesde?.id ?? consultaActivaReciente?.id ?? null
+  const retornoActualHref = retornoActualId ? `/dashboard/consultas/${retornoActualId}` : null
+  const actualParaRetorno = retornoActualId ?? consulta.id
+  const viendoIngresoAnterior = Boolean(consultaDesde)
+
   const suscripcionBloqueada = !ctx.esSuperAdmin && (ctx.suscripcion?.bloqueada ?? false)
-  const puedeEditar = ROLES_CLINICOS.includes(ctx.user.role) && !suscripcionBloqueada
+  const puedeEditar =
+    ROLES_CLINICOS.includes(ctx.user.role) && !suscripcionBloqueada && !viendoIngresoAnterior
   const tieneNotas = tieneNotasClinicasEscritas(consulta)
   const autorDeEstaConsulta = puedeEditarNotasConsulta(consulta, ctx.user)
   const esCerrada = consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA'
   const puedeEditarNotas = puedeEditar && autorDeEstaConsulta && !esCerrada
   const bloqueadoPorAutoria =
-    puedeEditar && !autorDeEstaConsulta && (Boolean(consulta.doctorId) || tieneNotas)
+    !viendoIngresoAnterior &&
+    puedeEditar &&
+    !autorDeEstaConsulta &&
+    (Boolean(consulta.doctorId) || tieneNotas)
   const autorNotas = consulta.doctorName || consulta.updatedBy || consulta.createdBy || null
 
   return (
@@ -334,17 +369,33 @@ export default async function ConsultaDetallePage({
       {/* BARRA SUPERIOR FIJA CON NOMBRE DEL PACIENTE */}
       <div className="sticky top-0 z-40 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 print:hidden">
         <div className="max-w-6xl mx-auto px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/dashboard"
-              className="text-xs font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0 whitespace-nowrap"
-            >
-              ← Pacientes
-            </Link>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {retornoActualHref ? (
+              <Link
+                href={retornoActualHref}
+                className="text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg transition-colors shrink-0 whitespace-nowrap shadow-xs"
+              >
+                ← Volver al expediente actual
+              </Link>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="text-xs font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0 whitespace-nowrap"
+              >
+                ← Pacientes
+              </Link>
+            )}
             <div className="min-w-0">
-              <p className="text-sm md:text-base font-extrabold text-slate-900 dark:text-white truncate">
-                {consulta.patient.firstName} {consulta.patient.lastName}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-sm md:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  {consulta.patient.firstName} {consulta.patient.lastName}
+                </p>
+                {viendoIngresoAnterior && (
+                  <span className="hidden sm:inline-block bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0">
+                    Solo lectura
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
                 Exp: <strong>{consulta.patient.expedienteNumber}</strong>
                 {consulta.patient.age !== null ? ` · ${consulta.patient.age} años` : ''}
@@ -354,7 +405,49 @@ export default async function ConsultaDetallePage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {consultasDelPaciente.length === 1 && (
+              <Link
+                href={`/dashboard/consultas/${consultasDelPaciente[0].id}?desde=${encodeURIComponent(actualParaRetorno)}`}
+                className="bg-slate-800 hover:bg-slate-900 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                📂 Ingreso anterior ({fmtSoloFecha(new Date(consultasDelPaciente[0].consultationDate))})
+              </Link>
+            )}
+            {consultasDelPaciente.length > 1 && (
+              <details className="relative">
+                <summary className="list-none cursor-pointer bg-slate-800 hover:bg-slate-900 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap">
+                  📂 Ingreso anterior ({consultasDelPaciente.length}) ▾
+                </summary>
+                <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xl z-30 text-left space-y-2 max-h-96 overflow-y-auto">
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 border-b border-slate-200 dark:border-slate-700 pb-1.5">
+                    Ingresos / Consultas anteriores (Solo lectura)
+                  </p>
+                  <div className="space-y-1.5">
+                    {consultasDelPaciente.map((v, idx) => (
+                      <Link
+                        key={v.id}
+                        href={`/dashboard/consultas/${v.id}?desde=${encodeURIComponent(actualParaRetorno)}`}
+                        className="block p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-slate-700/40 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                            {idx === 0 ? 'Más reciente · ' : ''}
+                            {fmtFecha(new Date(v.consultationDate))}
+                          </span>
+                          <span className="text-[10px] font-bold text-blue-700 dark:text-blue-400 shrink-0">
+                            Solo lectura →
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                          {v.diagnosis || v.chiefComplaint || v.consultationType}
+                        </p>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </details>
+            )}
             <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
               {ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status}
             </span>
@@ -396,6 +489,28 @@ export default async function ConsultaDetallePage({
       )}
 
       <div className={`max-w-6xl mx-auto p-4 md:p-8 space-y-6 ${suscripcionBloqueada ? 'print:hidden' : ''}`}>
+        {(viendoIngresoAnterior || (esCerrada && retornoActualHref)) && (
+          <div className="bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="flex items-center gap-2 text-xs sm:text-sm">
+              <span className="text-lg">🔒</span>
+              <div>
+                <strong>Ingreso anterior · Modo solo lectura:</strong>{' '}
+                <span>
+                  Consulta del {fmtFecha(consulta.consultationDate)} ({consulta.consultationType}). No se permiten modificaciones en este registro.
+                </span>
+              </div>
+            </div>
+            {retornoActualHref && (
+              <Link
+                href={retornoActualHref}
+                className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow-sm transition-colors"
+              >
+                ← Volver al expediente actual
+              </Link>
+            )}
+          </div>
+        )}
+
         {suscripcionBloqueada && (
           <div className="bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-900 dark:text-red-200 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
             <p>
@@ -473,11 +588,12 @@ export default async function ConsultaDetallePage({
           <div className="lg:col-span-2">
             <FormularioConsultaClinica
               puedeEditar={puedeEditarNotas}
-              puedeCambiarTipo={puedeEditar && consulta.status !== 'CANCELADA'}
-              puedeCrearNuevaAtencion={puedeEditar}
+              puedeCambiarTipo={puedeEditar && consulta.status !== 'CANCELADA' && !viendoIngresoAnterior}
+              puedeCrearNuevaAtencion={puedeEditar && !viendoIngresoAnterior}
               autorNotas={autorNotas}
               bloqueadoPorAutoria={bloqueadoPorAutoria}
               historialVisitas={historialVisitas}
+              actualParaRetorno={actualParaRetorno}
               metaSeccionesInicial={metaSecciones}
               usuarioActual={{
                 fullName: ctx.user.fullName,

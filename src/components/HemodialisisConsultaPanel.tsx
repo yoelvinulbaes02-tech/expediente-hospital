@@ -322,6 +322,10 @@ export function HemodialisisConsultaPanel({
   const [verArchivados, setVerArchivados] = useState(false)
   const [mostrarNuevo, setMostrarNuevo] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
+  const [vistaSoloLecturaAnterior, setVistaSoloLecturaAnterior] = useState<{
+    actual: OutpatientHemodialysisItem
+    anterior: OutpatientHemodialysisItem
+  } | null>(null)
   const [prefill, setPrefill] = useState({
     patientId: '',
     firstName: '',
@@ -334,6 +338,23 @@ export function HemodialisisConsultaPanel({
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
 
   const puedeEditar = puedeRegistrar && !suscripcionBloqueada
+
+  const buscarAnterioresPaciente = (item: OutpatientHemodialysisItem) => {
+    const exp = item.expedienteNumber?.trim().toLowerCase() ?? ''
+    const nombreNorm = normalizarTextoClinico(`${item.firstName} ${item.lastName}`)
+    return records
+      .filter((r) => {
+        if (r.id === item.id || r.isActive) return false
+        if (item.patientId && r.patientId && r.patientId === item.patientId) return true
+        if (exp && r.expedienteNumber && r.expedienteNumber.trim().toLowerCase() === exp) return true
+        return normalizarTextoClinico(`${r.firstName} ${r.lastName}`) === nombreNorm
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt || b.createdAt).getTime() -
+          new Date(a.updatedAt || a.createdAt).getTime()
+      )
+  }
 
   const handleSelectPaciente = (pid: string) => {
     const p = pacientes.find((x) => x.id === pid)
@@ -556,7 +577,147 @@ export function HemodialisisConsultaPanel({
         </form>
       )}
 
-      {/* LISTADO DE EXPEDIENTES RETRAÍBLES */}
+      {/* VISTA EN MODO SOLO LECTURA DE INGRESO ANTERIOR */}
+      {vistaSoloLecturaAnterior ? (
+        (() => {
+          const prev = vistaSoloLecturaAnterior.anterior
+          const todosAnteriores = buscarAnterioresPaciente(vistaSoloLecturaAnterior.actual)
+          return (
+            <div className="space-y-4">
+              <div className="bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs sm:text-sm space-y-0.5">
+                  <p className="font-bold">
+                    🔒 Ingreso anterior · Modo solo lectura: {prev.firstName} {prev.lastName}
+                  </p>
+                  <p className="text-[11px] text-amber-800 tabular-nums">
+                    Registro del {fmtFechaHora(prev.createdAt)}
+                    {prev.updatedAt ? ` · Archivado el ${fmtFechaHora(prev.updatedAt)}` : ''}
+                    . No se permiten ediciones en este expediente anterior.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setVistaSoloLecturaAnterior(null)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  ← Volver al expediente actual
+                </button>
+              </div>
+
+              {todosAnteriores.length > 1 && (
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">
+                    Otros ingresos anteriores:
+                  </span>
+                  {todosAnteriores.map((alt, i) => (
+                    <button
+                      key={alt.id}
+                      type="button"
+                      onClick={() =>
+                        setVistaSoloLecturaAnterior({
+                          actual: vistaSoloLecturaAnterior.actual,
+                          anterior: alt,
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${
+                        alt.id === prev.id
+                          ? 'bg-slate-800 text-white border-slate-900'
+                          : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                      }`}
+                    >
+                      #{i + 1} · {fmtFechaHora(alt.createdAt)}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-4">
+                <div className="rounded-lg border border-cyan-200 dark:border-cyan-800 bg-slate-50/50 dark:bg-slate-900/30 p-3 text-xs">
+                  <span className="block text-[10px] font-bold uppercase text-cyan-700 dark:text-cyan-400 mb-0.5">
+                    Diagnóstico y Tiempo en Hemodiálisis
+                  </span>
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    {prev.diagnosisAndTime || 'Sin especificar'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
+                  <div><span className="text-[10px] font-bold text-slate-400 block">Teléfono</span><span className="tabular-nums">{prev.phone || '—'}</span></div>
+                  <div><span className="text-[10px] font-bold text-slate-400 block">Cédula</span><span className="tabular-nums">{prev.cedula || '—'}</span></div>
+                  <div><span className="text-[10px] font-bold text-slate-400 block">No. Expediente</span><span className="tabular-nums">{prev.expedienteNumber || '—'}</span></div>
+                  <div><span className="text-[10px] font-bold text-slate-400 block">Tipificación</span><span className="font-bold text-rose-700 dark:text-rose-400">{prev.bloodType || prev.labBloodType || 'Pendiente'}</span></div>
+                </div>
+
+                <div className="bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-2 text-xs">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 pb-1">
+                    Antecedentes
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    <p><strong>Medicamentos:</strong> {prev.medications || 'N/A'}</p>
+                    <p><strong>Alergias:</strong> {prev.allergies || 'Negado'}</p>
+                    <p><strong>Reacción:</strong> {prev.allergyReaction || 'Negado'}</p>
+                    <p><strong>Transfusiones:</strong> {prev.transfusions || 'Negado'}</p>
+                    <p><strong>Referido de otro centro:</strong> {prev.referredFromCenter || 'N/A'}</p>
+                    <p><strong>1ra vez en este centro:</strong> {prev.firstTimeInCenter || 'N/A'}</p>
+                    <p><strong>Otra modalidad de diálisis:</strong> {prev.otherDialysisModality || 'N/A'}</p>
+                    <p><strong>Patológicos:</strong> {prev.pathologicalHistory || '—'}</p>
+                    <p><strong>Quirúrgicos:</strong> {prev.surgicalHistory || '—'}</p>
+                    <p className="sm:col-span-2 lg:col-span-3"><strong>Familiares:</strong> {prev.familyHistory || '—'}</p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-2 text-xs">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 pb-1">
+                    Laboratorios y Pruebas Virales
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                    <p><strong>VIH:</strong> {prev.viralHiv || 'Pendiente'}</p>
+                    <p><strong>HBsAg:</strong> {prev.viralHbsag || 'Pendiente'}</p>
+                    <p><strong>HVC:</strong> {prev.viralHvc || 'Pendiente'}</p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 tabular-nums">
+                    <div><span className="text-[10px] font-bold text-slate-500 block">HGB</span><strong>{prev.labHgb || '—'}</strong></div>
+                    <div><span className="text-[10px] font-bold text-slate-500 block">HCT</span><strong>{prev.labHct || '—'}</strong></div>
+                    <div><span className="text-[10px] font-bold text-slate-500 block">Urea</span><strong>{prev.labUrea || '—'}</strong></div>
+                    <div><span className="text-[10px] font-bold text-slate-500 block">Cr</span><strong>{prev.labCr || '—'}</strong></div>
+                    <div><span className="text-[10px] font-bold text-slate-500 block">K</span><strong>{prev.labK || '—'}</strong></div>
+                    <div><span className="text-[10px] font-bold text-slate-500 block">Tipificación</span><strong>{prev.labBloodType || prev.bloodType || 'Pendiente'}</strong></div>
+                    <div><span className="text-[10px] font-bold text-slate-500 block">Otros</span><span>{prev.labOther || '—'}</span></div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 pb-1">
+                      Estudios Imágenes
+                    </p>
+                    <p><strong>Sonografía:</strong> {prev.imagingSonography || 'N/A'}</p>
+                    <p><strong>Tomografía:</strong> {prev.imagingCt || 'N/A'}</p>
+                    <p><strong>Otros:</strong> {prev.imagingOther || '—'}</p>
+                  </div>
+                  <div className="bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 pb-1">
+                      Accesos Vasculares
+                    </p>
+                    <p><strong>Fístula Arteriovenosa:</strong> {prev.accessAvFistula || 'N/A'}</p>
+                    <p><strong>Injerto:</strong> {prev.accessGraft || 'N/A'}</p>
+                    <p><strong>Catéter T.:</strong> {prev.accessTunneledCatheter || 'N/A'}</p>
+                    <p><strong>FAVI:</strong> {prev.accessFavi || 'N/A'}</p>
+                  </div>
+                </div>
+
+                {prev.clinicalNotes && (
+                  <div className="bg-slate-50/50 dark:bg-slate-900/30 border border-slate-200 dark:border-slate-700 rounded-lg p-3 text-xs whitespace-pre-wrap">
+                    <strong className="text-slate-600 dark:text-slate-300">Notas clínicas: </strong>
+                    {prev.clinicalNotes}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })()
+      ) : (
+      /* LISTADO DE EXPEDIENTES RETRAÍBLES */
       <div className="space-y-3">
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
           <span className="font-bold uppercase tracking-wider">
@@ -571,6 +732,7 @@ export function HemodialisisConsultaPanel({
         ) : (
           filtrados.map((item) => {
             const editando = editId === item.id
+            const anterioresPaciente = item.isActive ? buscarAnterioresPaciente(item) : []
             return (
               <details
                 key={item.id}
@@ -667,36 +829,52 @@ export function HemodialisisConsultaPanel({
                             : ''}
                         </p>
 
-                        {puedeEditar && (
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {anterioresPaciente.length > 0 && (
                             <button
                               type="button"
-                              onClick={() => setEditId(item.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                              onClick={() =>
+                                setVistaSoloLecturaAnterior({
+                                  actual: item,
+                                  anterior: anterioresPaciente[0],
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
                             >
-                              <Pencil className="w-3 h-3" />
-                              <span>Modificar Ficha</span>
+                              <span>📂 Ingreso anterior{anterioresPaciente.length > 1 ? ` (${anterioresPaciente.length})` : ''}</span>
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleArchivarReactivar(item.id, !item.isActive)}
-                              disabled={isPending}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
-                            >
-                              {item.isActive ? (
-                                <>
-                                  <Archive className="w-3 h-3" />
-                                  <span>Archivar</span>
-                                </>
-                              ) : (
-                                <>
-                                  <RotateCcw className="w-3 h-3" />
-                                  <span>Reactivar</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        )}
+                          )}
+                          {puedeEditar && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setEditId(item.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Modificar Ficha</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleArchivarReactivar(item.id, !item.isActive)}
+                                disabled={isPending}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                              >
+                                {item.isActive ? (
+                                  <>
+                                    <Archive className="w-3 h-3" />
+                                    <span>Archivar</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <RotateCcw className="w-3 h-3" />
+                                    <span>Reactivar</span>
+                                  </>
+                                )}
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
 
                       {/* DIAGNÓSTICO */}
@@ -828,6 +1006,7 @@ export function HemodialisisConsultaPanel({
           })
         )}
       </div>
+      )}
     </div>
   )
 }
