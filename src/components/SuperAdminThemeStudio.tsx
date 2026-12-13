@@ -3,16 +3,27 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
+  Activity,
+  ArrowRight,
   Check,
+  CheckCircle2,
   ChevronDown,
   Eye,
+  Globe,
+  Home,
+  LayoutGrid,
+  Lock,
+  LogIn,
   Moon,
   Palette,
   RotateCcw,
   Save,
+  Search,
   Sparkles,
+  Stethoscope,
   Sun,
   Undo2,
+  X,
 } from 'lucide-react'
 import {
   DEFAULT_PLATFORM_THEME,
@@ -21,6 +32,7 @@ import {
   isHexLight,
   mixHex,
   sanitizarTemaPlataforma,
+  type PlatformThemeCategory,
   type PlatformThemeConfig,
 } from '@/lib/platform-theme'
 import {
@@ -29,12 +41,24 @@ import {
 } from '@/app/dashboard/plataforma/actions'
 
 type StudioTab = 'marca' | 'claro' | 'oscuro'
+type PreviewScreen = 'nefrologia' | 'landing' | 'login' | 'todas'
+type CategoryFilter = 'Todas' | PlatformThemeCategory
 
 interface ColorFieldDescriptor {
   key: keyof PlatformThemeConfig
   label: string
   hint: string
 }
+
+const CATEGORIAS_FILTRO: CategoryFilter[] = [
+  'Todas',
+  'Clínico',
+  'Azules',
+  'Verdes',
+  'Cálidos',
+  'Vino y Violeta',
+  'Neutros y Oscuros',
+]
 
 const CAMPOS_MARCA_Y_BOTONES: ColorFieldDescriptor[] = [
   {
@@ -238,13 +262,7 @@ function ColorTokenInput({
   )
 }
 
-function DualThemePreviewCard({
-  mode,
-  theme,
-}: {
-  mode: 'light' | 'dark'
-  theme: PlatformThemeConfig
-}) {
+function getPreviewColors(mode: 'light' | 'dark', theme: PlatformThemeConfig) {
   const isDark = mode === 'dark'
   const canvas = isDark ? theme.darkCanvas : theme.lightCanvas
   const surface = isDark ? theme.darkSurface : theme.lightSurface
@@ -266,149 +284,443 @@ function DualThemePreviewCard({
   const primaryTextColor = isHexLight(theme.primaryAccent) ? '#0F172A' : '#FFFFFF'
   const secondaryTextColor = isHexLight(theme.secondaryAccent) ? '#0F172A' : '#FFFFFF'
   const brandPrimaryTextColor = isHexLight(theme.brandPrimary) ? '#0F172A' : '#FFFFFF'
+  const brandTitleColor = isDark ? theme.darkText : theme.brandPrimary
 
+  return {
+    isDark,
+    canvas,
+    surface,
+    surfaceAlt,
+    border,
+    text,
+    textMuted,
+    headerBg,
+    headerText,
+    primaryTextColor,
+    secondaryTextColor,
+    brandPrimaryTextColor,
+    brandTitleColor,
+  }
+}
+
+function PreviewNefrologiaCard({
+  mode,
+  theme,
+}: {
+  mode: 'light' | 'dark'
+  theme: PlatformThemeConfig
+}) {
+  const c = getPreviewColors(mode, theme)
   return (
     <div
       data-theme-preview="true"
-      style={{ backgroundColor: canvas, borderColor: border, color: text }}
+      style={{ backgroundColor: c.canvas, borderColor: c.border, color: c.text }}
       className="rounded-xl border overflow-hidden shadow-sm"
     >
-      {/* Barra superior simulada */}
+      {/* Header Nefrología */}
       <div
         style={{
-          backgroundColor: headerBg,
-          color: headerText,
-          borderBottom: `1px solid ${border}`,
+          backgroundColor: c.headerBg,
+          color: c.headerText,
+          borderBottom: `1px solid ${c.border}`,
         }}
-        className="px-3.5 py-2.5 flex items-center justify-between gap-2"
+        className="px-3 py-2 flex items-center justify-between gap-2"
       >
-        <div className="flex items-center gap-2">
-          <span
-            style={{ backgroundColor: theme.brandPrimary, color: brandPrimaryTextColor }}
-            className="px-2 py-0.5 rounded-md text-[10px] font-black tracking-wide"
-          >
-            NEXO
-          </span>
-          <span className="text-xs font-bold flex items-center gap-1">
-            {isDark ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-            {isDark ? 'Vista Modo Oscuro' : 'Vista Modo Claro'}
-          </span>
+        <div className="flex items-center gap-2 min-w-0">
+          <img src="/Logo.png" alt="NEXO" className="w-6 h-6 object-contain shrink-0" />
+          <div className="min-w-0">
+            <p className="text-[11px] font-black leading-none tracking-tight">
+              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
+                NE
+              </span>
+              <span style={{ color: theme.brandSecondary }}>X</span>
+              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
+                O
+              </span>
+              <span
+                className="ml-1.5 text-[9px] font-semibold"
+                style={{
+                  color: theme.overrideHeaderColors
+                    ? mixHex(c.headerText, c.headerBg, 0.28)
+                    : c.textMuted,
+                }}
+              >
+                · Nefrología
+              </span>
+            </p>
+            <p
+              className="text-[9px] truncate mt-0.5"
+              style={{
+                color: theme.overrideHeaderColors
+                  ? mixHex(c.headerText, c.headerBg, 0.28)
+                  : c.textMuted,
+              }}
+            >
+              Consulta de Nefrología · Dra. Pérez
+            </p>
+          </div>
         </div>
         <span
+          className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-md shrink-0"
           style={{
-            color: theme.brandSecondary,
-            backgroundColor: mixHex(theme.brandSecondary, headerBg, 0.85),
+            backgroundColor: c.isDark ? c.surfaceAlt : mixHex(theme.brandPrimary, '#FFFFFF', 0.9),
+            color: c.isDark ? c.text : theme.brandPrimary,
           }}
-          className="text-[10px] font-bold px-2 py-0.5 rounded-md"
         >
-          En vivo
+          {c.isDark ? <Moon className="w-3 h-3" /> : <Sun className="w-3 h-3" />}
+          {c.isDark ? 'Oscuro' : 'Claro'}
         </span>
       </div>
 
-      {/* Cuerpo simulado */}
-      <div className="p-3.5 space-y-3">
-        {/* Tabs clínicas simuladas */}
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Contenido Nefrología */}
+      <div className="p-3 space-y-2.5">
+        {/* Tabs clínicas */}
+        <div className="flex flex-wrap items-center gap-1">
           <span
-            style={{ backgroundColor: theme.secondaryAccent, color: secondaryTextColor }}
-            className="text-[11px] font-bold px-2.5 py-1 rounded-lg"
+            style={{ backgroundColor: theme.secondaryAccent, color: c.secondaryTextColor }}
+            className="text-[10px] font-bold px-2 py-0.5 rounded-md"
           >
-            Propios (4)
+            Consulta general
           </span>
           <span
             style={{
-              backgroundColor: surfaceAlt,
-              color: textMuted,
-              border: `1px solid ${border}`,
+              backgroundColor: c.surfaceAlt,
+              color: c.textMuted,
+              border: `1px solid ${c.border}`,
             }}
-            className="text-[11px] font-semibold px-2.5 py-1 rounded-lg"
+            className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
           >
-            Interconsultas (2)
+            Glomerulopatías
           </span>
           <span
             style={{
-              backgroundColor: isDark
-                ? mixHex(theme.highlightAccent, surface, 0.72)
-                : mixHex(theme.highlightAccent, '#FFFFFF', 0.86),
-              color: isDark
-                ? mixHex(theme.highlightAccent, '#FFFFFF', 0.4)
+              backgroundColor: c.surfaceAlt,
+              color: c.textMuted,
+              border: `1px solid ${c.border}`,
+            }}
+            className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
+          >
+            Biopsias
+          </span>
+          <span
+            style={{
+              backgroundColor: c.isDark
+                ? mixHex(theme.highlightAccent, c.surface, 0.72)
+                : mixHex(theme.highlightAccent, '#FFFFFF', 0.85),
+              color: c.isDark
+                ? mixHex(theme.highlightAccent, '#FFFFFF', 0.42)
                 : mixHex(theme.highlightAccent, '#000000', 0.25),
             }}
-            className="text-[10px] font-bold px-2 py-1 rounded-lg ml-auto"
+            className="text-[9px] font-bold px-2 py-0.5 rounded-md ml-auto"
           >
-            2 pendientes
+            2 en espera
           </span>
         </div>
 
-        {/* Tarjeta clínica simulada */}
+        {/* Tarjeta paciente renal */}
         <div
-          style={{
-            backgroundColor: surface,
-            border: `1px solid ${border}`,
-          }}
-          className="rounded-xl p-3 space-y-2.5"
+          style={{ backgroundColor: c.surface, border: `1px solid ${c.border}` }}
+          className="rounded-lg p-2.5 space-y-2"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-bold" style={{ color: text }}>
-                Juan Rodríguez · Hab. 204
+              <p className="text-[11px] font-bold" style={{ color: c.text }}>
+                María Rodríguez · Exp. 4021
               </p>
-              <p className="text-[11px]" style={{ color: textMuted }}>
-                Diagnóstico: Enfermedad renal crónica · Seguimiento
+              <p className="text-[10px]" style={{ color: c.textMuted }}>
+                ERC Estadio 4 · Creatinina 2.4 mg/dL · Hematocrito 33%
               </p>
             </div>
             <span
               style={{
-                backgroundColor: isDark
-                  ? mixHex(theme.tertiaryAccent, surface, 0.7)
+                backgroundColor: c.isDark
+                  ? mixHex(theme.tertiaryAccent, c.surface, 0.72)
                   : mixHex(theme.tertiaryAccent, '#FFFFFF', 0.86),
-                color: isDark
+                color: c.isDark
                   ? mixHex(theme.tertiaryAccent, '#FFFFFF', 0.45)
                   : theme.tertiaryAccent,
               }}
-              className="text-[10px] font-bold px-2 py-0.5 rounded-md shrink-0"
+              className="text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0"
             >
-              Día 4
+              Seguimiento
             </span>
           </div>
 
-          {/* Alerta crítica simulada */}
           <div
             style={{
-              backgroundColor: isDark
-                ? mixHex(theme.dangerAccent, surface, 0.78)
+              backgroundColor: c.isDark
+                ? mixHex(theme.dangerAccent, c.surface, 0.78)
                 : mixHex(theme.dangerAccent, '#FFFFFF', 0.9),
-              border: `1px solid ${mixHex(theme.dangerAccent, border, 0.55)}`,
-              color: isDark
+              border: `1px solid ${mixHex(theme.dangerAccent, c.border, 0.55)}`,
+              color: c.isDark
                 ? mixHex(theme.dangerAccent, '#FFFFFF', 0.42)
                 : mixHex(theme.dangerAccent, '#000000', 0.2),
             }}
-            className="px-2.5 py-1.5 rounded-lg text-[10px] font-semibold"
+            className="px-2 py-1 rounded text-[9px] font-semibold"
           >
-            Alergias registradas: Penicilina
+            Alergias: Contrastes yodados · AINEs
           </div>
 
-          {/* Botones de acción */}
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span
-              style={{ backgroundColor: theme.primaryAccent, color: primaryTextColor }}
-              className="text-[11px] font-bold px-2.5 py-1 rounded-lg"
+              style={{ backgroundColor: theme.primaryAccent, color: c.primaryTextColor }}
+              className="text-[10px] font-bold px-2 py-1 rounded-md"
             >
               Guardar evolución
             </span>
             <span
               style={{
-                backgroundColor: isDark
-                  ? mixHex(theme.successAccent, surface, 0.72)
+                backgroundColor: c.isDark
+                  ? mixHex(theme.successAccent, c.surface, 0.72)
                   : mixHex(theme.successAccent, '#FFFFFF', 0.86),
-                color: isDark
+                color: c.isDark
                   ? mixHex(theme.successAccent, '#FFFFFF', 0.45)
                   : mixHex(theme.successAccent, '#000000', 0.25),
               }}
-              className="text-[11px] font-bold px-2.5 py-1 rounded-lg"
+              className="text-[10px] font-bold px-2 py-1 rounded-md"
             >
-              Estable
+              Estudios al día
             </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PreviewLandingCard({
+  mode,
+  theme,
+}: {
+  mode: 'light' | 'dark'
+  theme: PlatformThemeConfig
+}) {
+  const c = getPreviewColors(mode, theme)
+  return (
+    <div
+      data-theme-preview="true"
+      style={{ backgroundColor: c.canvas, borderColor: c.border, color: c.text }}
+      className="rounded-xl border overflow-hidden shadow-sm"
+    >
+      {/* Navbar Landing */}
+      <div
+        style={{
+          backgroundColor: c.headerBg,
+          color: c.headerText,
+          borderBottom: `1px solid ${c.border}`,
+        }}
+        className="px-3 py-2 flex items-center justify-between gap-2"
+      >
+        <div className="flex items-center gap-1.5">
+          <img src="/Logo.png" alt="NEXO" className="w-5 h-5 object-contain" />
+          <div>
+            <p className="text-[11px] font-black leading-none">
+              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
+                NE
+              </span>
+              <span style={{ color: theme.brandSecondary }}>X</span>
+              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
+                O
+              </span>
+            </p>
+            <p
+              className="text-[7px] font-bold tracking-wider uppercase"
+              style={{
+                color: theme.overrideHeaderColors
+                  ? mixHex(c.headerText, c.headerBg, 0.28)
+                  : c.textMuted,
+              }}
+            >
+              MEDICAL TEAM WORKFLOW
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span
+            className="hidden sm:inline text-[9px] font-semibold"
+            style={{
+              color: theme.overrideHeaderColors
+                ? mixHex(c.headerText, c.headerBg, 0.2)
+                : c.textMuted,
+            }}
+          >
+            Planes
+          </span>
+          <span
+            style={{ backgroundColor: theme.brandPrimary, color: c.brandPrimaryTextColor }}
+            className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-1 rounded-md"
+          >
+            Iniciar Sesión
+            <ArrowRight className="w-2.5 h-2.5" />
+          </span>
+        </div>
+      </div>
+
+      {/* Hero Landing */}
+      <div
+        style={{ backgroundColor: c.surface }}
+        className="p-3.5 text-center space-y-2.5"
+      >
+        <span
+          style={{
+            backgroundColor: c.isDark
+              ? mixHex(theme.secondaryAccent, c.surface, 0.78)
+              : mixHex(theme.secondaryAccent, '#FFFFFF', 0.88),
+            border: `1px solid ${mixHex(theme.secondaryAccent, c.border, 0.5)}`,
+            color: c.isDark
+              ? mixHex(theme.secondaryAccent, '#FFFFFF', 0.45)
+              : mixHex(theme.secondaryAccent, '#000000', 0.2),
+          }}
+          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-bold"
+        >
+          <Activity className="w-2.5 h-2.5" />
+          15 días de prueba gratis · Desde $4.99/mes
+        </span>
+
+        <h4 className="text-sm font-black leading-tight" style={{ color: c.brandTitleColor }}>
+          Orden clínico real para tu{' '}
+          <span style={{ color: theme.brandSecondary }}>guardia</span> y{' '}
+          <span style={{ color: theme.primaryAccent }}>consulta médica</span>
+        </h4>
+
+        {/* Línea ECG con colores en vivo */}
+        <svg className="w-28 h-2 mx-auto" viewBox="0 0 220 12" fill="none">
+          <line x1="0" y1="6" x2="88" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+          <polyline
+            points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
+            stroke={c.brandTitleColor}
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <line x1="119" y1="6" x2="220" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+        </svg>
+
+        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+          <span
+            style={{ backgroundColor: theme.primaryAccent, color: c.primaryTextColor }}
+            className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg"
+          >
+            Probar 15 días gratis
+            <ArrowRight className="w-2.5 h-2.5" />
+          </span>
+          <span
+            style={{
+              backgroundColor: c.surfaceAlt,
+              color: c.text,
+              border: `1px solid ${c.border}`,
+            }}
+            className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg"
+          >
+            <Lock className="w-2.5 h-2.5" style={{ color: c.textMuted }} />
+            Acceso personal
+          </span>
+        </div>
+
+        <div className="flex items-center justify-center gap-3 text-[9px] pt-0.5" style={{ color: c.textMuted }}>
+          <span className="inline-flex items-center gap-1">
+            <CheckCircle2 className="w-3 h-3" style={{ color: theme.successAccent }} />
+            Auditoría activa
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <CheckCircle2 className="w-3 h-3" style={{ color: theme.successAccent }} />
+            Multi-especialidad
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PreviewLoginCard({
+  mode,
+  theme,
+}: {
+  mode: 'light' | 'dark'
+  theme: PlatformThemeConfig
+}) {
+  const c = getPreviewColors(mode, theme)
+  return (
+    <div
+      data-theme-preview="true"
+      style={{ backgroundColor: c.canvas, borderColor: c.border, color: c.text }}
+      className="rounded-xl border overflow-hidden shadow-sm p-3 space-y-2.5"
+    >
+      {/* Topbar Login */}
+      <div className="flex items-center justify-between">
+        <span
+          style={{
+            backgroundColor: c.surface,
+            border: `1px solid ${c.border}`,
+            color: c.brandTitleColor,
+          }}
+          className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-md"
+        >
+          <Home className="w-2.5 h-2.5" style={{ color: theme.brandSecondary }} />
+          Inicio
+        </span>
+        <span
+          className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-md"
+          style={{ backgroundColor: c.surfaceAlt, color: c.textMuted }}
+        >
+          {c.isDark ? <Moon className="w-2.5 h-2.5" /> : <Sun className="w-2.5 h-2.5" />}
+          {c.isDark ? 'Oscuro' : 'Claro'}
+        </span>
+      </div>
+
+      {/* Tarjeta Login */}
+      <div
+        style={{ backgroundColor: c.surface, border: `1px solid ${c.border}` }}
+        className="rounded-xl p-3 space-y-2 max-w-[260px] mx-auto shadow-xs"
+      >
+        <div className="text-center space-y-1">
+          <img src="/Logo.png" alt="NEXO" className="w-8 h-8 object-contain mx-auto" />
+          <p className="text-sm font-black tracking-tight leading-none" style={{ color: c.brandTitleColor }}>
+            NE<span style={{ color: theme.brandSecondary }}>X</span>O
+          </p>
+          <p className="text-[8px] font-extrabold tracking-widest uppercase" style={{ color: c.textMuted }}>
+            MEDICAL TEAM WORKFLOW
+          </p>
+          <svg className="w-24 h-2 mx-auto" viewBox="0 0 220 12" fill="none">
+            <line x1="0" y1="6" x2="88" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+            <polyline
+              points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
+              stroke={c.brandTitleColor}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <line x1="119" y1="6" x2="220" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+          </svg>
+        </div>
+
+        <div className="space-y-1.5">
+          <div
+            style={{
+              backgroundColor: c.isDark ? c.canvas : c.surface,
+              border: `1px solid ${c.border}`,
+              color: c.textMuted,
+            }}
+            className="px-2 py-1 rounded-md text-[9px]"
+          >
+            doctora@hospital.com
+          </div>
+          <div
+            style={{
+              backgroundColor: c.isDark ? c.canvas : c.surface,
+              border: `1px solid ${c.border}`,
+              color: c.textMuted,
+            }}
+            className="px-2 py-1 rounded-md text-[9px]"
+          >
+            ••••••••••••
+          </div>
+          <div
+            style={{ backgroundColor: theme.primaryAccent, color: c.primaryTextColor }}
+            className="text-center py-1.5 rounded-md text-[10px] font-bold"
+          >
+            Iniciar Sesión
           </div>
         </div>
       </div>
@@ -426,11 +738,15 @@ export function SuperAdminThemeStudio({
   const [savedTheme, setSavedTheme] = useState<PlatformThemeConfig>(initialTheme)
   const [draft, setDraft] = useState<PlatformThemeConfig>(initialTheme)
   const [tab, setTab] = useState<StudioTab>('marca')
+  const [categoriaFiltro, setCategoriaFiltro] = useState<CategoryFilter>('Todas')
+  const [busquedaPaleta, setBusquedaPaleta] = useState('')
+  const [pantallaPreview, setPantallaPreview] = useState<PreviewScreen>('nefrologia')
+  const [modoTodas, setModoTodas] = useState<'light' | 'dark'>('light')
   const [previsualizarEnPagina, setPrevisualizarEnPagina] = useState(true)
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
   const [isPending, startTransition] = useTransition()
 
-  // Actualizar la etiqueta <style id="nexo-platform-theme"> en vivo mientras se edita
+  // Actualizar la etiqueta <style id="nexo-platform-theme"> en vivo mientras se edita (sin guardar)
   useEffect(() => {
     const styleEl = document.getElementById('nexo-platform-theme')
     if (!styleEl) return
@@ -438,7 +754,7 @@ export function SuperAdminThemeStudio({
     styleEl.textContent = generarCssTemaPlataforma(targetConfig)
   }, [draft, savedTheme, previsualizarEnPagina])
 
-  // Restaurar el tema guardado si se cierra/sale sin guardar
+  // Restaurar el tema guardado si se sale sin guardar
   useEffect(() => {
     return () => {
       const styleEl = document.getElementById('nexo-platform-theme')
@@ -449,15 +765,35 @@ export function SuperAdminThemeStudio({
   }, [savedTheme])
 
   const hayCambiosSinGuardar = useMemo(
-    () => JSON.stringify(sanitizarTemaPlataforma(draft)) !== JSON.stringify(sanitizarTemaPlataforma(savedTheme)),
+    () =>
+      JSON.stringify(sanitizarTemaPlataforma(draft)) !==
+      JSON.stringify(sanitizarTemaPlataforma(savedTheme)),
     [draft, savedTheme]
   )
+
+  const paletasFiltradas = useMemo(() => {
+    const q = busquedaPaleta.trim().toLowerCase()
+    return PLATFORM_THEME_PRESETS.filter((p) => {
+      if (categoriaFiltro !== 'Todas' && p.category !== categoriaFiltro) return false
+      if (!q) return true
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+      )
+    })
+  }, [categoriaFiltro, busquedaPaleta])
 
   const actualizarCampo = (key: keyof PlatformThemeConfig, value: string | boolean) => {
     setMensaje(null)
     setDraft((prev) => ({
       ...prev,
-      enabled: key === 'enabled' ? Boolean(value) : prev.presetId === 'nexo-original' && !prev.enabled ? true : prev.enabled,
+      enabled:
+        key === 'enabled'
+          ? Boolean(value)
+          : prev.presetId === 'nexo-original' && !prev.enabled
+            ? true
+            : prev.enabled,
       presetId: key === 'enabled' ? prev.presetId : 'personalizado',
       presetName: key === 'enabled' ? prev.presetName : 'Paleta Personalizada',
       [key]: value,
@@ -553,12 +889,12 @@ export function SuperAdminThemeStudio({
               </span>
               {hayCambiosSinGuardar && (
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800">
-                  Cambios sin guardar
+                  Previsualizando sin guardar
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Personaliza marca, botones, módulos clínicos, modo claro y modo oscuro para todas las residencias, login y landing desde aquí.
+              {PLATFORM_THEME_PRESETS.length} combinaciones listas y ajuste manual de marca, modo claro y modo oscuro con vista previa en vivo de Nefrología, Landing Page e Inicio de Sesión.
             </p>
           </div>
         </button>
@@ -632,7 +968,7 @@ export function SuperAdminThemeStudio({
                 />
                 <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1">
                   <Eye className="w-3.5 h-3.5" />
-                  Previsualizar en vivo en esta página
+                  Previsualizar en vivo en Super Admin
                 </span>
               </label>
             </div>
@@ -675,71 +1011,134 @@ export function SuperAdminThemeStudio({
             </div>
           </div>
 
-          {/* Presets de 1 clic */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                Paletas Listas (1 clic para cargar y ajustar)
-              </h3>
+          {/* 54 Presets de 1 clic con buscador y categorías */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  Paletas Listas ({PLATFORM_THEME_PRESETS.length} combinaciones · 1 clic para probar sin guardar)
+                </h3>
+              </div>
               {savedTheme.updatedAt && savedTheme.updatedBy && (
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Última actualización por {savedTheme.updatedBy}
+                  Último guardado por {savedTheme.updatedBy}
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {PLATFORM_THEME_PRESETS.map((preset) => {
-                const seleccionado =
-                  draft.presetId === preset.id &&
-                  (preset.id === 'nexo-original' ? !draft.enabled : draft.enabled)
-                return (
+            {/* Buscador + filtros de categoría */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CATEGORIAS_FILTRO.map((cat) => {
+                  const count =
+                    cat === 'Todas'
+                      ? PLATFORM_THEME_PRESETS.length
+                      : PLATFORM_THEME_PRESETS.filter((p) => p.category === cat).length
+                  const activo = categoriaFiltro === cat
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategoriaFiltro(cat)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        activo
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      {cat} ({count})
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="relative w-full lg:w-64 shrink-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={busquedaPaleta}
+                  onChange={(e) => setBusquedaPaleta(e.target.value)}
+                  placeholder="Buscar paleta por nombre..."
+                  className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                {busquedaPaleta && (
                   <button
-                    key={preset.id}
                     type="button"
-                    onClick={() => aplicarPreset(preset.id)}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      seleccionado
-                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-900/20 dark:border-blue-500 ring-1 ring-blue-500/30'
-                        : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-900/40'
-                    }`}
+                    onClick={() => setBusquedaPaleta('')}
+                    aria-label="Limpiar búsqueda de paletas"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900 dark:text-white">
-                        {preset.name}
-                      </span>
-                      {seleccionado && <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />}
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
-                      {preset.description}
-                    </p>
-                    <div className="flex items-center gap-1.5 mt-2.5">
-                      {[
-                        preset.config.brandPrimary,
-                        preset.config.brandSecondary,
-                        preset.config.primaryAccent,
-                        preset.config.secondaryAccent,
-                        preset.config.lightCanvas,
-                        preset.config.darkCanvas,
-                      ].map((c, idx) => (
-                        <span
-                          key={`${preset.id}-${idx}`}
-                          style={{ backgroundColor: c }}
-                          className="w-4 h-4 rounded-full border border-slate-300 dark:border-slate-600"
-                        />
-                      ))}
-                    </div>
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                )
-              })}
+                )}
+              </div>
             </div>
+
+            {/* Grid desplazable de tarjetas de paletas (mismo estilo de la foto) */}
+            {paletasFiltradas.length === 0 ? (
+              <div className="p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-center text-xs text-slate-500 dark:text-slate-400">
+                No se encontraron combinaciones para &ldquo;{busquedaPaleta}&rdquo;.
+              </div>
+            ) : (
+              <div className="max-h-[360px] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {paletasFiltradas.map((preset) => {
+                  const seleccionado =
+                    draft.presetId === preset.id &&
+                    (preset.id === 'nexo-original' ? !draft.enabled : draft.enabled)
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => aplicarPreset(preset.id)}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col ${
+                        seleccionado
+                          ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-900/20 dark:border-blue-500 ring-1 ring-blue-500/30'
+                          : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-900/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {preset.name}
+                        </span>
+                        {seleccionado ? (
+                          <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                        ) : (
+                          <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
+                            {preset.category}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+                        {preset.description}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-auto pt-2.5">
+                        {[
+                          preset.config.brandPrimary,
+                          preset.config.brandSecondary,
+                          preset.config.primaryAccent,
+                          preset.config.secondaryAccent,
+                          preset.config.lightCanvas,
+                          preset.config.darkCanvas,
+                        ].map((c, idx) => (
+                          <span
+                            key={`${preset.id}-${idx}`}
+                            style={{ backgroundColor: c }}
+                            className="w-4 h-4 rounded-full border border-slate-300 dark:border-slate-600"
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Editor por pestañas + Vista previa dual */}
+          {/* Editor por pestañas + Previsualización en vivo de Nefrología, Landing y Login */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Controles detallados */}
-            <div className="xl:col-span-7 space-y-4">
+            <div className="xl:col-span-6 space-y-4">
               <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
                 <button
                   type="button"
@@ -849,21 +1248,144 @@ export function SuperAdminThemeStudio({
               )}
             </div>
 
-            {/* Vista previa dual simultánea */}
-            <div className="xl:col-span-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Vista Previa Simultánea (Claro y Oscuro)
-                </h3>
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {draft.enabled ? draft.presetName : 'Original NEXO'}
-                </span>
+            {/* Vista previa en vivo sin guardar: Nefrología + Landing Page + Inicio de Sesión */}
+            <div className="xl:col-span-6 space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Vista Previa en Vivo (Sin Guardar)
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Paleta actual: <strong className="text-slate-800 dark:text-white">{draft.enabled ? draft.presetName : 'Original NEXO'}</strong>
+                  </p>
+                </div>
+
+                {pantallaPreview === 'todas' && (
+                  <div className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setModoTodas('light')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                        modoTodas === 'light'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Sun className="w-3 h-3" />
+                      Claro
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModoTodas('dark')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                        modoTodas === 'dark'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Moon className="w-3 h-3" />
+                      Oscuro
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-3">
-                <DualThemePreviewCard mode="light" theme={draft} />
-                <DualThemePreviewCard mode="dark" theme={draft} />
+              {/* Selector de interfaz a previsualizar */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPantallaPreview('nefrologia')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    pantallaPreview === 'nefrologia'
+                      ? 'bg-teal-600 text-white'
+                      : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <Stethoscope className="w-3.5 h-3.5" />
+                  Nefrología
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPantallaPreview('landing')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    pantallaPreview === 'landing'
+                      ? 'bg-teal-600 text-white'
+                      : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  Landing Page
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPantallaPreview('login')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    pantallaPreview === 'login'
+                      ? 'bg-teal-600 text-white'
+                      : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Inicio de Sesión
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPantallaPreview('todas')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    pantallaPreview === 'todas'
+                      ? 'bg-teal-600 text-white'
+                      : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  Ver las 3 juntas
+                </button>
               </div>
+
+              {/* Contenido de la vista previa */}
+              {pantallaPreview === 'nefrologia' && (
+                <div className="space-y-3">
+                  <PreviewNefrologiaCard mode="light" theme={draft} />
+                  <PreviewNefrologiaCard mode="dark" theme={draft} />
+                </div>
+              )}
+
+              {pantallaPreview === 'landing' && (
+                <div className="space-y-3">
+                  <PreviewLandingCard mode="light" theme={draft} />
+                  <PreviewLandingCard mode="dark" theme={draft} />
+                </div>
+              )}
+
+              {pantallaPreview === 'login' && (
+                <div className="space-y-3">
+                  <PreviewLoginCard mode="light" theme={draft} />
+                  <PreviewLoginCard mode="dark" theme={draft} />
+                </div>
+              )}
+
+              {pantallaPreview === 'todas' && (
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      1. Interfaz de Nefrología ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
+                    </p>
+                    <PreviewNefrologiaCard mode={modoTodas} theme={draft} />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      2. Landing Page ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
+                    </p>
+                    <PreviewLandingCard mode={modoTodas} theme={draft} />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      3. Inicio de Sesión ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
+                    </p>
+                    <PreviewLoginCard mode={modoTodas} theme={draft} />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
