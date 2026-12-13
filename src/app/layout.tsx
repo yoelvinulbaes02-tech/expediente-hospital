@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { ThemeProvider } from '@/components/ThemeProvider'
+import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
+import { generarCssTemaPlataforma } from '@/lib/platform-theme'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -91,14 +93,21 @@ export const metadata: Metadata = {
   },
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const temaPlataforma = await obtenerTemaPlataforma()
+  const cssTemaPlataforma = generarCssTemaPlataforma(temaPlataforma)
+
   return (
     <html lang="es" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <style
+          id="nexo-platform-theme"
+          dangerouslySetInnerHTML={{ __html: cssTemaPlataforma }}
+        />
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

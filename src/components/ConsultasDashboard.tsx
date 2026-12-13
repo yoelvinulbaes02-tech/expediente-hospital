@@ -701,10 +701,10 @@ export function ConsultasDashboard({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
         {esPsiquiatria ? (
           <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-[#F5F2F6] tracking-tight">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
               {nombreMedico || residencyName}
             </h2>
-            <p className="text-xs font-semibold text-[#592534] dark:text-[#DFC4D6]">
+            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
               Psiquiatra
             </p>
           </div>
@@ -1767,7 +1767,7 @@ export function ConsultasDashboard({
                                 )}
                               <Link
                                 href={`/dashboard/consultas/${c.id}`}
-                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#592534] hover:bg-[#461D29] text-white dark:bg-[#4D3445] dark:hover:bg-[#614257] border border-transparent dark:border-[#6E4B62] whitespace-nowrap"
+                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white whitespace-nowrap"
                               >
                                 {esPsiquiatria ? 'Ver / Editar expediente →' : 'Ver expediente →'}
                               </Link>

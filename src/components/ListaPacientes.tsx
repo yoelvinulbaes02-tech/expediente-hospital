@@ -464,12 +464,12 @@ export function ListaPacientes({
             onClick={() => cambiarArea('propio')}
             className={`py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
               areaGuardia === 'propio'
-                ? 'bg-[#287D7D] dark:bg-[#2C7A7B] text-white border border-[#246E6E] dark:border-[#48A4A5] shadow-sm'
-                : 'text-slate-600 dark:text-[#D0C7D6] hover:bg-slate-100 dark:hover:bg-[#352939]'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
             <span>🏥</span> Propios
-            <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'propio' ? 'bg-[#1B5353] text-white' : 'bg-[#EED8DC] text-[#592534] dark:bg-[#4D3445] dark:text-[#F2D8E0]'}`}>
+            <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'propio' ? 'bg-blue-800 text-white' : 'bg-slate-200 text-slate-700'}`}>
               {totalPropios}
             </span>
           </button>
@@ -479,12 +479,12 @@ export function ListaPacientes({
             onClick={() => cambiarArea('interconsulta')}
             className={`py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
               areaGuardia === 'interconsulta'
-                ? 'bg-[#592534] dark:bg-[#6D384B] text-white shadow-sm'
-                : 'text-slate-600 dark:text-[#D0C7D6] hover:bg-slate-100 dark:hover:bg-[#352939]'
+                ? 'bg-purple-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
             <span>📋</span> Interconsultas
-            <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'interconsulta' ? 'bg-[#3D1924] text-white' : 'bg-[#EED8DC] text-[#592534] dark:bg-[#4D3445] dark:text-[#F2D8E0]'}`}>
+            <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'interconsulta' ? 'bg-purple-800 text-white' : 'bg-slate-200 text-slate-700'}`}>
               {totalInterconsultas}
             </span>
           </button>
@@ -711,8 +711,8 @@ export function ListaPacientes({
             onClick={() => setSoloPendientes((prev) => !prev)}
             className={`px-3 py-2 rounded-lg font-bold text-xs sm:text-sm border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               soloPendientes
-                ? 'bg-[#592534] dark:bg-[#6D384B] text-white border-[#461D29] dark:border-[#8D4E63] shadow-sm'
-                : 'bg-[#F7ECE8] dark:bg-[#3B2834] text-[#5E3835] dark:text-[#F0D9D5] border-[#DFC7C1] dark:border-[#68484D] hover:bg-[#EFE0DA] dark:hover:bg-[#4B3340]'
+                ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800 hover:bg-amber-100'
             }`}
           >
             <span>☑</span>
@@ -720,8 +720,8 @@ export function ListaPacientes({
             <span
               className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
                 soloPendientes
-                  ? 'bg-[#3D1924] text-[#F2D8E0]'
-                  : 'bg-[#E9D3CC] dark:bg-[#593842] text-[#592534] dark:text-[#E8C4A8]'
+                  ? 'bg-amber-800 text-white'
+                  : 'bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100'
               }`}
             >
               {totalConPendientesArea}
@@ -838,7 +838,7 @@ export function ListaPacientes({
                         {episode.consultingDepartment ?? 'Interconsulta'}
                       </span>
                     ) : null}
-                    <span className="bg-[#E4F2F2] dark:bg-[#2C7A7B] text-[#246A6B] dark:text-white px-2.5 py-0.5 rounded-md text-xs font-bold border border-[#C2E2E2] dark:border-[#3E9B9C] tabular-nums">
+                    <span className="bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2.5 py-0.5 rounded-md text-xs font-bold tabular-nums">
                       {esEmergencia
                         ? `Área ${episode.room} - Cama ${episode.bed}`
                         : `Hab. ${episode.room} - Cama ${episode.bed}`}
@@ -848,19 +848,19 @@ export function ListaPacientes({
 
                 {/* DATOS DE INGRESO Y DÍAS DE INTERCONSULTA */}
                 {!soloPendientes && (
-                  <div className="bg-[#F7F8FA] dark:bg-[#352939] p-2.5 rounded-lg border border-slate-200/70 dark:border-[#4A3B50] text-xs text-slate-700 dark:text-[#D9D0DF] mb-2 space-y-1">
+                  <div className="bg-slate-50 dark:bg-slate-900/50 p-2.5 rounded-lg border border-slate-200/70 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 mb-2 space-y-1">
                     {esInterconsulta ? (
                       <>
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <span>
                             📅 <strong>Interconsulta:</strong> {fmtFechaCorta(episode.admissionDate)}
                           </span>
-                          <span className="font-bold text-[#5C3445] dark:text-[#F2D8E0] bg-[#F5E6EA] dark:bg-[#4D3445] border border-[#DFC2C8] dark:border-[#6E4B62] px-2 py-0.5 rounded-full tabular-nums">
+                          <span className="font-bold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/40 px-2 py-0.5 rounded-full tabular-nums">
                             Día {diaInterconsulta} de interconsulta
                           </span>
                         </div>
                         {episode.hospitalAdmissionDate && (
-                          <p className="text-[11px] text-slate-500 dark:text-[#B8AEBE]">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             🏥 <strong>Ingreso al Hospital:</strong> {fmtFechaCorta(episode.hospitalAdmissionDate)} (Día {diaHospital} de estancia hospitalaria)
                           </p>
                         )}
@@ -871,14 +871,14 @@ export function ListaPacientes({
                           📅 <strong>{esEmergencia ? 'Ingreso a Emergencia:' : 'Ingreso a Sala:'}</strong>{' '}
                           {fmtFechaCorta(episode.admissionDate)}
                         </span>
-                        <span className="font-bold text-[#5C3445] dark:text-[#F2D8E0] bg-[#F5E6EA] dark:bg-[#4D3445] border border-[#DFC2C8] dark:border-[#6E4B62] px-2 py-0.5 rounded-full tabular-nums">
+                        <span className="font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-full tabular-nums">
                           Día {diaInterconsulta} {esEmergencia ? 'en Emergencia' : 'de internamiento'}
                         </span>
                       </div>
                     )}
 
                     {episode.initialWeight && (
-                      <p className="text-[11px] text-slate-600 dark:text-[#D9D0DF] font-semibold">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold">
                         ⚖️ Peso inicial: {episode.initialWeight} {episode.initialWeightUnit ?? 'kg'}
                       </p>
                     )}
@@ -889,17 +889,17 @@ export function ListaPacientes({
                   {!soloPendientes && (
                     esInterconsulta ? (
                       <>
-                        <p className="font-semibold text-[#592534] dark:text-[#DFC4D6]">
-                          Motivo: <span className="font-normal text-slate-700 dark:text-[#E6DFEA]">{episode.chiefComplaint}</span>
+                        <p className="font-semibold text-purple-800 dark:text-purple-300">
+                          Motivo: <span className="font-normal text-slate-700 dark:text-slate-200">{episode.chiefComplaint}</span>
                         </p>
-                        <p className="font-semibold text-slate-600 dark:text-[#B8AEBE]">
-                          Residente a cargo: <span className="font-bold text-slate-800 dark:text-[#F5F2F6]">{episode.consultingResident ?? 'No especificado'}</span>
+                        <p className="font-semibold text-slate-600 dark:text-slate-300">
+                          Residente a cargo: <span className="font-bold text-slate-800 dark:text-slate-100">{episode.consultingResident ?? 'No especificado'}</span>
                         </p>
                       </>
                     ) : (
                       <>
-                        <p className="font-semibold text-slate-600 dark:text-[#B8AEBE]">
-                          Diagnóstico: <span className="font-bold text-[#5B3755] dark:text-[#E3B8C8]">{episode.primaryDiagnosis || episode.chiefComplaint}</span>
+                        <p className="font-semibold text-slate-600 dark:text-slate-300">
+                          Diagnóstico: <span className="font-bold text-slate-800 dark:text-slate-100">{episode.primaryDiagnosis || episode.chiefComplaint}</span>
                         </p>
                         <p className="font-semibold text-slate-600 dark:text-slate-300">
                           A cargo: <span className="font-normal">{episode.responsible?.fullName ?? 'Sin asignar'}</span>

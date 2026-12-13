@@ -16,6 +16,12 @@ import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
 import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import {
+  DEFAULT_PLATFORM_THEME,
+  sanitizarTemaPlataforma,
+  type PlatformThemeConfig,
+} from '@/lib/platform-theme'
+import { guardarTemaPlataformaEnDb } from '@/lib/platform-theme-db'
 
 async function exigirSuperAdmin() {
   const ctx = await obtenerContextoResidencia()
@@ -830,4 +836,103 @@ export async function reiniciarPagosPrueba(): Promise<void> {
           : 'No había transacciones activas para reiniciar.'
       )
   )
+}
+
+export async function guardarTemaPlataformaAction(payloadJson: string): Promise<{
+  ok: boolean
+  error?: string
+  theme?: PlatformThemeConfig
+}> {
+  const superAdmin = await exigirSuperAdmin()
+
+  if (!process.env.DATABASE_URL) {
+    return {
+      ok: false,
+      error: 'No hay conexión a base de datos configurada para guardar el tema global.',
+    }
+  }
+
+  try {
+    const parsed = JSON.parse(payloadJson) as unknown
+    const sanitized = sanitizarTemaPlataforma(parsed)
+    const saved = await guardarTemaPlataformaEnDb(sanitized, superAdmin.email)
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'update',
+      entity: 'platform_theme',
+      entityId: 'global_theme',
+      newValue: {
+        enabled: saved.enabled,
+        presetId: saved.presetId,
+        presetName: saved.presetName,
+        brandPrimary: saved.brandPrimary,
+        brandSecondary: saved.brandSecondary,
+        primaryAccent: saved.primaryAccent,
+        secondaryAccent: saved.secondaryAccent,
+      },
+      reason: saved.enabled
+        ? `Actualización global de tema (${saved.presetName})`
+        : 'Desactivación de tema personalizado (vuelta a Original NEXO)',
+    })
+
+    revalidatePath('/', 'layout')
+    revalidatePath('/dashboard', 'layout')
+    revalidatePath('/dashboard/plataforma')
+
+    return { ok: true, theme: saved }
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[guardarTemaPlataformaAction]', err)
+    return {
+      ok: false,
+      error: 'No se pudo guardar la configuración de colores. Verifica los valores e intenta nuevamente.',
+    }
+  }
+}
+
+export async function restaurarTemaOriginalAction(): Promise<{
+  ok: boolean
+  error?: string
+  theme?: PlatformThemeConfig
+}> {
+  const superAdmin = await exigirSuperAdmin()
+
+  if (!process.env.DATABASE_URL) {
+    return {
+      ok: false,
+      error: 'No hay conexión a base de datos configurada para restaurar el tema.',
+    }
+  }
+
+  try {
+    const saved = await guardarTemaPlataformaEnDb(
+      { ...DEFAULT_PLATFORM_THEME, enabled: false },
+      superAdmin.email
+    )
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'update',
+      entity: 'platform_theme',
+      entityId: 'global_theme',
+      newValue: { enabled: false, presetId: DEFAULT_PLATFORM_THEME.presetId },
+      reason: 'Restauración de colores originales NEXO desde SuperAdmin',
+    })
+
+    revalidatePath('/', 'layout')
+    revalidatePath('/dashboard', 'layout')
+    revalidatePath('/dashboard/plataforma')
+
+    return { ok: true, theme: saved }
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[restaurarTemaOriginalAction]', err)
+    return {
+      ok: false,
+      error: 'Ocurrió un error al restaurar los colores originales.',
+    }
+  }
 }

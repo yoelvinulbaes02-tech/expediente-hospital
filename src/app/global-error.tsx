@@ -91,10 +91,10 @@ export default function GlobalError({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: '#f4f5f8',
+          backgroundColor: '#f8fafc',
           fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
           padding: '16px',
-          color: '#1d1520',
+          color: '#0f172a',
         }}
       >
         <div
@@ -102,10 +102,10 @@ export default function GlobalError({
             width: '100%',
             maxWidth: '420px',
             backgroundColor: '#ffffff',
-            border: '1px solid #e2dfe6',
+            border: '1px solid #e2e8f0',
             borderRadius: '16px',
             padding: '28px',
-            boxShadow: '0 10px 25px rgba(89, 37, 52, 0.08)',
+            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.08)',
             textAlign: 'center',
           }}
         >
@@ -115,20 +115,20 @@ export default function GlobalError({
               height: '48px',
               margin: '0 auto 16px',
               borderRadius: '9999px',
-              backgroundColor: '#f6e8ea',
+              backgroundColor: '#fef3c7',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#592534',
+              color: '#b45309',
             }}
           >
             <AlertTriangle size={24} />
           </div>
 
-          <h2 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 700, color: '#592534' }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 700, color: '#0d2344' }}>
             Se produjo un error inesperado en NEXO
           </h2>
-          <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#685e72', lineHeight: 1.5 }}>
+          <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#475569', lineHeight: 1.5 }}>
             Si tu navegador conservaba una sesión anterior desactualizada, puedes reiniciar la sesión
             limpia con un clic sin perder los datos guardados en el servidor.
           </p>
@@ -143,7 +143,7 @@ export default function GlobalError({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
-                backgroundColor: '#287d7d',
+                backgroundColor: '#2563eb',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '12px',
@@ -166,9 +166,9 @@ export default function GlobalError({
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  backgroundColor: '#f4f5f8',
-                  color: '#592534',
-                  border: '1px solid #cecad5',
+                  backgroundColor: '#f1f5f9',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '12px',
                   padding: '10px 16px',
                   fontSize: '14px',

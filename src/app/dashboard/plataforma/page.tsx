@@ -7,11 +7,13 @@ import {
 } from '@/lib/session-control'
 import { asegurarResidenciaHemodialisisDemo } from '@/lib/hemodialisis-bootstrap'
 import { asegurarResidenciaCardiologiaDemo } from '@/lib/cardiologia-bootstrap'
+import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
+import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { CheckCircle2, ChevronDown, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Palette, ShieldAlert } from 'lucide-react'
 import {
   actualizarResidencia,
   crearResidenciaConAdmin,
@@ -159,6 +161,7 @@ export default async function PlataformaPage({
     archivadosPruebaCount,
     todosUsuariosEmail,
     resumenCuentasCompartidas,
+    temaActual,
   ] = await Promise.all([
     prisma.residency.findMany({
       orderBy: { createdAt: 'desc' },
@@ -262,6 +265,7 @@ export default async function PlataformaPage({
       select: { email: true, fullName: true },
     }),
     obtenerAlertasCuentasCompartidas(),
+    obtenerTemaPlataforma(),
   ])
 
   const mapaMeses = new Map<string, { total: number; count: number }>()
@@ -333,6 +337,13 @@ export default async function PlataformaPage({
         </div>
 
         <div className="flex items-center gap-3">
+          <a
+            href="#tema-plataforma"
+            className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:underline px-2 py-1"
+          >
+            <Palette className="w-3.5 h-3.5" />
+            Colores de la App
+          </a>
           <ThemeToggle />
           <Link
             href="/dashboard/auditoria"
@@ -405,6 +416,9 @@ export default async function PlataformaPage({
             </p>
           </div>
         </div>
+
+        {/* ESTUDIO GLOBAL DE COLORES DE LA APP */}
+        <SuperAdminThemeStudio initialTheme={temaActual} />
 
         {/* MONITOR ANTI-CUENTAS COMPARTIDAS */}
         <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">

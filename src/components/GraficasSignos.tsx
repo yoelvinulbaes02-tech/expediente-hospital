@@ -28,16 +28,16 @@ type ParametroConfig = {
 }
 
 const PARAMETROS: ParametroConfig[] = [
-  { id: 'systolic', etiqueta: 'Presión Sistólica', unidad: 'mmHg', color: '#287d7d', minNormal: 90, maxNormal: 140 },
-  { id: 'diastolic', etiqueta: 'Presión Diastólica', unidad: 'mmHg', color: '#a86e78', minNormal: 60, maxNormal: 90 },
-  { id: 'heartRate', etiqueta: 'Frecuencia Cardíaca', unidad: 'lpm', color: '#c23b4f', minNormal: 60, maxNormal: 100 },
-  { id: 'temperature', etiqueta: 'Temperatura', unidad: '°C', color: '#b88765', minNormal: 36.0, maxNormal: 37.5 },
-  { id: 'oxygenSat', etiqueta: 'Saturación SpO2', unidad: '%', color: '#67c3c1', minNormal: 95, maxNormal: 100 },
-  { id: 'respiratoryRate', etiqueta: 'Frec. Respiratoria', unidad: 'rpm', color: '#685e72', minNormal: 12, maxNormal: 20 },
-  { id: 'glucose', etiqueta: 'Glucosa', unidad: 'mg/dL', color: '#d1b399', minNormal: 70, maxNormal: 140 },
-  { id: 'weight', etiqueta: 'Peso Corporal', unidad: 'kg', color: '#2d866c', minNormal: null, maxNormal: null },
-  { id: 'diuresis', etiqueta: 'Diuresis', unidad: 'mL', color: '#592534', minNormal: 400, maxNormal: null },
-  { id: 'drainage', etiqueta: 'Drenaje', unidad: 'mL', color: '#9d6f4f', minNormal: null, maxNormal: null },
+  { id: 'systolic', etiqueta: 'Presión Sistólica', unidad: 'mmHg', color: '#1d4ed8', minNormal: 90, maxNormal: 140 },
+  { id: 'diastolic', etiqueta: 'Presión Diastólica', unidad: 'mmHg', color: '#7c3aed', minNormal: 60, maxNormal: 90 },
+  { id: 'heartRate', etiqueta: 'Frecuencia Cardíaca', unidad: 'lpm', color: '#e11d48', minNormal: 60, maxNormal: 100 },
+  { id: 'temperature', etiqueta: 'Temperatura', unidad: '°C', color: '#d97706', minNormal: 36.0, maxNormal: 37.5 },
+  { id: 'oxygenSat', etiqueta: 'Saturación SpO2', unidad: '%', color: '#0284c7', minNormal: 95, maxNormal: 100 },
+  { id: 'respiratoryRate', etiqueta: 'Frec. Respiratoria', unidad: 'rpm', color: '#475569', minNormal: 12, maxNormal: 20 },
+  { id: 'glucose', etiqueta: 'Glucosa', unidad: 'mg/dL', color: '#ca8a04', minNormal: 70, maxNormal: 140 },
+  { id: 'weight', etiqueta: 'Peso Corporal', unidad: 'kg', color: '#059669', minNormal: null, maxNormal: null },
+  { id: 'diuresis', etiqueta: 'Diuresis', unidad: 'mL', color: '#0891b2', minNormal: 400, maxNormal: null },
+  { id: 'drainage', etiqueta: 'Drenaje', unidad: 'mL', color: '#ea580c', minNormal: null, maxNormal: null },
 ]
 
 function esAnormal(v: number | null, p: ParametroConfig) {

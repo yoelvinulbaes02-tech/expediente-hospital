@@ -5,7 +5,6 @@ import { LandingPreviewBanners } from '@/components/LandingPreviewBanners'
 import { LandingPlanesInteractivo } from '@/components/LandingPlanesInteractivo'
 import { LandingContactoCorreoButton } from '@/components/LandingContactoCorreoButton'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { NexoIsotipo, NexoPulseLine } from '@/components/NexoLogoMark'
 import {
   Activity,
   ArrowRight,
@@ -167,15 +166,19 @@ export default async function HomePage() {
       />
 
       {/* BARRA DE NAVEGACIÓN PRINCIPAL (3 ZONAS LIMPIAS) */}
-      <header className="sticky top-0 z-50 bg-white/95 dark:bg-[#2A202E]/95 backdrop-blur-md border-b border-slate-200 dark:border-[#433548]">
+      <header className="sticky top-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-6xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2.5 shrink-0">
-            <NexoIsotipo className="w-9 h-9" />
+            <img
+              src="/Logo.png"
+              alt="Logo NEXO Medical Team Workflow"
+              className="w-9 h-9 object-contain"
+            />
             <div>
-              <span className="text-xl font-black tracking-tight text-[#592534] dark:text-[#F5F2F6] leading-none block">
-                NE<span className="text-[#A86E78] dark:text-[#D1B399]">X</span>O
+              <span className="text-xl font-black tracking-tight text-[#0D2344] dark:text-white leading-none block">
+                NE<span className="text-[#00A8B5]">X</span>O
               </span>
-              <span className="text-[9px] font-extrabold tracking-widest uppercase text-[#592534]/80 dark:text-[#D9C5D5] block">
+              <span className="text-[9px] font-extrabold tracking-widest uppercase text-[#0D2344]/80 dark:text-slate-300 block">
                 MEDICAL TEAM WORKFLOW
               </span>
             </div>
@@ -183,28 +186,28 @@ export default async function HomePage() {
 
           <nav
             aria-label="Navegación principal"
-            className="hidden md:flex items-center gap-5 text-sm font-semibold text-slate-600 dark:text-[#D0C7D6]"
+            className="hidden md:flex items-center gap-5 text-sm font-semibold text-slate-600 dark:text-slate-300"
           >
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 text-[#592534] dark:text-[#F5F2F6] hover:text-[#287D7D] dark:hover:text-[#67C3C1] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 text-[#0D2344] dark:text-white hover:text-[#00A8B5] transition-colors whitespace-nowrap shrink-0"
             >
-              <Home className="w-3.5 h-3.5 text-[#287D7D] dark:text-[#67C3C1]" />
+              <Home className="w-3.5 h-3.5 text-[#00A8B5]" />
               <span>Inicio</span>
             </Link>
-            <a href="#problemas" className="hover:text-[#287D7D] dark:hover:text-[#67C3C1] transition-colors whitespace-nowrap shrink-0">
+            <a href="#problemas" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
               Qué resuelve
             </a>
-            <a href="#vista-interna" className="hover:text-[#287D7D] dark:hover:text-[#67C3C1] transition-colors whitespace-nowrap shrink-0">
+            <a href="#vista-interna" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
               Vista previa
             </a>
-            <a href="#como-funciona" className="hover:text-[#287D7D] dark:hover:text-[#67C3C1] transition-colors whitespace-nowrap shrink-0">
+            <a href="#como-funciona" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
               Cómo funciona
             </a>
-            <a href="#especialidades" className="hover:text-[#287D7D] dark:hover:text-[#67C3C1] transition-colors whitespace-nowrap shrink-0">
+            <a href="#especialidades" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
               Especialidades
             </a>
-            <a href="#planes" className="hover:text-[#287D7D] dark:hover:text-[#67C3C1] transition-colors whitespace-nowrap shrink-0">
+            <a href="#planes" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
               Planes
             </a>
           </nav>
@@ -212,18 +215,18 @@ export default async function HomePage() {
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/"
-              className="md:hidden inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-[#433548] text-xs font-bold text-[#592534] dark:text-[#F5F2F6] hover:border-[#287D7D] whitespace-nowrap shrink-0"
+              className="md:hidden inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0D2344] dark:text-slate-100 hover:border-blue-400 whitespace-nowrap shrink-0"
             >
-              <Home className="w-3.5 h-3.5 text-[#287D7D] dark:text-[#67C3C1]" />
+              <Home className="w-3.5 h-3.5 text-[#00A8B5]" />
               <span>Inicio</span>
             </Link>
             <ThemeToggle />
             <Link
               href={estaLogueado ? '/dashboard' : '/login'}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#592534] hover:bg-[#461D29] text-white text-xs md:text-sm font-bold transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0D2344] hover:bg-[#163463] text-white text-xs md:text-sm font-bold transition-colors whitespace-nowrap shrink-0"
             >
               <span>{estaLogueado ? 'Ir al Dashboard' : 'Iniciar Sesión'}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#D1B399]" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
@@ -231,57 +234,65 @@ export default async function HomePage() {
 
       <main>
         {/* HERO SECTION */}
-        <section className="relative overflow-hidden bg-gradient-to-b from-[#F4F5F8] via-white to-white dark:from-[#1D1520] dark:via-[#1D1520] dark:to-[#1D1520] border-b border-slate-200 dark:border-[#433548]">
+        <section className="relative overflow-hidden bg-gradient-to-b from-slate-50 via-white to-white dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 border-b border-slate-200 dark:border-slate-800">
           <div className="max-w-6xl mx-auto px-4 md:px-8 pt-12 pb-16 md:pt-20 md:pb-24">
             <div className="max-w-3xl mx-auto text-center space-y-5">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F6E8EA] dark:bg-[#4D3445] border border-[#E0C4C8] dark:border-[#6E4B62] text-[#592534] dark:text-[#F2D8E0] text-xs font-bold">
-                <Activity className="w-3.5 h-3.5 text-[#A86E78] dark:text-[#D1B399]" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 text-xs font-bold">
+                <Activity className="w-3.5 h-3.5" />
                 <span>15 días de prueba gratis · Plan Individual desde $4.99 USD/mes</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight text-[#592534] dark:text-[#F5F2F6] leading-[1.08]">
+              <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight text-[#0D2344] dark:text-white leading-[1.08]">
                 Orden clínico real para tu{' '}
-                <span className="text-[#287D7D] dark:text-[#67C3C1]">guardia</span> y{' '}
-                <span className="text-[#A86E78] dark:text-[#D1B399]">consulta médica</span>
+                <span className="text-[#00A8B5]">guardia</span> y{' '}
+                <span className="text-blue-600 dark:text-blue-400">consulta médica</span>
               </h1>
 
               {/* Línea ECG característica de NEXO */}
-              <div className="w-48 mx-auto">
-                <NexoPulseLine className="w-full h-3" />
-              </div>
+              <svg className="w-48 h-3 mx-auto" viewBox="0 0 220 12" fill="none">
+                <line x1="0" y1="6" x2="88" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+                <polyline
+                  points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
+                  stroke="#0D2344"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <line x1="119" y1="6" x2="220" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+              </svg>
 
-              <p className="text-base md:text-lg text-slate-600 dark:text-[#D0C7D6] leading-relaxed max-w-2xl mx-auto">
+              <p className="text-base md:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">
                 <strong>NEXO Medical Team Workflow</strong> conecta a médicos, residentes y equipos hospitalarios en una plataforma ágil para pases de guardia, seguimiento en sala, hemodiálisis, cirugía, ortopedia y consulta externa.
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <a
                   href="#planes"
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-[#287D7D] hover:bg-[#1F6666] text-white text-sm font-bold shadow-sm transition-colors"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition-colors"
                 >
                   <span>Probar 15 días gratis</span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
                 <Link
                   href={estaLogueado ? '/dashboard' : '/login'}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white dark:bg-[#2A202E] hover:bg-slate-100 dark:hover:bg-[#352939] text-[#592534] dark:text-[#F5F2F6] border border-slate-300 dark:border-[#4E3F54] text-sm font-bold transition-colors"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[#0D2344] dark:text-white border border-slate-300 dark:border-slate-600 text-sm font-bold transition-colors"
                 >
-                  <Lock className="w-4 h-4 text-[#A86E78] dark:text-[#D1B399]" />
+                  <Lock className="w-4 h-4 text-slate-500" />
                   <span>{estaLogueado ? 'Abrir mi espacio clínico' : 'Acceso para personal registrado'}</span>
                 </Link>
               </div>
 
-              <div className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500 dark:text-[#B8AEBE] font-medium">
+              <div className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#287D7D] dark:text-[#67C3C1]" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   Cero información de pacientes expuesta públicamente
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#287D7D] dark:text-[#67C3C1]" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   Auditoría médica y control de sesiones
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#287D7D] dark:text-[#67C3C1]" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   Soporte directo: nexo072208@gmail.com
                 </span>
               </div>
@@ -290,16 +301,16 @@ export default async function HomePage() {
         </section>
 
         {/* VISTA PREVIA INTERNA (SOLO BANNER Y ESTRUCTURA SIN DATOS DE PACIENTES) */}
-        <section id="vista-interna" className="py-16 md:py-20 bg-[#F4F5F8] dark:bg-[#1D1520] border-b border-slate-200 dark:border-[#433548]">
+        <section id="vista-interna" className="py-16 md:py-20 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
           <div className="max-w-6xl mx-auto px-4 md:px-8 space-y-8">
             <div className="max-w-2xl mx-auto text-center space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#287D7D] dark:text-[#67C3C1]">
+              <p className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
                 Interfaz por especialidad
               </p>
-              <h2 className="text-2xl md:text-3xl font-black text-[#592534] dark:text-[#F5F2F6]">
+              <h2 className="text-2xl md:text-3xl font-black text-[#0D2344] dark:text-white">
                 Conoce la barra superior y navegación interna de NEXO
               </h2>
-              <p className="text-sm text-slate-600 dark:text-[#D0C7D6]">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 Cada servicio adapta sus pestañas y herramientas operativas manteniendo privacidad total: esta vista muestra únicamente la estructura superior sin información de pacientes.
               </p>
             </div>
@@ -309,16 +320,16 @@ export default async function HomePage() {
         </section>
 
         {/* QUÉ PROBLEMAS RESUELVE */}
-        <section id="problemas" className="py-16 md:py-20 bg-white dark:bg-[#2A202E]/40">
+        <section id="problemas" className="py-16 md:py-20 bg-white dark:bg-slate-900">
           <div className="max-w-6xl mx-auto px-4 md:px-8 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#A86E78] dark:text-[#D1B399]">
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
                 Diseñado desde la práctica hospitalaria
               </p>
-              <h2 className="text-2xl md:text-3xl font-black text-[#592534] dark:text-[#F5F2F6]">
+              <h2 className="text-2xl md:text-3xl font-black text-[#0D2344] dark:text-white">
                 Qué problemas resuelve en tu día a día médico
               </h2>
-              <p className="text-sm text-slate-600 dark:text-[#D0C7D6]">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 Menos fricción administrativa durante la guardia, mejor continuidad asistencial y expedientes claros cuando el paciente regresa.
               </p>
             </div>
@@ -329,15 +340,15 @@ export default async function HomePage() {
                 return (
                   <div
                     key={item.titulo}
-                    className="p-6 rounded-2xl border border-slate-200 dark:border-[#433548] bg-[#F4F5F8] dark:bg-[#2A202E] space-y-3"
+                    className="p-6 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 space-y-3"
                   >
-                    <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#E4F2F2] dark:bg-[#224E50] border border-[#C3E2E2] dark:border-[#3A7E80] text-[#287D7D] dark:text-[#67C3C1]">
+                    <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[#00A8B5]">
                       <Icon className="w-5 h-5" />
                     </div>
-                    <h3 className="text-lg font-bold text-[#592534] dark:text-[#F5F2F6]">
+                    <h3 className="text-lg font-bold text-[#0D2344] dark:text-white">
                       {item.titulo}
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-[#D0C7D6] leading-relaxed">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                       {item.descripcion}
                     </p>
                   </div>
@@ -348,13 +359,13 @@ export default async function HomePage() {
         </section>
 
         {/* CÓMO FUNCIONA */}
-        <section id="como-funciona" className="py-16 md:py-20 bg-[#4B3347] dark:bg-[#2A202E] text-white border-y border-[#6E4B62]/40">
+        <section id="como-funciona" className="py-16 md:py-20 bg-[#0D2344] text-white">
           <div className="max-w-6xl mx-auto px-4 md:px-8 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#D1B399]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#00C4D6]">
                 Flujo simple en 3 pasos
               </p>
-              <h2 className="text-2xl md:text-3xl font-black text-[#F5F2F6]">
+              <h2 className="text-2xl md:text-3xl font-black">
                 Cómo funciona NEXO en tu equipo o consultorio
               </h2>
             </div>
@@ -363,13 +374,13 @@ export default async function HomePage() {
               {PASOS_FUNCIONAMIENTO.map((paso) => (
                 <div
                   key={paso.numero}
-                  className="p-6 rounded-2xl bg-white/8 dark:bg-[#352939] border border-white/15 dark:border-[#4E3F54] space-y-3"
+                  className="p-6 rounded-2xl bg-white/5 border border-white/10 space-y-3"
                 >
-                  <span className="inline-block text-2xl font-black text-[#D1B399] tabular-nums">
+                  <span className="inline-block text-2xl font-black text-[#00C4D6] tabular-nums">
                     {paso.numero}
                   </span>
-                  <h3 className="text-lg font-bold text-white">{paso.titulo}</h3>
-                  <p className="text-sm text-[#E7DCE3] leading-relaxed">
+                  <h3 className="text-lg font-bold">{paso.titulo}</h3>
+                  <p className="text-sm text-slate-300 leading-relaxed">
                     {paso.descripcion}
                   </p>
                 </div>
@@ -379,13 +390,13 @@ export default async function HomePage() {
         </section>
 
         {/* MÓDULOS Y ESPECIALIDADES */}
-        <section id="especialidades" className="py-16 md:py-20 bg-[#F4F5F8] dark:bg-[#1D1520] border-b border-slate-200 dark:border-[#433548]">
+        <section id="especialidades" className="py-16 md:py-20 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800">
           <div className="max-w-6xl mx-auto px-4 md:px-8 space-y-10">
             <div className="max-w-2xl mx-auto text-center space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#287D7D] dark:text-[#67C3C1]">
+              <p className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
                 Especialidades y herramientas incluidas
               </p>
-              <h2 className="text-2xl md:text-3xl font-black text-[#592534] dark:text-[#F5F2F6]">
+              <h2 className="text-2xl md:text-3xl font-black text-[#0D2344] dark:text-white">
                 Un flujo clínico pensado para cada área médica
               </h2>
             </div>
@@ -396,15 +407,15 @@ export default async function HomePage() {
                 return (
                   <div
                     key={esp.nombre}
-                    className="p-6 rounded-2xl bg-white dark:bg-[#2A202E] border border-slate-200 dark:border-[#433548] space-y-3"
+                    className="p-6 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3"
                   >
-                    <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#E4F2F2] dark:bg-[#224E50] text-[#287D7D] dark:text-[#67C3C1]">
+                    <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400">
                       <Icon className="w-5 h-5" />
                     </div>
-                    <h3 className="text-base font-bold text-[#592534] dark:text-[#F5F2F6]">
+                    <h3 className="text-base font-bold text-[#0D2344] dark:text-white">
                       {esp.nombre}
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-[#D0C7D6] leading-relaxed">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                       {esp.descripcion}
                     </p>
                   </div>
@@ -415,16 +426,16 @@ export default async function HomePage() {
         </section>
 
         {/* PLANES Y PRECIOS */}
-        <section id="planes" className="py-16 md:py-20 bg-white dark:bg-[#2A202E]/40">
+        <section id="planes" className="py-16 md:py-20 bg-white dark:bg-slate-900">
           <div className="max-w-6xl mx-auto px-4 md:px-8 space-y-10">
             <div className="max-w-2xl mx-auto text-center space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#287D7D] dark:text-[#67C3C1]">
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
                 Planes transparentes · 15 días de prueba gratis
               </p>
-              <h2 className="text-2xl md:text-3xl font-black text-[#592534] dark:text-[#F5F2F6]">
+              <h2 className="text-2xl md:text-3xl font-black text-[#0D2344] dark:text-white">
                 Comienza individual por $4.99/mes o equipa a toda tu residencia
               </h2>
-              <p className="text-sm text-slate-600 dark:text-[#D0C7D6]">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 Elige pagos mensuales, cada 3 meses, cada 6 meses o anuales con tarjeta de crédito/débito o PayPal.
               </p>
             </div>
@@ -434,18 +445,18 @@ export default async function HomePage() {
         </section>
 
         {/* CONTACTO DIRECTO */}
-        <section className="py-14 bg-[#F4F5F8] dark:bg-[#1D1520] border-t border-slate-200 dark:border-[#433548]">
+        <section className="py-14 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800">
           <div className="max-w-4xl mx-auto px-4 md:px-8">
-            <div className="bg-white dark:bg-[#2A202E] border border-slate-200 dark:border-[#433548] rounded-2xl p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 text-xs font-bold text-[#287D7D] dark:text-[#67C3C1]">
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-teal-700 dark:text-teal-400">
                   <Users className="w-4 h-4" />
                   <span>ATENCIÓN Y ACTIVACIÓN INMEDIATA</span>
                 </div>
-                <h2 className="text-xl md:text-2xl font-black text-[#592534] dark:text-[#F5F2F6]">
+                <h2 className="text-xl md:text-2xl font-black text-[#0D2344] dark:text-white">
                   ¿Listo para activar tus 15 días gratis?
                 </h2>
-                <p className="text-sm text-slate-600 dark:text-[#D0C7D6]">
+                <p className="text-sm text-slate-600 dark:text-slate-300">
                   Escríbenos para habilitar tu usuario individual o configurar tu servicio hospitalario y equipo médico.
                 </p>
               </div>
@@ -453,8 +464,8 @@ export default async function HomePage() {
                 label="nexo072208@gmail.com"
                 subject="Activación NEXO - Prueba gratis 15 días"
                 bodyDefault={'Hola equipo NEXO,\n\nEstoy listo para activar mis 15 días de prueba gratis.'}
-                iconClassName="w-4 h-4 text-[#D1B399]"
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#592534] hover:bg-[#461D29] text-white text-sm font-bold shrink-0 transition-colors cursor-pointer"
+                iconClassName="w-4 h-4"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0D2344] hover:bg-[#163463] text-white text-sm font-bold shrink-0 transition-colors cursor-pointer"
               />
             </div>
           </div>
