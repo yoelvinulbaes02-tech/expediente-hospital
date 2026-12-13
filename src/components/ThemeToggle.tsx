@@ -26,7 +26,7 @@ export function ThemeToggle() {
   return (
     <button
       onClick={toggleTheme}
-      className="w-10 h-10 flex items-center justify-center rounded-lg bg-slate-200 hover:bg-slate-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 transition-colors"
+      className="w-10 h-10 flex items-center justify-center rounded-lg bg-[#E4F2F2] hover:bg-[#D1E9E9] dark:bg-[#2C7A7B]/40 dark:hover:bg-[#2C7A7B]/60 border border-[#B4DADA] dark:border-[#3E9B9C] text-[#287D7D] dark:text-[#67C3C1] transition-colors cursor-pointer"
       title="Cambiar tema"
     >
       {isDark ? <span className="text-xl">☀️</span> : <span className="text-xl">🌙</span>}

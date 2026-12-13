@@ -100,16 +100,16 @@ export function TeamServicioCard({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-3 mb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+            <Users className="w-4 h-4 text-[#287D7D] dark:text-[#67C3C1]" />
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-[#F5F2F6]">
               {servicioLabel ? `Team de Servicio · ${servicioLabel}` : 'Team de Servicio (Guardia)'}
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-[#287D7D] dark:text-[#67C3C1] font-medium">
               · {team.autoMode ? 'Modo Automático (equipo activo)' : 'Modo Manual'}
             </span>
           </div>
           {team.updatedBy && team.updatedAt && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-[11px] text-slate-500 dark:text-[#B8AEBE] mt-0.5">
               Última actualización: {team.updatedBy} ·{' '}
               {new Date(team.updatedAt).toLocaleString('es-DO', {
                 timeZone: 'America/Santo_Domingo',
@@ -130,8 +130,8 @@ export function TeamServicioCard({
               onClick={activarAutomatico}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                 team.autoMode
-                  ? 'bg-teal-600 text-white border-teal-700'
-                  : 'bg-teal-50 dark:bg-teal-950/30 text-teal-800 dark:text-teal-200 border-teal-300 dark:border-teal-700 hover:bg-teal-100'
+                  ? 'bg-[#287D7D] dark:bg-[#2C7A7B] text-white border-[#246E6E] dark:border-[#3E9B9C]'
+                  : 'bg-[#E4F2F2] dark:bg-[#2C7A7B] text-[#246A6B] dark:text-white border-[#B4DADA] dark:border-[#3E9B9C] hover:bg-[#D1E9E9] dark:hover:bg-[#236465]'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
@@ -169,17 +169,17 @@ export function TeamServicioCard({
             return (
               <div
                 key={item.key}
-                className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5"
+                className="bg-[#F7F8FA] dark:bg-[#352939] border border-slate-200 dark:border-[#4E3F54] rounded-lg px-3 py-2.5"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-black text-blue-700 dark:text-blue-400">
+                  <span className="font-black text-[#5B3755] dark:text-[#DFC4D6]">
                     {item.label}
                   </span>
-                  <span className="text-[11px] text-slate-400">{item.titulo}</span>
+                  <span className="text-[11px] text-slate-400 dark:text-[#B8AEBE]">{item.titulo}</span>
                 </div>
                 <p
                   className={`text-sm font-semibold mt-1 truncate ${
-                    nombre ? 'text-slate-900 dark:text-white' : 'text-slate-400 italic font-normal'
+                    nombre ? 'text-slate-900 dark:text-[#F5F2F6]' : 'text-slate-400 dark:text-[#B8AEBE] italic font-normal'
                   }`}
                   title={nombre || 'Sin asignar'}
                 >

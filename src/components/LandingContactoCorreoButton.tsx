@@ -70,14 +70,14 @@ export function LandingContactoCorreoButton({
             className="w-full max-w-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4 text-left"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-[#433548] pb-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#00A8B5]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#287D7D] dark:text-[#67C3C1]">
                   Redirección a tu correo
                 </p>
                 <h3
                   id="modal-contacto-nexo-titulo"
-                  className="text-lg font-black text-[#0D2344] dark:text-white"
+                  className="text-lg font-black text-[#592534] dark:text-[#F5F2F6]"
                 >
                   {label}
                 </h3>
@@ -86,7 +86,7 @@ export function LandingContactoCorreoButton({
                 type="button"
                 onClick={() => setAbierto(false)}
                 aria-label="Cerrar ventana"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#352939] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -94,7 +94,7 @@ export function LandingContactoCorreoButton({
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-[#D0C7D6] mb-1">
                   Tu nombre (opcional)
                 </label>
                 <input
@@ -102,11 +102,11 @@ export function LandingContactoCorreoButton({
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
                   placeholder="Ej. Dr. Carlos Ramírez"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#00A8B5]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#4E3F54] text-sm bg-white dark:bg-[#352939] text-slate-900 dark:text-[#F5F2F6] outline-none focus:ring-2 focus:ring-[#287D7D]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-[#D0C7D6] mb-1">
                   Especialidad o residencia (opcional)
                 </label>
                 <input
@@ -114,7 +114,7 @@ export function LandingContactoCorreoButton({
                   value={servicio}
                   onChange={(e) => setServicio(e.target.value)}
                   placeholder="Ej. Nefrología / Consulta Externa"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-[#00A8B5]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#4E3F54] text-sm bg-white dark:bg-[#352939] text-slate-900 dark:text-[#F5F2F6] outline-none focus:ring-2 focus:ring-[#287D7D]"
                 />
               </div>
             </div>
@@ -124,7 +124,7 @@ export function LandingContactoCorreoButton({
                 href={gmailUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#00A8B5] hover:bg-[#008f9a] text-white text-sm font-bold transition-colors"
+                className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#287D7D] hover:bg-[#1F6666] text-white text-sm font-bold transition-colors"
               >
                 <span>Abrir y redactar en Gmail</span>
                 <ExternalLink className="w-4 h-4" />
@@ -134,18 +134,18 @@ export function LandingContactoCorreoButton({
                 href={outlookUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#0D2344] hover:bg-[#163463] text-white text-sm font-bold transition-colors"
+                className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#592534] hover:bg-[#461D29] text-white text-sm font-bold transition-colors"
               >
                 <span>Abrir en Outlook / Hotmail Web</span>
-                <ExternalLink className="w-4 h-4 text-[#00C4D6]" />
+                <ExternalLink className="w-4 h-4 text-[#D1B399]" />
               </a>
 
               <a
                 href={mailtoUrl}
-                className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-[#0D2344] dark:text-white text-sm font-bold transition-colors"
+                className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-[#352939] hover:bg-slate-200 dark:hover:bg-[#423347] text-[#592534] dark:text-[#F5F2F6] text-sm font-bold transition-colors"
               >
                 <span>Abrir app de correo del dispositivo</span>
-                <Mail className="w-4 h-4 text-[#00A8B5]" />
+                <Mail className="w-4 h-4 text-[#287D7D] dark:text-[#67C3C1]" />
               </a>
             </div>
 

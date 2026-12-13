@@ -25,28 +25,28 @@ export function LegalPageShell({
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 transition-colors">
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-8 py-3">
+      <header className="bg-white dark:bg-[#2A202E] border-b border-slate-200 dark:border-[#433548] px-4 md:px-8 py-3">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D2344] dark:text-white hover:text-[#00A8B5] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#592534] dark:text-[#F5F2F6] hover:text-[#287D7D] dark:hover:text-[#67C3C1] whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#00A8B5]" />
-            <Home className="w-3.5 h-3.5 text-[#00A8B5]" />
+            <ArrowLeft className="w-3.5 h-3.5 text-[#287D7D] dark:text-[#67C3C1]" />
+            <Home className="w-3.5 h-3.5 text-[#287D7D] dark:text-[#67C3C1]" />
             <span>Inicio</span>
           </Link>
 
           <Link
             href="/"
-            className="text-sm font-black tracking-tight text-[#0D2344] dark:text-white hover:opacity-85 whitespace-nowrap"
+            className="text-sm font-black tracking-tight text-[#592534] dark:text-[#F5F2F6] hover:opacity-85 whitespace-nowrap"
           >
-            NE<span className="text-[#00A8B5] dark:text-[#00C4D6]">X</span>O · Marco Legal
+            NE<span className="text-[#A86E78] dark:text-[#D1B399]">X</span>O · Marco Legal
           </Link>
 
           <div className="flex items-center gap-2 shrink-0">
             <Link
               href="/login"
-              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#287D7D] dark:text-[#67C3C1] hover:underline whitespace-nowrap"
             >
               Iniciar Sesión
             </Link>

@@ -41,7 +41,7 @@ import {
   type OutpatientHemodialysisItem,
 } from '@/lib/consultas-auth'
 import { LegalFooter } from '@/components/LegalFooter'
-import Image from 'next/image'
+import { NexoIsotipo, NexoPulseLine } from '@/components/NexoLogoMark'
 import Link from 'next/link'
 
 function hace24Horas(): Date {
@@ -1246,35 +1246,25 @@ export default async function DashboardPage({
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
-      <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-2.5 flex justify-between items-center gap-4 shadow-sm sticky top-0 z-10 transition-colors duration-300">
+      <header className="bg-white dark:bg-[#2A202E] border-b border-slate-200 dark:border-[#433548] px-4 md:px-6 py-2.5 flex justify-between items-center gap-4 shadow-sm sticky top-0 z-10 transition-colors duration-300">
         {/* IDENTIDAD DE MARCA: ICONO + ORDEN EXACTO */}
         <Link href="/dashboard" className="flex items-center gap-3.5 min-w-0 hover:opacity-95 transition-opacity">
-          <Image
-            src="/Logo.png"
-            alt="NEXO Isotipo"
-            width={120}
-            height={52}
-            priority
-            referrerPolicy="no-referrer"
-            className="h-11 md:h-13 w-auto object-contain shrink-0"
-          />
+          <NexoIsotipo className="h-11 md:h-12 w-11 md:w-12" />
 
           <div className="flex flex-col min-w-0 justify-center">
-            <h1 className="text-xl md:text-2xl font-black tracking-tight leading-none text-[#0D2344] dark:text-white">
-              NE<span className="text-[#00A8B5] dark:text-[#00C4D6]">X</span>O
+            <h1 className="text-xl md:text-2xl font-black tracking-tight leading-none text-[#592534] dark:text-[#F5F2F6]">
+              NE<span className="text-[#A86E78] dark:text-[#D1B399]">X</span>O
             </h1>
 
-            <p className="text-[10px] md:text-[11px] font-extrabold text-[#0D2344] dark:text-slate-300 tracking-wider uppercase leading-tight mt-1">
+            <p className="text-[10px] md:text-[11px] font-extrabold text-[#592534] dark:text-[#D9C5D5] tracking-wider uppercase leading-tight mt-1">
               MEDICAL TEAM WORKFLOW
             </p>
 
             <div className="w-full max-w-50 md:max-w-55 my-1">
-              <svg viewBox="0 0 160 12" className="w-full h-2 text-[#00A8B5]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M0 6 H65 L69 1 L73 11 L77 2 L81 9 L84 6 H160" />
-              </svg>
+              <NexoPulseLine className="w-full h-2" />
             </div>
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-0.5 font-medium">
+            <p className="text-[11px] text-slate-500 dark:text-[#B8AEBE] truncate leading-none mt-0.5 font-medium">
               {esModoPsiquiatria
                 ? `${nombreMedico} · Psiquiatra`
                 : `${residency.name} · ${esAdmin ? 'Administración' : nombreMedico}`}
@@ -1287,11 +1277,11 @@ export default async function DashboardPage({
             <Link
               href="/dashboard/turnos-pendientes"
               aria-label="Turnos pendientes"
-              className="relative md:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-amber-500 text-white text-xl shadow-sm hover:bg-amber-600 transition-colors"
+              className="relative md:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-[#D1B399] text-[#3A1924] text-xl shadow-sm hover:bg-[#C3A184] transition-colors"
             >
               🔔
               {turnosPendientes > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full border-2 border-white dark:border-slate-800 shadow-md">
+                <span className="absolute -top-1.5 -right-1.5 bg-[#592534] text-white text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full border-2 border-white dark:border-[#2A202E] shadow-md">
                   {textoBadge}
                 </span>
               )}
@@ -1304,17 +1294,17 @@ export default async function DashboardPage({
             {puedeVerSuscripcion && (
               <Link
                 href="/dashboard/suscripcion"
-                className="bg-teal-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-teal-700 transition-colors shadow-sm"
+                className="bg-[#287D7D] text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-[#1F6666] transition-colors shadow-sm"
               >
                 {esPagoIndividual ? '💳 Mi Suscripción' : '💳 Suscripción'}
               </Link>
             )}
             {esAdmin && (
               <>
-                <Link href="/dashboard/usuarios" className="bg-slate-600 text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-slate-700 transition-colors shadow-sm">
+                <Link href="/dashboard/usuarios" className="bg-[#7A4D5E] text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-[#643D4C] transition-colors shadow-sm">
                   👥 Usuarios
                 </Link>
-                <Link href="/dashboard/auditoria" className="bg-slate-800 text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-slate-900 transition-colors shadow-sm">
+                <Link href="/dashboard/auditoria" className="bg-[#592534] text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-[#461D29] border border-transparent dark:border-[#6E4B62] transition-colors shadow-sm">
                   📜 Auditoría
                 </Link>
               </>
@@ -1323,11 +1313,11 @@ export default async function DashboardPage({
             {!esModoConsultaGeneral && !esModoHemodialisis && (
               <Link
                 href="/dashboard/turnos-pendientes"
-                className="relative bg-amber-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors shadow-sm"
+                className="relative bg-[#D1B399] text-[#3A1924] px-3.5 py-2 rounded-lg text-sm font-semibold hover:bg-[#C3A184] transition-colors shadow-sm"
               >
                 🔔 Turnos Pendientes
                 {turnosPendientes > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded-full border-2 border-white dark:border-slate-800 shadow-md">
+                  <span className="absolute -top-2 -right-2 bg-[#592534] text-white text-xs font-bold px-2 py-0.5 rounded-full border-2 border-white dark:border-[#2A202E] shadow-md">
                     {textoBadge}
                   </span>
                 )}
@@ -1335,8 +1325,8 @@ export default async function DashboardPage({
             )}
 
             <div className="text-right">
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{nombreMedico}</p>
-              <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">
+              <p className="text-sm font-medium text-slate-800 dark:text-[#F5F2F6]">{nombreMedico}</p>
+              <p className="text-xs text-[#592534] dark:text-[#DFC4D6] font-semibold">
                 {esModoPsiquiatria ? 'Psiquiatra' : userRole}
               </p>
             </div>

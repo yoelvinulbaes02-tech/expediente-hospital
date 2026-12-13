@@ -22,21 +22,21 @@ export function GraficaTemperatura({ datos }: { datos: { valor: number; fecha: s
   }).join(' ')
 
   return (
-    <div className="w-full overflow-hidden bg-white p-4 rounded-lg border">
-      <div className="flex justify-between text-xs text-slate-500 mb-2">
+    <div className="w-full overflow-hidden bg-white dark:bg-[#2A202E] p-4 rounded-lg border border-slate-200 dark:border-[#433548]">
+      <div className="flex justify-between text-xs text-slate-500 dark:text-[#B8AEBE] mb-2">
         <span>Hace más tiempo</span>
         <span>Más reciente</span>
       </div>
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto">
-        <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="#e2e8f0" strokeWidth="2" />
-        <polyline points={puntos} fill="none" stroke="#3b82f6" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto text-[#592534] dark:text-[#F5F2F6]">
+        <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="#e2dfe6" strokeWidth="2" />
+        <polyline points={puntos} fill="none" stroke="#287d7d" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         {dataOrdenada.map((d, i) => {
           const x = padding + (i * (width - padding * 2)) / (dataOrdenada.length - 1)
           const y = height - padding - ((d.valor - min) / (max - min)) * (height - padding * 2)
           return (
             <g key={i}>
-              <circle cx={x} cy={y} r="4" fill="#2563eb" />
-              <text x={x} y={y - 10} fontSize="10" textAnchor="middle" fill="#1e293b" fontWeight="bold">{d.valor}</text>
+              <circle cx={x} cy={y} r="4" fill="#592534" />
+              <text x={x} y={y - 10} fontSize="10" textAnchor="middle" fill="currentColor" fontWeight="bold">{d.valor}</text>
             </g>
           )
         })}

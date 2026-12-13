@@ -103,12 +103,12 @@ const fmtHoraCorta = (iso: string) =>
   })
 
 const COLORES_SERIE = [
-  '#fb923c',
-  '#3b82f6',
-  '#10b981',
-  '#8b5cf6',
-  '#f43f5e',
-  '#06b6d4',
+  '#287d7d',
+  '#592534',
+  '#d1b399',
+  '#a86e78',
+  '#67c3c1',
+  '#2d866c',
 ]
 
 type TendenciaInfo = {
@@ -372,7 +372,7 @@ function GraficaDrenajes({ drenajes }: { drenajes: EpisodeDrainItem[] }) {
                       y1={getY(tick)}
                       x2={W - padDer}
                       y2={getY(tick)}
-                      stroke={tick === 0 ? '#cbd5e1' : '#f1f5f9'}
+                      stroke={tick === 0 ? '#cecad5' : '#eceef3'}
                       strokeWidth="1.5"
                     />
                     <text
@@ -380,7 +380,7 @@ function GraficaDrenajes({ drenajes }: { drenajes: EpisodeDrainItem[] }) {
                       y={getY(tick) + 3.5}
                       textAnchor="end"
                       fontSize="10"
-                      fill="#64748b"
+                      fill="#685e72"
                       fontFamily="monospace"
                     >
                       {tick}
@@ -429,7 +429,7 @@ function GraficaDrenajes({ drenajes }: { drenajes: EpisodeDrainItem[] }) {
                         textAnchor="middle"
                         fontSize="9.5"
                         fontWeight="bold"
-                        fill="#0f172a"
+                        fill="#1d1520"
                       >
                         {c.valor}
                       </text>
@@ -439,7 +439,7 @@ function GraficaDrenajes({ drenajes }: { drenajes: EpisodeDrainItem[] }) {
                           x={c.x}
                           y={H - 6}
                           fontSize="9"
-                          fill="#64748b"
+                          fill="#685e72"
                           textAnchor={
                             coords.length === 1
                               ? 'middle'
