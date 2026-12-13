@@ -705,7 +705,7 @@ export function ConsultaLaboratoriosPanel({
   }
 
   const tieneResumenRapido = esPsiquiatria
-    ? Boolean(labs.date || labs.hgb || labs.hct || labs.glucose || labs.detail)
+    ? Boolean(labs.date || labs.hgb || labs.hct || labs.glucose)
     : Boolean(
         labs.date ||
           labs.hgb ||
@@ -877,22 +877,6 @@ export function ConsultaLaboratoriosPanel({
               </>
             )}
           </div>
-
-          {esPsiquiatria && (
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Otros laboratorios / Resultados detallados
-              </label>
-              <textarea
-                rows={2}
-                value={labs.detail}
-                onChange={(e) => onChangeField('detail', e.target.value)}
-                onBlur={onBlurField}
-                placeholder="Notas generales de perfil metabólico, niveles séricos, EKG..."
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-          )}
         </div>
       ) : (
         tieneResumenRapido && (
@@ -961,11 +945,6 @@ export function ConsultaLaboratoriosPanel({
                 </div>
               )}
             </div>
-            {esPsiquiatria && labs.detail && (
-              <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-wrap bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
-                {labs.detail}
-              </p>
-            )}
           </div>
         )
       )}
@@ -1030,11 +1009,11 @@ export function ConsultaLaboratoriosPanel({
           </div>
         </div>
 
-        {/* Nota previa heredada en labs.detail (si existía de consultas anteriores en Nefrología) */}
-        {!esPsiquiatria && labs.detail.trim() && (
+        {/* Nota previa heredada en labs.detail (si existía de consultas anteriores) */}
+        {labs.detail.trim() && (
           <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-2.5 space-y-1.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Nota previa de otros laboratorios
+              Nota previa de laboratorio
             </p>
             {editandoResumen && puedeEditar ? (
               <textarea

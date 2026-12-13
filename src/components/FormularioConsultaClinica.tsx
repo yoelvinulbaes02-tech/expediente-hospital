@@ -761,7 +761,7 @@ export function FormularioConsultaClinica({
             <ClipboardCopy className="w-3.5 h-3.5" />
             <span>Copiar peso y talla</span>
           </button>
-          {visitaSeleccionadaId && (
+          {!esPsiquiatria && visitaSeleccionadaId && (
             <Link
               href={`/dashboard/consultas/${visitaSeleccionadaId}?desde=${encodeURIComponent(actualParaRetorno || consulta.id)}`}
               className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
