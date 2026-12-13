@@ -124,22 +124,24 @@ export default async function SuscripcionPage({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Interfaz:{' '}
               {interfaceModeStr === 'CONSULTAS'
-                ? 'Consultas Externas'
-                : interfaceModeStr === 'MEDICINA_INTERNA'
-                  ? 'Medicina Interna'
-                  : interfaceModeStr === 'CIRUGIA'
-                    ? 'Cirugía'
-                    : interfaceModeStr === 'ORTOPEDIA'
-                      ? 'Ortopedia y Traumatología'
-                      : interfaceModeStr === 'EMERGENCIA'
-                        ? 'Emergencia'
-                        : interfaceModeStr === 'HEMATOLOGIA'
-                          ? 'Hematología'
-                          : interfaceModeStr === 'HEMODIALISIS'
-                            ? 'Unidad de Hemodiálisis'
-                            : interfaceModeStr === 'CARDIOLOGIA'
-                              ? 'Cardiología'
-                              : 'Hospitalización / Nefrología'}
+                ? 'Consulta de Nefrología'
+                : interfaceModeStr === 'PSIQUIATRIA'
+                  ? 'Psiquiatría'
+                  : interfaceModeStr === 'MEDICINA_INTERNA'
+                    ? 'Medicina Interna'
+                    : interfaceModeStr === 'CIRUGIA'
+                      ? 'Cirugía'
+                      : interfaceModeStr === 'ORTOPEDIA'
+                        ? 'Ortopedia y Traumatología'
+                        : interfaceModeStr === 'EMERGENCIA'
+                          ? 'Emergencia'
+                          : interfaceModeStr === 'HEMATOLOGIA'
+                            ? 'Hematología'
+                            : interfaceModeStr === 'HEMODIALISIS'
+                              ? 'Unidad de Hemodiálisis'
+                              : interfaceModeStr === 'CARDIOLOGIA'
+                                ? 'Cardiología'
+                                : 'Hospitalización / Nefrología'}
             </p>
           </div>
 

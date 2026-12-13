@@ -62,8 +62,13 @@ const INTERFACES_DISPONIBLES = [
   },
   {
     id: 'CONSULTAS',
-    nombre: 'Consultas Externas',
-    descripcion: 'Agenda ambulatoria, citas médicas, tipo de consulta y seguimiento clínico.',
+    nombre: 'Consulta de Nefrología',
+    descripcion: 'Agenda ambulatoria nefrológica, estudios, analíticas renales y seguimiento clínico.',
+  },
+  {
+    id: 'PSIQUIATRIA',
+    nombre: 'Psiquiatría',
+    descripcion: 'Consulta psiquiátrica unipersonal: examen mental, psicofarmacología, seguimiento semanal y edición libre.',
   },
 ] as const
 
@@ -257,7 +262,7 @@ export default async function ControlResidenciaSuperAdminPage({
               Interfaz Clínica y Tarifas Base de {residency.name}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Interfaces clínicas disponibles actualmente en NEXO: 9 módulos completos. Selecciona cuál usa esta residencia.
+              Interfaces clínicas disponibles actualmente en NEXO: 10 módulos completos. Selecciona cuál usa esta residencia.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 mt-3">
               {INTERFACES_DISPONIBLES.map((iface) => {
@@ -324,7 +329,8 @@ export default async function ControlResidenciaSuperAdminPage({
                 <option value="HEMATOLOGIA">Hematología</option>
                 <option value="HEMODIALISIS">Unidad de Hemodiálisis Ambulatoria</option>
                 <option value="CARDIOLOGIA">Cardiología</option>
-                <option value="CONSULTAS">Consultas Externas</option>
+                <option value="CONSULTAS">Consulta de Nefrología</option>
+                <option value="PSIQUIATRIA">Psiquiatría</option>
               </select>
             </div>
 

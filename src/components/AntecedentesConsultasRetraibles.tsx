@@ -24,10 +24,12 @@ export function AntecedentesConsultasRetraibles({
   consultationId,
   inicial,
   puedeEditar,
+  ocultarAutoria = false,
 }: {
   consultationId: string
   inicial: AntecedentesConsultaState
   puedeEditar: boolean
+  ocultarAutoria?: boolean
 }) {
   const router = useRouter()
   const [datos, setDatos] = useState(inicial)
@@ -156,7 +158,7 @@ export function AntecedentesConsultasRetraibles({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {datos.authorName && (
+          {!ocultarAutoria && datos.authorName && (
             <span className="inline-flex flex-wrap items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
               <span>✍️</span>
               <strong className="text-slate-700 dark:text-slate-200">{datos.authorName}</strong>

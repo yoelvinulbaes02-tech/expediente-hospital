@@ -15,6 +15,7 @@ import { redirect, unstable_rethrow } from 'next/navigation'
 import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated/prisma'
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
+import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 
 async function exigirSuperAdmin() {
   const ctx = await obtenerContextoResidencia()
@@ -45,6 +46,7 @@ function parseInterfaceMode(raw: string): InterfaceMode {
   if (raw === 'HEMATOLOGIA') return 'HEMATOLOGIA'
   if (raw === 'HEMODIALISIS') return 'HEMODIALISIS'
   if (raw === 'CARDIOLOGIA') return 'CARDIOLOGIA'
+  if (raw === 'PSIQUIATRIA') return 'PSIQUIATRIA'
   return 'CONSULTAS'
 }
 
@@ -126,6 +128,8 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
     await asegurarEnumHemodialisis()
   } else if (interfaceMode === 'CARDIOLOGIA') {
     await asegurarEnumCardiologia()
+  } else if (interfaceMode === 'PSIQUIATRIA') {
+    await asegurarEnumPsiquiatria()
   }
 
   const creada = await prisma.$transaction(async (tx) => {
@@ -233,6 +237,8 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
       await asegurarEnumHemodialisis()
     } else if (interfaceMode === 'CARDIOLOGIA') {
       await asegurarEnumCardiologia()
+    } else if (interfaceMode === 'PSIQUIATRIA') {
+      await asegurarEnumPsiquiatria()
     }
 
     await prisma.residency.update({

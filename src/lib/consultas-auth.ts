@@ -44,15 +44,34 @@ export type SeccionAutorMeta = {
 
 export type MapaMetaSecciones = Partial<Record<SeccionConsultaKey, SeccionAutorMeta>>
 
+export type ConsultaLabReportItem = {
+  id: string
+  category: string
+  testName: string
+  sampleDate: string
+  result: string
+  isImportant?: boolean
+}
+
+export type ConsultaStudyReportItem = {
+  id: string
+  studyType: string
+  title: string
+  studyDate: string
+  result: string
+}
+
 export type ConsultaLabsData = {
   date: string
   hgb: string
+  hct: string
   creatinine: string
   urea: string
   glucose: string
   potassium: string
   ego: string
   detail: string
+  reports: ConsultaLabReportItem[]
 }
 
 export type ConsultaImagingData = {
@@ -61,18 +80,21 @@ export type ConsultaImagingData = {
   xray: string
   ctMri: string
   other: string
+  studies: ConsultaStudyReportItem[]
 }
 
 export function labsVacios(): ConsultaLabsData {
   return {
     date: '',
     hgb: '',
+    hct: '',
     creatinine: '',
     urea: '',
     glucose: '',
     potassium: '',
     ego: '',
     detail: '',
+    reports: [],
   }
 }
 
@@ -83,6 +105,7 @@ export function imagenesVacias(): ConsultaImagingData {
     xray: '',
     ctMri: '',
     other: '',
+    studies: [],
   }
 }
 
@@ -90,16 +113,59 @@ function limpiarTexto(v: unknown): string {
   return typeof v === 'string' ? v.trim() : ''
 }
 
+function normalizarReportesLab(raw: unknown): ConsultaLabReportItem[] {
+  if (!Array.isArray(raw)) return []
+  const items: ConsultaLabReportItem[] = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const obj = r as Partial<ConsultaLabReportItem>
+    const testName = limpiarTexto(obj.testName)
+    const result = limpiarTexto(obj.result)
+    if (!testName || !result) continue
+    items.push({
+      id: limpiarTexto(obj.id) || `lab-${items.length + 1}-${Date.now()}`,
+      category: limpiarTexto(obj.category) || 'OTRAS ANALÍTICAS',
+      testName,
+      sampleDate: limpiarTexto(obj.sampleDate),
+      result,
+      isImportant: Boolean(obj.isImportant),
+    })
+  }
+  return items
+}
+
+function normalizarEstudiosImagen(raw: unknown): ConsultaStudyReportItem[] {
+  if (!Array.isArray(raw)) return []
+  const items: ConsultaStudyReportItem[] = []
+  for (const s of raw) {
+    if (!s || typeof s !== 'object') continue
+    const obj = s as Partial<ConsultaStudyReportItem>
+    const title = limpiarTexto(obj.title)
+    const result = limpiarTexto(obj.result)
+    if (!title && !result) continue
+    items.push({
+      id: limpiarTexto(obj.id) || `est-${items.length + 1}-${Date.now()}`,
+      studyType: limpiarTexto(obj.studyType) || 'Sonografía',
+      title: title || limpiarTexto(obj.studyType) || 'Estudio',
+      studyDate: limpiarTexto(obj.studyDate),
+      result,
+    })
+  }
+  return items
+}
+
 export function normalizarLabsConsulta(raw?: Partial<ConsultaLabsData> | null): ConsultaLabsData {
   return {
     date: limpiarTexto(raw?.date),
     hgb: limpiarTexto(raw?.hgb),
+    hct: limpiarTexto(raw?.hct),
     creatinine: limpiarTexto(raw?.creatinine),
     urea: limpiarTexto(raw?.urea),
     glucose: limpiarTexto(raw?.glucose),
     potassium: limpiarTexto(raw?.potassium),
     ego: limpiarTexto(raw?.ego),
     detail: limpiarTexto(raw?.detail),
+    reports: normalizarReportesLab(raw?.reports),
   }
 }
 
@@ -112,6 +178,7 @@ export function normalizarImagenesConsulta(
     xray: limpiarTexto(raw?.xray),
     ctMri: limpiarTexto(raw?.ctMri),
     other: limpiarTexto(raw?.other),
+    studies: normalizarEstudiosImagen(raw?.studies),
   }
 }
 
@@ -119,12 +186,14 @@ export function tieneLaboratoriosConsulta(labs: ConsultaLabsData): boolean {
   return Boolean(
     labs.date ||
       labs.hgb ||
+      labs.hct ||
       labs.creatinine ||
       labs.urea ||
       labs.glucose ||
       labs.potassium ||
       labs.ego ||
-      labs.detail
+      labs.detail ||
+      (labs.reports && labs.reports.length > 0)
   )
 }
 
@@ -134,7 +203,8 @@ export function tieneImagenesConsulta(imaging: ConsultaImagingData): boolean {
       imaging.sonography ||
       imaging.xray ||
       imaging.ctMri ||
-      imaging.other
+      imaging.other ||
+      (imaging.studies && imaging.studies.length > 0)
   )
 }
 
@@ -209,10 +279,38 @@ export type AntecedentesConsultaState = {
 
 export const TIPOS_CONSULTA_EXTERNA = [
   'Consulta general',
-  'Psiquiatría',
+  'Glomerulopatías',
+  'Biopsias',
+  'Pre-diálisis',
+  'Hemodiálisis',
 ] as const
 
 export type TipoConsultaExterna = (typeof TIPOS_CONSULTA_EXTERNA)[number]
+
+export function toDateInputValue(raw?: string | null): string {
+  const v = (raw ?? '').trim()
+  if (!v || v.toLowerCase() === 'pendiente') return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v
+  const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/)
+  if (m) {
+    const day = m[1].padStart(2, '0')
+    const month = m[2].padStart(2, '0')
+    const year = m[3].length === 2 ? `20${m[3]}` : m[3]
+    return `${year}-${month}-${day}`
+  }
+  return ''
+}
+
+export function formatFechaIsoDisplay(raw?: string | null, fallback = '—'): string {
+  const v = (raw ?? '').trim()
+  if (!v) return fallback
+  if (v.toLowerCase() === 'pendiente') return 'Pendiente'
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+    const [y, m, d] = v.split('-')
+    return `${d}/${m}/${y}`
+  }
+  return v
+}
 
 export const ANALITICAS_BIOPSIA = ['Completo', 'Pendiente'] as const
 
@@ -391,9 +489,11 @@ export function puedeEditarNotasConsulta(
     id: string
     email: string
     role: string
-  }
+  },
+  esPsiquiatria = false
 ): boolean {
   if (!ROLES_CLINICOS_CONSULTA.includes(user.role)) return false
+  if (esPsiquiatria) return true
 
   // Si la consulta ya tiene un médico autor asignado, nadie más puede modificarla
   if (consulta.doctorId) {

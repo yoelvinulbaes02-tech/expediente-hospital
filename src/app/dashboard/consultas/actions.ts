@@ -11,9 +11,12 @@ import {
   TIPOS_CONSULTA_EXTERNA,
   normalizarNombreCompleto,
   puedeEditarNotasConsulta,
+  type ConsultaImagingData,
+  type ConsultaLabsData,
   type SeccionConsultaKey,
 } from '@/lib/consultas-auth'
 import { persistirConsultaClinica } from '@/lib/consultas-persist'
+import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
 
@@ -35,6 +38,7 @@ async function exigirAccesoConsulta(consultationId?: string) {
       select: {
         id: true,
         residencyId: true,
+        residency: { select: { interfaceMode: true, name: true, specialty: true, slug: true } },
         patientId: true,
         status: true,
         consultationType: true,
@@ -84,14 +88,17 @@ export async function crearConsulta(formData: FormData): Promise<{
     const { ctx } = await exigirAccesoConsulta()
     const residencyId = ctx.residency!.id
 
+    const esPsiquiatria = ctx.interfaceMode === 'PSIQUIATRIA'
     const patientMode = String(formData.get('patientMode') ?? 'new')
     const visitType = String(formData.get('visitType') ?? 'Primera vez').trim() || 'Primera vez'
     const consultationTypeRaw = String(formData.get('consultationType') ?? 'Consulta general').trim()
-    const consultationType = TIPOS_CONSULTA_EXTERNA.includes(
-      consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-    )
-      ? consultationTypeRaw
-      : 'Consulta general'
+    const consultationType = esPsiquiatria
+      ? 'Psiquiatría'
+      : TIPOS_CONSULTA_EXTERNA.includes(
+            consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
+          )
+        ? consultationTypeRaw
+        : 'Consulta general'
     const chiefComplaintInput = String(formData.get('chiefComplaint') ?? '').trim()
     const consultationDateStr = String(formData.get('consultationDate') ?? '').trim()
     const doctorIdInput = String(formData.get('doctorId') ?? '').trim()
@@ -110,7 +117,7 @@ export async function crearConsulta(formData: FormData): Promise<{
 
     let doctorId: string | null = null
     let doctorName: string | null = null
-    if (doctorIdInput) {
+    if (!esPsiquiatria && doctorIdInput) {
       const doc = await prisma.user.findFirst({
         where: { id: doctorIdInput, residencyId, isActive: true },
         select: { id: true, fullName: true },
@@ -120,8 +127,9 @@ export async function crearConsulta(formData: FormData): Promise<{
         doctorName = doc.fullName
       }
     } else if (
-      initialStatus === 'EN_CONSULTA' &&
-      (ROLES_MEDICOS.includes(ctx.user.role) || ctx.user.role === 'ADMIN')
+      esPsiquiatria ||
+      (initialStatus === 'EN_CONSULTA' &&
+        (ROLES_MEDICOS.includes(ctx.user.role) || ctx.user.role === 'ADMIN'))
     ) {
       doctorId = ctx.user.id
       doctorName = ctx.user.fullName
@@ -388,14 +396,15 @@ export async function cambiarEstadoConsulta(
     const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
     if (!consulta) return { ok: false, error: 'Consulta no encontrada.' }
 
-    if (consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA') {
+    const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
+    if (consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPsiquiatria)) {
       return {
         ok: false,
         error: 'Este expediente ya está cerrado y no puede cambiarse de estado.',
       }
     }
 
-    if (!puedeEditarNotasConsulta(consulta, ctx.user)) {
+    if (!puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)) {
       return {
         ok: false,
         error: `Solo el médico autor (${consulta.doctorName || consulta.updatedBy || 'autor'}) puede cambiar el estado de esta consulta.`,
@@ -456,8 +465,11 @@ export async function cambiarTipoConsulta(
 
     const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
     if (!consulta) return { ok: false, error: 'Consulta no encontrada.' }
-    if (!ctx.esSuperAdmin && ctx.interfaceMode !== 'CONSULTAS') {
-      return { ok: false, error: 'Esta acción solo está disponible en Consulta Externa.' }
+    if (
+      esResidenciaPsiquiatria(consulta.residency) ||
+      (!ctx.esSuperAdmin && ctx.interfaceMode !== 'CONSULTAS')
+    ) {
+      return { ok: false, error: 'Esta acción solo está disponible en Consulta de Nefrología.' }
     }
     if (consulta.status === 'CANCELADA') {
       return { ok: false, error: 'No se puede cambiar el estatus de una consulta cancelada.' }
@@ -518,13 +530,13 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
 
     const labsJsonRaw = String(formData.get('labsJson') ?? '').trim()
     const imagingJsonRaw = String(formData.get('imagingJson') ?? '').trim()
-    let labs: Record<string, string> | undefined
-    let imaging: Record<string, string> | undefined
+    let labs: Partial<ConsultaLabsData> | undefined
+    let imaging: Partial<ConsultaImagingData> | undefined
     if (labsJsonRaw) {
       try {
         const parsed = JSON.parse(labsJsonRaw)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          labs = parsed as Record<string, string>
+          labs = parsed as Partial<ConsultaLabsData>
         }
       } catch {
         // Ignorar JSON inválido
@@ -534,7 +546,7 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
       try {
         const parsed = JSON.parse(imagingJsonRaw)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          imaging = parsed as Record<string, string>
+          imaging = parsed as Partial<ConsultaImagingData>
         }
       } catch {
         // Ignorar JSON inválido
@@ -654,11 +666,12 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
       },
     })
 
+    const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
     const puedeEditarFechaConsulta =
       nuevaFechaConsulta &&
-      consulta.status !== 'COMPLETADA' &&
       consulta.status !== 'CANCELADA' &&
-      puedeEditarNotasConsulta(consulta, ctx.user)
+      (esPsiquiatria || consulta.status !== 'COMPLETADA') &&
+      puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)
 
     if (puedeEditarFechaConsulta && nuevaFechaConsulta) {
       await prisma.consultation.update({
@@ -911,6 +924,11 @@ export async function iniciarNuevaAtencionConsulta(
       seccionesCopiadas.push('antropometria')
     }
 
+    const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
+    const tipoConsultaNueva = esPsiquiatria
+      ? 'Psiquiatría'
+      : consulta.consultationType || 'Consulta general'
+
     const nueva = await prisma.consultation.create({
       data: {
         residencyId: consulta.residencyId,
@@ -920,7 +938,7 @@ export async function iniciarNuevaAtencionConsulta(
         consultationDate: new Date(),
         status: 'EN_CONSULTA',
         visitType: 'Seguimiento',
-        consultationType: consulta.consultationType || 'Consulta general',
+        consultationType: tipoConsultaNueva,
         chiefComplaint: 'Control de seguimiento',
         bloodPressure: null,
         heartRate: null,
@@ -950,7 +968,7 @@ export async function iniciarNuevaAtencionConsulta(
         originConsultationId: consultationId,
         copiedData: copiarDatos,
         visitType: 'Seguimiento',
-        consultationType: consulta.consultationType || 'Consulta general',
+        consultationType: tipoConsultaNueva,
         status: 'EN_CONSULTA',
         changedSections: seccionesCopiadas,
         authorName: ctx.user.fullName,

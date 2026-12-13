@@ -19,7 +19,9 @@ import {
   ARS_BIOPSIA,
   KIT_BIOPSIA,
   etiquetaRolClinico,
+  formatFechaIsoDisplay,
   normalizarTextoClinico,
+  toDateInputValue,
   type BiopsyRecordItem,
 } from '@/lib/consultas-auth'
 import {
@@ -66,6 +68,12 @@ function fmtFechaHora(iso?: string | null): string {
     year: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+  })
+}
+
+function hoyYYYYMMDD(): string {
+  return new Date().toLocaleDateString('en-CA', {
+    timeZone: 'America/Santo_Domingo',
   })
 }
 
@@ -180,10 +188,13 @@ function EditBiopsiaAgendadaForm({
           </select>
         </div>
         <div>
-          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Cita</label>
+          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+            Fecha de cita
+          </label>
           <input
+            type="date"
             name="scheduledDate"
-            defaultValue={item.scheduledDate ?? ''}
+            defaultValue={toDateInputValue(item.scheduledDate)}
             className="w-full px-2 py-1.5 border rounded text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white tabular-nums"
           />
         </div>
@@ -274,9 +285,11 @@ export function BiopsiasConsultaPanel({
           r.needleStatus,
           r.kitStatus,
           r.scheduledDate,
+          formatFechaIsoDisplay(r.scheduledDate, ''),
           r.senasaAuth,
           r.note,
           r.performedDate,
+          formatFechaIsoDisplay(r.performedDate, ''),
           r.complications,
           r.report,
         ]
@@ -560,12 +573,12 @@ export function BiopsiasConsultaPanel({
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Cita (Fecha o estado)
+                Fecha de cita
               </label>
               <input
+                type="date"
                 name="scheduledDate"
-                defaultValue="Pendiente"
-                placeholder="Ej. 03/12/2026 o Pendiente"
+                defaultValue=""
                 className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
               />
             </div>
@@ -706,10 +719,10 @@ export function BiopsiasConsultaPanel({
                           </div>
                           <div>
                             <span className="block text-[10px] font-bold uppercase text-slate-400">
-                              Cita
+                              Fecha de cita
                             </span>
                             <span className="font-semibold text-slate-800 dark:text-slate-100 tabular-nums">
-                              {item.scheduledDate || 'Pendiente'}
+                              {formatFechaIsoDisplay(item.scheduledDate, 'Pendiente')}
                             </span>
                           </div>
                           <div>
@@ -783,15 +796,10 @@ export function BiopsiasConsultaPanel({
                                 Fecha de realización *
                               </label>
                               <input
+                                type="date"
                                 name="performedDate"
                                 required
-                                defaultValue={new Date().toLocaleDateString('es-DO', {
-                                  timeZone: 'America/Santo_Domingo',
-                                  day: '2-digit',
-                                  month: '2-digit',
-                                  year: '2-digit',
-                                })}
-                                placeholder="Ej. 25/11/26"
+                                defaultValue={hoyYYYYMMDD()}
                                 className="w-full px-2.5 py-1.5 border rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
                               />
                             </div>
@@ -906,8 +914,9 @@ export function BiopsiasConsultaPanel({
                             Fecha de realización
                           </label>
                           <input
+                            type="date"
                             name="performedDate"
-                            defaultValue={item.performedDate ?? ''}
+                            defaultValue={toDateInputValue(item.performedDate)}
                             className="w-full px-2 py-1.5 border rounded text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white tabular-nums"
                           />
                         </div>
@@ -975,7 +984,7 @@ export function BiopsiasConsultaPanel({
                               Fecha de realización
                             </span>
                             <span className="font-bold text-teal-800 dark:text-teal-300 tabular-nums">
-                              {item.performedDate || '—'}
+                              {formatFechaIsoDisplay(item.performedDate, '—')}
                             </span>
                           </div>
                           <div>

@@ -75,6 +75,8 @@ export default async function DashboardPage({
   const { doc, vista, cerrada } = await searchParams
   const filtroDoc = doc || ''
   const esModoConsultas = ctx.interfaceMode === 'CONSULTAS'
+  const esModoPsiquiatria = ctx.interfaceMode === 'PSIQUIATRIA'
+  const esModoConsultaGeneral = esModoConsultas || esModoPsiquiatria
   const esModoHemodialisis = ctx.interfaceMode === 'HEMODIALISIS'
   const esModoMedicinaInterna = ctx.interfaceMode === 'MEDICINA_INTERNA'
   const esModoCirugia = ctx.interfaceMode === 'CIRUGIA'
@@ -84,7 +86,7 @@ export default async function DashboardPage({
   const esModoCardiologia = ctx.interfaceMode === 'CARDIOLOGIA'
   const esModoQuirurgicoBase = esModoCirugia || esModoOrtopedia
   const esModoNefrologia =
-    !esModoConsultas &&
+    !esModoConsultaGeneral &&
     !esModoHemodialisis &&
     !esModoMedicinaInterna &&
     !esModoQuirurgicoBase &&
@@ -115,7 +117,7 @@ export default async function DashboardPage({
   const puedeEditarServicio = (ROLES_CLINICOS.includes(userRole) || esAdmin) && !suscripcionBloqueada
 
   const [episodesBase, doctores, turnosPendientes, consultas, pacientesClinica] = await Promise.all([
-    esModoConsultas || esModoHemodialisis
+    esModoConsultaGeneral || esModoHemodialisis
       ? Promise.resolve([])
       : prisma.episode.findMany({
           where: {
@@ -142,13 +144,13 @@ export default async function DashboardPage({
         residencyId: residency.id,
         isActive: true,
         role: { in: ['DOCTOR', 'RESIDENT'] },
-        ...(esModoConsultas || esModoHemodialisis ? {} : { id: { not: userId } }),
+        ...(esModoConsultaGeneral || esModoHemodialisis ? {} : { id: { not: userId } }),
       },
       select: { id: true, fullName: true, email: true },
       orderBy: { fullName: 'asc' },
     }),
 
-    esModoConsultas || esModoHemodialisis
+    esModoConsultaGeneral || esModoHemodialisis
       ? Promise.resolve(0)
       : prisma.handoff.count({
           where: {
@@ -158,7 +160,7 @@ export default async function DashboardPage({
           },
         }),
 
-    esModoConsultas
+    esModoConsultaGeneral
       ? prisma.consultation.findMany({
           where: { residencyId: residency.id },
           include: {
@@ -183,7 +185,7 @@ export default async function DashboardPage({
         })
       : Promise.resolve([]),
 
-    esModoConsultas || esModoNefrologia || esModoHemodialisis
+    esModoConsultaGeneral || esModoNefrologia || esModoHemodialisis
       ? prisma.patient.findMany({
           where: { residencyId: residency.id },
           select: {
@@ -1205,9 +1207,12 @@ export default async function DashboardPage({
     return {
       id: c.id,
       consultationDate: c.consultationDate.toISOString(),
+      createdAt: c.createdAt.toISOString(),
       updatedAt: c.updatedAt.toISOString(),
       status: c.status,
-      consultationType: c.consultationType ?? 'Consulta general',
+      consultationType: esModoPsiquiatria
+        ? 'Psiquiatría'
+        : c.consultationType ?? 'Consulta general',
       visitType: c.visitType,
       chiefComplaint: c.chiefComplaint,
       diagnosis: c.diagnosis,
@@ -1218,10 +1223,10 @@ export default async function DashboardPage({
       weightUnit: c.weightUnit,
       heightCm: c.heightCm,
       doctorId: c.doctorId,
-      doctorName: c.doctorName,
-      doctorRole: c.doctor?.role ? String(c.doctor.role) : null,
-      updatedByName: editor?.fullName ?? editorEmail ?? null,
-      updatedByRole: editor?.role ?? null,
+      doctorName: esModoPsiquiatria ? null : c.doctorName,
+      doctorRole: esModoPsiquiatria ? null : c.doctor?.role ? String(c.doctor.role) : null,
+      updatedByName: esModoPsiquiatria ? null : editor?.fullName ?? editorEmail ?? null,
+      updatedByRole: esModoPsiquiatria ? null : editor?.role ?? null,
       patient: c.patient,
     }
   })
@@ -1270,13 +1275,15 @@ export default async function DashboardPage({
             </div>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-0.5 font-medium">
-              {residency.name} · {esAdmin ? 'Administración' : nombreMedico}
+              {esModoPsiquiatria
+                ? `${nombreMedico} · Psiquiatra`
+                : `${residency.name} · ${esAdmin ? 'Administración' : nombreMedico}`}
             </p>
           </div>
         </Link>
 
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
-          {!esModoConsultas && !esModoHemodialisis && (
+          {!esModoConsultaGeneral && !esModoHemodialisis && (
             <Link
               href="/dashboard/turnos-pendientes"
               aria-label="Turnos pendientes"
@@ -1313,7 +1320,7 @@ export default async function DashboardPage({
               </>
             )}
 
-            {!esModoConsultas && !esModoHemodialisis && (
+            {!esModoConsultaGeneral && !esModoHemodialisis && (
               <Link
                 href="/dashboard/turnos-pendientes"
                 className="relative bg-amber-500 text-white px-3.5 py-2 rounded-lg text-sm font-medium hover:bg-amber-600 transition-colors shadow-sm"
@@ -1329,7 +1336,9 @@ export default async function DashboardPage({
 
             <div className="text-right">
               <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{nombreMedico}</p>
-              <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">{userRole}</p>
+              <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">
+                {esModoPsiquiatria ? 'Psiquiatra' : userRole}
+              </p>
             </div>
 
             <Link
@@ -1356,7 +1365,9 @@ export default async function DashboardPage({
             <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg p-2 z-20">
               <div className="px-3 py-2 mb-1 border-b border-slate-200 dark:border-slate-700">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-100 truncate">{nombreMedico}</p>
-                <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">{userRole}</p>
+                <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">
+                  {esModoPsiquiatria ? 'Psiquiatra' : userRole}
+                </p>
               </div>
 
               {puedeVerSuscripcion && (
@@ -1418,7 +1429,7 @@ export default async function DashboardPage({
           </div>
         )}
 
-        {esModoConsultas ? (
+        {esModoConsultaGeneral ? (
           <ConsultasDashboard
             consultas={consultasSerializadas}
             pacientes={pacientesClinica}
@@ -1428,8 +1439,10 @@ export default async function DashboardPage({
             puedeRegistrar={puedeRegistrar}
             suscripcionBloqueada={suscripcionBloqueada}
             consultaRecienCerrada={cerrada === '1'}
-            historialActividad={historialActividadConsultas}
+            historialActividad={esModoPsiquiatria ? [] : historialActividadConsultas}
             ahoraIso={ahoraIso}
+            esPsiquiatria={esModoPsiquiatria}
+            nombreMedico={nombreMedico}
           />
         ) : esModoHemodialisis ? (
           <div className="space-y-6">

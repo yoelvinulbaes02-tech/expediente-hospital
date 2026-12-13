@@ -25,6 +25,7 @@ import {
   agregarAlergiaConsulta,
   marcarSinAlergiasConsulta,
 } from '../actions'
+import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 
 const fmtFecha = (d: Date) =>
   d.toLocaleString('es-DO', {
@@ -130,6 +131,8 @@ export default async function ConsultaDetallePage({
       redirect('/dashboard')
     }
   }
+
+  const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
 
   const [logsConsulta, logUltimoAntecedente] = await Promise.all([
     prisma.auditLog.findMany({
@@ -339,7 +342,9 @@ export default async function ConsultaDetallePage({
       ? consultasDelPaciente.find((v) => v.id === desde) ?? null
       : null
   const consultaActivaReciente =
-    !consultaDesde && (consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA')
+    !consultaDesde &&
+    !esPsiquiatria &&
+    (consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA')
       ? consultasDelPaciente.find(
           (v) => v.status === 'PROGRAMADA' || v.status === 'EN_SALA' || v.status === 'EN_CONSULTA'
         ) ?? null
@@ -354,10 +359,12 @@ export default async function ConsultaDetallePage({
   const puedeEditar =
     ROLES_CLINICOS.includes(ctx.user.role) && !suscripcionBloqueada && !viendoIngresoAnterior
   const tieneNotas = tieneNotasClinicasEscritas(consulta)
-  const autorDeEstaConsulta = puedeEditarNotasConsulta(consulta, ctx.user)
-  const esCerrada = consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA'
-  const puedeEditarNotas = puedeEditar && autorDeEstaConsulta && !esCerrada
+  const autorDeEstaConsulta = puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)
+  const esCerradaBloqueante =
+    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPsiquiatria)
+  const puedeEditarNotas = puedeEditar && autorDeEstaConsulta && !esCerradaBloqueante
   const bloqueadoPorAutoria =
+    !esPsiquiatria &&
     !viendoIngresoAnterior &&
     puedeEditar &&
     !autorDeEstaConsulta &&
@@ -440,7 +447,9 @@ export default async function ConsultaDetallePage({
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                          {v.diagnosis || v.chiefComplaint || v.consultationType}
+                          {v.diagnosis ||
+                            v.chiefComplaint ||
+                            (esPsiquiatria ? 'Evaluación psiquiátrica' : v.consultationType)}
                         </p>
                       </Link>
                     ))}
@@ -449,7 +458,9 @@ export default async function ConsultaDetallePage({
               </details>
             )}
             <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-              {ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status}
+              {esPsiquiatria && consulta.status === 'COMPLETADA'
+                ? 'Archivado (editable)'
+                : ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status}
             </span>
             <PrintButton bloqueado={suscripcionBloqueada} />
           </div>
@@ -468,8 +479,19 @@ export default async function ConsultaDetallePage({
         <div className="hidden print:block max-w-4xl mx-auto p-6 border-b-2 border-slate-900 mb-4">
           <div className="flex justify-between items-start">
             <div>
-              <h1 className="text-xl font-black text-slate-900">{consulta.residency.name}</h1>
-              <p className="text-xs text-slate-600">{consulta.residency.specialty}</p>
+              {esPsiquiatria ? (
+                <>
+                  <h1 className="text-xl font-black text-slate-900">
+                    {consulta.doctorName || ctx.user.fullName}
+                  </h1>
+                  <p className="text-xs font-semibold text-slate-600">Psiquiatra</p>
+                </>
+              ) : (
+                <>
+                  <h1 className="text-xl font-black text-slate-900">{consulta.residency.name}</h1>
+                  <p className="text-xs text-slate-600">{consulta.residency.specialty}</p>
+                </>
+              )}
             </div>
             <div className="text-right text-xs text-slate-600 tabular-nums">
               <p>Fecha: {fmtFecha(consulta.consultationDate)}</p>
@@ -479,7 +501,7 @@ export default async function ConsultaDetallePage({
           <p className="mt-3 text-sm font-bold text-slate-900">
             Paciente: {consulta.patient.firstName} {consulta.patient.lastName} ({consulta.patient.age ?? '—'} años · {consulta.patient.sex})
           </p>
-          {consulta.doctorName && (
+          {!esPsiquiatria && consulta.doctorName && (
             <p className="text-xs text-slate-700">
               Médico tratante: {consulta.doctorName}
               {consulta.doctor?.role ? ` (${etiquetaRolClinico(String(consulta.doctor.role))})` : ''}
@@ -489,14 +511,15 @@ export default async function ConsultaDetallePage({
       )}
 
       <div className={`max-w-6xl mx-auto p-4 md:p-8 space-y-6 ${suscripcionBloqueada ? 'print:hidden' : ''}`}>
-        {(viendoIngresoAnterior || (esCerrada && retornoActualHref)) && (
+        {(viendoIngresoAnterior || (esCerradaBloqueante && retornoActualHref)) && (
           <div className="bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="flex items-center gap-2 text-xs sm:text-sm">
               <span className="text-lg">🔒</span>
               <div>
                 <strong>Ingreso anterior · Modo solo lectura:</strong>{' '}
                 <span>
-                  Consulta del {fmtFecha(consulta.consultationDate)} ({consulta.consultationType}). No se permiten modificaciones en este registro.
+                  Consulta del {fmtFecha(consulta.consultationDate)}
+                  {!esPsiquiatria && consulta.consultationType ? ` (${consulta.consultationType})` : ''}. No se permiten modificaciones en este registro.
                 </span>
               </div>
             </div>
@@ -536,6 +559,7 @@ export default async function ConsultaDetallePage({
               consultationId={consulta.id}
               puedeEditar={puedeEditar}
               puedeEditarFechaRegistro={puedeEditarNotas}
+              ocultarAutoria={esPsiquiatria}
               paciente={{
                 firstName: consulta.patient.firstName,
                 lastName: consulta.patient.lastName,
@@ -551,7 +575,10 @@ export default async function ConsultaDetallePage({
                 consultationDateLocal: fmtFechaLocalInput(consulta.consultationDate),
                 doctorName: consulta.doctorName,
                 doctorRole: consulta.doctor?.role ? String(consulta.doctor.role) : null,
-                estadoLabel: ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status,
+                estadoLabel:
+                  esPsiquiatria && consulta.status === 'COMPLETADA'
+                    ? 'Archivado (editable)'
+                    : ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status,
               }}
             />
 
@@ -581,6 +608,7 @@ export default async function ConsultaDetallePage({
               consultationId={consulta.id}
               inicial={antecedentesInicial}
               puedeEditar={puedeEditar}
+              ocultarAutoria={esPsiquiatria}
             />
           </div>
 
@@ -588,17 +616,20 @@ export default async function ConsultaDetallePage({
           <div className="lg:col-span-2">
             <FormularioConsultaClinica
               puedeEditar={puedeEditarNotas}
-              puedeCambiarTipo={puedeEditar && consulta.status !== 'CANCELADA' && !viendoIngresoAnterior}
+              puedeCambiarTipo={
+                !esPsiquiatria && puedeEditar && consulta.status !== 'CANCELADA' && !viendoIngresoAnterior
+              }
               puedeCrearNuevaAtencion={puedeEditar && !viendoIngresoAnterior}
               autorNotas={autorNotas}
               bloqueadoPorAutoria={bloqueadoPorAutoria}
               historialVisitas={historialVisitas}
               actualParaRetorno={actualParaRetorno}
-              metaSeccionesInicial={metaSecciones}
+              metaSeccionesInicial={esPsiquiatria ? {} : metaSecciones}
               usuarioActual={{
                 fullName: ctx.user.fullName,
                 role: String(ctx.user.role),
               }}
+              esPsiquiatria={esPsiquiatria}
               consulta={{
                 id: consulta.id,
                 status: consulta.status,
@@ -619,7 +650,9 @@ export default async function ConsultaDetallePage({
                 labs: parsedLabsImagenes.labs,
                 imaging: parsedLabsImagenes.imaging,
                 nextAppointment: consulta.nextAppointment
-                  ? consulta.nextAppointment.toISOString().slice(0, 10)
+                  ? esPsiquiatria
+                    ? fmtFechaLocalInput(consulta.nextAppointment)
+                    : fmtFechaLocalInput(consulta.nextAppointment).slice(0, 10)
                   : null,
                 notes: consulta.notes,
               }}

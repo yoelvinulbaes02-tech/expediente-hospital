@@ -4,11 +4,13 @@ import { useState, useRef, useEffect } from 'react'
 import { Bold, Highlighter } from 'lucide-react'
 
 type Props = {
-  name: string
+  name?: string
   placeholder?: string
   rows?: number
   required?: boolean
   defaultValue?: string
+  value?: string
+  onValueChange?: (val: string) => void
   className?: string
   id?: string
   storageKey?: string
@@ -21,17 +23,22 @@ export function TextareaConDeshacer({
   rows = 3,
   required = false,
   defaultValue = '',
+  value,
+  onValueChange,
   className = '',
   id,
   storageKey,
   conFormatoClinico = false,
 }: Props) {
-  const [valor, setValor] = useState(defaultValue)
-  const [historial, setHistorial] = useState<string[]>([defaultValue])
+  const inicial = value ?? defaultValue
+  const [valor, setValor] = useState(inicial)
+  const [historial, setHistorial] = useState<string[]>([inicial])
   const [indiceHistorial, setIndiceHistorial] = useState(0)
   const [ultimoBorrado, setUltimoBorrado] = useState<string | null>(null)
   const timerRef = useRef<NodeJS.Timeout | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const esControlado = value !== undefined
+  const textoActual = esControlado ? value : valor
 
   // Cargar borrador diferido para evitar renders en cascada y satisfacer a ESLint
   useEffect(() => {
@@ -53,10 +60,17 @@ export function TextareaConDeshacer({
     return () => clearTimeout(timer)
   }, [storageKey, defaultValue])
 
+  const emitirValor = (nuevo: string) => {
+    if (!esControlado) {
+      setValor(nuevo)
+    }
+    onValueChange?.(nuevo)
+  }
+
   const actualizarHistorial = (nuevoValor: string) => {
     // Si se borró más de 12 caracteres de golpe a casi nada (accidente típico táctil)
-    if (valor.length > 12 && nuevoValor.length < 4) {
-      setUltimoBorrado(valor)
+    if (textoActual.length > 12 && nuevoValor.length < 4) {
+      setUltimoBorrado(textoActual)
     }
 
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -83,7 +97,7 @@ export function TextareaConDeshacer({
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const nuevo = e.target.value
-    setValor(nuevo)
+    emitirValor(nuevo)
     actualizarHistorial(nuevo)
   }
 
@@ -91,12 +105,12 @@ export function TextareaConDeshacer({
     const el = textareaRef.current
     if (!el) return
 
-    const inicio = el.selectionStart ?? valor.length
-    const fin = el.selectionEnd ?? valor.length
-    const seleccionado = valor.slice(inicio, fin)
+    const inicio = el.selectionStart ?? textoActual.length
+    const fin = el.selectionEnd ?? textoActual.length
+    const seleccionado = textoActual.slice(inicio, fin)
     const len = marcador.length
 
-    let nuevo = valor
+    let nuevo = textoActual
     let selInicio = inicio
     let selFin = fin
 
@@ -106,26 +120,26 @@ export function TextareaConDeshacer({
       seleccionado.length > len * 2
     ) {
       const sinMarcador = seleccionado.slice(len, -len)
-      nuevo = valor.slice(0, inicio) + sinMarcador + valor.slice(fin)
+      nuevo = textoActual.slice(0, inicio) + sinMarcador + textoActual.slice(fin)
       selInicio = inicio
       selFin = inicio + sinMarcador.length
     } else if (
       inicio >= len &&
-      valor.slice(inicio - len, inicio) === marcador &&
-      valor.slice(fin, fin + len) === marcador
+      textoActual.slice(inicio - len, inicio) === marcador &&
+      textoActual.slice(fin, fin + len) === marcador
     ) {
-      nuevo = valor.slice(0, inicio - len) + seleccionado + valor.slice(fin + len)
+      nuevo = textoActual.slice(0, inicio - len) + seleccionado + textoActual.slice(fin + len)
       selInicio = inicio - len
       selFin = fin - len
     } else {
       const textoInterior = seleccionado || textoBase
       const envuelto = `${marcador}${textoInterior}${marcador}`
-      nuevo = valor.slice(0, inicio) + envuelto + valor.slice(fin)
+      nuevo = textoActual.slice(0, inicio) + envuelto + textoActual.slice(fin)
       selInicio = inicio + len
       selFin = inicio + len + textoInterior.length
     }
 
-    setValor(nuevo)
+    emitirValor(nuevo)
     actualizarHistorial(nuevo)
 
     requestAnimationFrame(() => {
@@ -138,7 +152,7 @@ export function TextareaConDeshacer({
     if (indiceHistorial > 0) {
       const nuevoIndice = indiceHistorial - 1
       const textoAnterior = historial[nuevoIndice]
-      setValor(textoAnterior)
+      emitirValor(textoAnterior)
       setIndiceHistorial(nuevoIndice)
       if (storageKey && typeof window !== 'undefined') {
         try {
@@ -152,7 +166,7 @@ export function TextareaConDeshacer({
     if (indiceHistorial < historial.length - 1) {
       const nuevoIndice = indiceHistorial + 1
       const textoSiguiente = historial[nuevoIndice]
-      setValor(textoSiguiente)
+      emitirValor(textoSiguiente)
       setIndiceHistorial(nuevoIndice)
       if (storageKey && typeof window !== 'undefined') {
         try {
@@ -164,7 +178,7 @@ export function TextareaConDeshacer({
 
   const restaurarBorrado = () => {
     if (ultimoBorrado) {
-      setValor(ultimoBorrado)
+      emitirValor(ultimoBorrado)
       setHistorial((prev) => [...prev, ultimoBorrado])
       setIndiceHistorial((prev) => prev + 1)
       setUltimoBorrado(null)
@@ -235,7 +249,7 @@ export function TextareaConDeshacer({
         name={name}
         rows={rows}
         required={required}
-        value={valor}
+        value={textoActual}
         onChange={handleChange}
         placeholder={placeholder}
         className={className}

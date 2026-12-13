@@ -1,9 +1,20 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronDown, ClipboardCopy, FolderArchive, History, PlusCircle, Users } from 'lucide-react'
+import {
+  BellRing,
+  CalendarClock,
+  ChevronDown,
+  ClipboardCopy,
+  Clock,
+  FolderArchive,
+  History,
+  PlusCircle,
+  Users,
+  X,
+} from 'lucide-react'
 import {
   TIPOS_CONSULTA_EXTERNA,
   etiquetaRolClinico,
@@ -18,6 +29,7 @@ import {
 type ConsultaItem = {
   id: string
   consultationDate: string
+  createdAt?: string
   updatedAt: string
   status: string
   consultationType: string
@@ -62,32 +74,46 @@ type DoctorResumen = {
   fullName: string
 }
 
+type CerradoNumerado = {
+  consulta: ConsultaItem
+  visitNumber: number
+}
+
 type GrupoCerradoPaciente = {
   patient: ConsultaItem['patient']
-  consultas: ConsultaItem[]
+  consultas: CerradoNumerado[]
+  masReciente: ConsultaItem | null
   textoBusqueda: string
 }
 
-const ESTADO_META: Record<string, { label: string; clase: string }> = {
+const SD_OFFSET_MS = -4 * 60 * 60 * 1000 // America/Santo_Domingo UTC-4 sin horario de verano
+
+const ESTADO_META: Record<string, { label: string; labelPsiquiatria?: string; clase: string }> = {
   PROGRAMADA: {
     label: 'Programada',
-    clase: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-600',
+    clase:
+      'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-600',
   },
   EN_SALA: {
     label: 'En sala de espera',
-    clase: 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700',
+    clase:
+      'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700',
   },
   EN_CONSULTA: {
     label: 'En consulta',
-    clase: 'bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700',
+    clase:
+      'bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700',
   },
   COMPLETADA: {
     label: 'Firmada y cerrada',
-    clase: 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700',
+    labelPsiquiatria: 'Archivado (editable)',
+    clase:
+      'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-900/30 dark:text-emerald-300 dark:border-emerald-700',
   },
   CANCELADA: {
     label: 'Cancelada',
-    clase: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800',
+    clase:
+      'bg-red-50 text-red-700 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800',
   },
 }
 
@@ -111,22 +137,108 @@ function fmtSoloFecha(iso: string): string {
   })
 }
 
-function construirResumenSeguimiento(c: {
-  treatmentPlan: string | null
-  nextAppointment: string | null
-  notes: string | null
-}): string {
+function fmtDiaFechaHora(iso: string): string {
+  return new Date(iso).toLocaleString('es-DO', {
+    timeZone: 'America/Santo_Domingo',
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function fmtSoloHora(iso: string): string {
+  return new Date(iso).toLocaleTimeString('es-DO', {
+    timeZone: 'America/Santo_Domingo',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function obtenerRangoSemanaSD(ms: number) {
+  const shifted = new Date(ms + SD_OFFSET_MS)
+  const day = shifted.getUTCDay()
+  const diffToMonday = day === 0 ? 6 : day - 1
+  const startShifted = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate() - diffToMonday,
+    0,
+    0,
+    0,
+    0
+  )
+  const weekStartMs = startShifted - SD_OFFSET_MS
+  const weekEndMs = weekStartMs + 7 * 24 * 60 * 60 * 1000 - 1
+  const label = `${new Date(weekStartMs).toLocaleDateString('es-DO', {
+    timeZone: 'America/Santo_Domingo',
+    day: '2-digit',
+    month: '2-digit',
+  })} – ${new Date(weekEndMs).toLocaleDateString('es-DO', {
+    timeZone: 'America/Santo_Domingo',
+    day: '2-digit',
+    month: '2-digit',
+  })}`
+  return { weekStartMs, weekEndMs, label }
+}
+
+function formatearCuentaRegresiva(diffMs: number): string {
+  const mins = Math.round(diffMs / 60_000)
+  if (mins <= 0) {
+    const abs = Math.abs(mins)
+    return abs <= 1 ? '¡Es ahora!' : `Comenzó hace ${abs} min`
+  }
+  if (mins < 60) return `En ${mins} min`
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return m > 0 ? `En ${h} h ${m} min` : `En ${h} h`
+}
+
+function construirResumenSeguimiento(
+  c: {
+    treatmentPlan: string | null
+    nextAppointment: string | null
+    notes: string | null
+  },
+  esPsiquiatria: boolean
+): string {
   const partes: string[] = []
   if (c.treatmentPlan?.trim()) {
     partes.push(c.treatmentPlan.trim())
   }
   if (c.nextAppointment) {
-    partes.push(`Próxima cita: ${fmtSoloFecha(c.nextAppointment)}`)
+    partes.push(
+      `Próxima cita: ${esPsiquiatria ? fmtFechaHora(c.nextAppointment) : fmtSoloFecha(c.nextAppointment)}`
+    )
   }
   if (c.notes?.trim()) {
     partes.push(`Seguimiento: ${c.notes.trim()}`)
   }
   return partes.join(' · ')
+}
+
+function reproducirTonoSuave() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(660, ctx.currentTime)
+    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14)
+    gain.gain.setValueAtTime(0.06, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.46)
+  } catch {
+    // Audio bloqueado o no soportado
+  }
 }
 
 export function ConsultasDashboard({
@@ -140,6 +252,8 @@ export function ConsultasDashboard({
   consultaRecienCerrada = false,
   historialActividad = [],
   ahoraIso = '',
+  esPsiquiatria = false,
+  nombreMedico = '',
 }: {
   consultas: ConsultaItem[]
   pacientes: PacienteResumen[]
@@ -158,6 +272,8 @@ export function ConsultasDashboard({
     detalle: string
   }>
   ahoraIso?: string
+  esPsiquiatria?: boolean
+  nombreMedico?: string
 }) {
   const router = useRouter()
   const [busqueda, setBusqueda] = useState('')
@@ -167,7 +283,9 @@ export function ConsultasDashboard({
   const [selectedExistingId, setSelectedExistingId] = useState('')
   const [nombreNuevo, setNombreNuevo] = useState('')
   const [apellidoNuevo, setApellidoNuevo] = useState('')
-  const [consultationTypeInput, setConsultationTypeInput] = useState<string>('Consulta general')
+  const [consultationTypeInput, setConsultationTypeInput] = useState<string>(
+    esPsiquiatria ? 'Psiquiatría' : 'Consulta general'
+  )
   const [motivoInput, setMotivoInput] = useState('')
   const [visitTypeInput, setVisitTypeInput] = useState('Primera vez')
   const [sourceConsultationId, setSourceConsultationId] = useState('')
@@ -178,10 +296,37 @@ export function ConsultasDashboard({
     consultaRecienCerrada
       ? {
           tipo: 'ok',
-          texto: 'Consulta firmada y cerrada correctamente. Quedó archivada en la carpeta "Expedientes cerrados".',
+          texto: esPsiquiatria
+            ? 'Expediente guardado y archivado correctamente. Puedes volver a abrirlo y editarlo en cualquier momento.'
+            : 'Consulta firmada y cerrada correctamente. Quedó archivada en la carpeta "Expedientes cerrados".',
         }
       : null
   )
+
+  // Reloj en vivo para la agenda semanal de Psiquiatría y alerta de 2 horas
+  const [nowMs, setNowMs] = useState<number>(() =>
+    ahoraIso ? new Date(ahoraIso).getTime() : Date.now()
+  )
+  const [dismissedAlerts, setDismissedAlerts] = useState<Record<string, boolean>>({})
+  const [notifPermission, setNotifPermission] = useState<string>('default')
+  const notifiedKeysRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!esPsiquiatria) return
+    const syncTimer = setTimeout(() => {
+      setNowMs(Date.now())
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        setNotifPermission(Notification.permission)
+      }
+    }, 0)
+    const interval = setInterval(() => {
+      setNowMs(Date.now())
+    }, 30_000)
+    return () => {
+      clearTimeout(syncTimer)
+      clearInterval(interval)
+    }
+  }, [esPsiquiatria])
 
   const catalogoPacientes = useMemo(() => {
     const mapa = new Map<string, PacienteResumen>()
@@ -233,23 +378,115 @@ export function ConsultasDashboard({
   }, [nombreNuevo, apellidoNuevo, catalogoPacientes])
 
   const pacienteIdParaHistorial =
-    patientMode === 'existing'
-      ? selectedExistingId
-      : coincidenciasNombre.exacto?.id ?? ''
+    patientMode === 'existing' ? selectedExistingId : coincidenciasNombre.exacto?.id ?? ''
 
+  // Visitas previas ordenadas cronológicamente ascendente (#1 = primera vez / más antigua)
   const expedientesPreviosDelPaciente = useMemo(() => {
     if (!pacienteIdParaHistorial) return []
     return consultas
       .filter((c) => c.patient.id === pacienteIdParaHistorial)
-      .sort((a, b) => new Date(b.consultationDate).getTime() - new Date(a.consultationDate).getTime())
+      .sort(
+        (a, b) => new Date(a.consultationDate).getTime() - new Date(b.consultationDate).getTime()
+      )
   }, [consultas, pacienteIdParaHistorial])
 
-  // 1. CONSULTAS ACTIVAS (Programada, En sala, En consulta) — separadas completamente de las cerradas
+  // PACIENTES DE SEGUIMIENTO (SEMANA ACTUAL Y ALERTAS 2 HORAS ANTES) - SOLO PSIQUIATRÍA
+  const agendaSeguimiento = useMemo(() => {
+    if (!esPsiquiatria) {
+      return {
+        weekLabel: '',
+        deEstaSemana: [] as Array<{ consulta: ConsultaItem; apptMs: number }>,
+        siguientesSemanas: [] as Array<{ consulta: ConsultaItem; apptMs: number }>,
+        alertasProximas: [] as Array<{
+          key: string
+          consulta: ConsultaItem
+          apptMs: number
+          diffMs: number
+        }>,
+      }
+    }
+
+    const { weekStartMs, weekEndMs, label } = obtenerRangoSemanaSD(nowMs)
+    const unicos = new Map<string, { consulta: ConsultaItem; apptMs: number }>()
+
+    for (const c of consultas) {
+      if (c.status === 'CANCELADA' || !c.nextAppointment) continue
+      const apptMs = new Date(c.nextAppointment).getTime()
+      if (Number.isNaN(apptMs)) continue
+      const dedupeKey = `${c.patient.id}|${Math.floor(apptMs / 60_000)}`
+      const existente = unicos.get(dedupeKey)
+      if (!existente || new Date(c.updatedAt).getTime() > new Date(existente.consulta.updatedAt).getTime()) {
+        unicos.set(dedupeKey, { consulta: c, apptMs })
+      }
+    }
+
+    const todas = Array.from(unicos.values()).sort((a, b) => a.apptMs - b.apptMs)
+    const deEstaSemana = todas.filter(
+      (item) => item.apptMs >= weekStartMs && item.apptMs <= weekEndMs
+    )
+    const siguientesSemanas = todas.filter((item) => item.apptMs > weekEndMs)
+
+    const alertasProximas = todas
+      .map((item) => ({
+        key: `${item.consulta.id}:${item.consulta.nextAppointment}`,
+        consulta: item.consulta,
+        apptMs: item.apptMs,
+        diffMs: item.apptMs - nowMs,
+      }))
+      .filter((a) => a.diffMs >= -15 * 60_000 && a.diffMs <= 120 * 60_000)
+
+    return {
+      weekLabel: label,
+      deEstaSemana,
+      siguientesSemanas,
+      alertasProximas,
+    }
+  }, [esPsiquiatria, consultas, nowMs])
+
+  // Disparar aviso de escritorio / sonido discreto cuando entra una cita en la ventana de 2 horas
+  useEffect(() => {
+    if (!esPsiquiatria) return
+    for (const alerta of agendaSeguimiento.alertasProximas) {
+      if (notifiedKeysRef.current.has(alerta.key)) continue
+      notifiedKeysRef.current.add(alerta.key)
+      reproducirTonoSuave()
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification(
+            `Cita próxima: ${alerta.consulta.patient.firstName} ${alerta.consulta.patient.lastName}`,
+            {
+              body: `${fmtSoloHora(alerta.consulta.nextAppointment!)} (${formatearCuentaRegresiva(alerta.diffMs)}) · Exp: ${alerta.consulta.patient.expedienteNumber}`,
+            }
+          )
+        } catch {
+          // Ignorar errores de notificación en entornos restringidos
+        }
+      }
+    }
+  }, [esPsiquiatria, agendaSeguimiento.alertasProximas])
+
+  const activarNotificaciones = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return
+    try {
+      const perm = await Notification.requestPermission()
+      setNotifPermission(perm)
+    } catch {
+      // Ignorar
+    }
+  }
+
+  // 1. CONSULTAS ACTIVAS (Programada, En sala, En consulta)
   const consultasActivas = useMemo(() => {
     const terminos = normalizarTextoClinico(busqueda).split(/\s+/).filter(Boolean)
     return consultas
       .filter((c) => c.status !== 'COMPLETADA' && c.status !== 'CANCELADA')
-      .sort((a, b) => new Date(b.consultationDate).getTime() - new Date(a.consultationDate).getTime())
+      .sort(
+        (a, b) => new Date(b.consultationDate).getTime() - new Date(a.consultationDate).getTime()
+      )
       .filter((c) => {
         if (terminos.length === 0) return true
         const texto = normalizarTextoClinico(
@@ -259,26 +496,41 @@ export function ConsultasDashboard({
             c.patient.expedienteNumber,
             c.patient.cedula,
             c.patient.phone,
-            c.consultationType,
+            esPsiquiatria ? '' : c.consultationType,
             c.chiefComplaint,
             c.diagnosis,
-            c.doctorName,
+            esPsiquiatria ? '' : c.doctorName,
           ].join(' ')
         )
         return terminos.every((t) => texto.includes(t))
       })
-  }, [consultas, busqueda])
+  }, [consultas, busqueda, esPsiquiatria])
 
-  // 2. CARPETA "EXPEDIENTES CERRADOS": agrupada por paciente (cada paciente tiene su retraíble con todas sus consultas ordenadas por fecha)
+  // 2. CARPETA "EXPEDIENTES CERRADOS": numeración cronológica (#1 = primera vez), mostrando el último arriba
   const cerradosAgrupadosPorPaciente = useMemo(() => {
     const mapa = new Map<string, GrupoCerradoPaciente>()
     const cerradasOrdenadas = consultas
       .filter((c) => c.status === 'COMPLETADA' || c.status === 'CANCELADA')
-      .sort((a, b) => new Date(b.consultationDate).getTime() - new Date(a.consultationDate).getTime())
+      .sort((a, b) => {
+        const diffFecha =
+          new Date(a.consultationDate).getTime() - new Date(b.consultationDate).getTime()
+        if (diffFecha !== 0) return diffFecha
+        return (
+          new Date(a.createdAt ?? a.consultationDate).getTime() -
+          new Date(b.createdAt ?? b.consultationDate).getTime()
+        )
+      })
 
     for (const c of cerradasOrdenadas) {
       const textoExtra = normalizarTextoClinico(
-        [c.consultationType, c.chiefComplaint, c.diagnosis, c.treatmentPlan, c.notes, c.doctorName]
+        [
+          esPsiquiatria ? '' : c.consultationType,
+          c.chiefComplaint,
+          c.diagnosis,
+          c.treatmentPlan,
+          c.notes,
+          esPsiquiatria ? '' : c.doctorName,
+        ]
           .filter(Boolean)
           .join(' ')
       )
@@ -298,22 +550,43 @@ export function ConsultasDashboard({
         )
         mapa.set(c.patient.id, {
           patient: c.patient,
-          consultas: [c],
+          consultas: [{ consulta: c, visitNumber: 1 }],
+          masReciente: c,
           textoBusqueda: base,
         })
       } else {
-        existente.consultas.push(c)
+        const visitNumber = existente.consultas.length + 1
+        existente.consultas.push({ consulta: c, visitNumber })
+        existente.masReciente = c
         if (textoExtra) {
           existente.textoBusqueda = `${existente.textoBusqueda} ${textoExtra}`
         }
       }
     }
 
-    const grupos = Array.from(mapa.values())
+    // Invertir la lista de cada paciente para mostrar el último expediente arriba manteniendo #1..#N
+    for (const grupo of mapa.values()) {
+      grupo.consultas.reverse()
+    }
+
+    // Ordenar los grupos de pacientes por su visita más reciente primero
+    const grupos = Array.from(mapa.values()).sort((a, b) => {
+      const lastA = a.masReciente
+      const lastB = b.masReciente
+      const diffFecha =
+        new Date(lastB?.consultationDate ?? 0).getTime() -
+        new Date(lastA?.consultationDate ?? 0).getTime()
+      if (diffFecha !== 0) return diffFecha
+      return (
+        new Date(lastB?.createdAt ?? lastB?.consultationDate ?? 0).getTime() -
+        new Date(lastA?.createdAt ?? lastA?.consultationDate ?? 0).getTime()
+      )
+    })
+
     const terminos = normalizarTextoClinico(busqueda).split(/\s+/).filter(Boolean)
     if (terminos.length === 0) return grupos
     return grupos.filter((g) => terminos.every((t) => g.textoBusqueda.includes(t)))
-  }, [consultas, busqueda])
+  }, [consultas, busqueda, esPsiquiatria])
 
   const totalCerradosFiltrados = useMemo(
     () => cerradosAgrupadosPorPaciente.reduce((acc, g) => acc + g.consultas.length, 0),
@@ -342,7 +615,9 @@ export function ConsultasDashboard({
     setPatientMode('existing')
     setSelectedExistingId(patientId)
     setSourceConsultationId(consultaOrigen.id)
-    setConsultationTypeInput(consultaOrigen.consultationType || 'Consulta general')
+    setConsultationTypeInput(
+      esPsiquiatria ? 'Psiquiatría' : consultaOrigen.consultationType || 'Consulta general'
+    )
     setMotivoInput('Control de seguimiento')
     setVisitTypeInput('Seguimiento')
     setMostrarFormulario(true)
@@ -365,6 +640,7 @@ export function ConsultasDashboard({
   }
 
   const handleCambiarTipo = async (id: string, nuevoTipo: string) => {
+    if (esPsiquiatria) return
     setActualizandoId(id)
     setMensaje(null)
     try {
@@ -396,7 +672,7 @@ export function ConsultasDashboard({
       setNombreNuevo('')
       setApellidoNuevo('')
       setSelectedExistingId('')
-      setConsultationTypeInput('Consulta general')
+      setConsultationTypeInput(esPsiquiatria ? 'Psiquiatría' : 'Consulta general')
       setMotivoInput('')
       setVisitTypeInput('Primera vez')
       setSourceConsultationId('')
@@ -415,18 +691,33 @@ export function ConsultasDashboard({
     (c) => c.id === sourceConsultationId
   )
 
+  const alertasVisibles = agendaSeguimiento.alertasProximas.filter(
+    (a) => !dismissedAlerts[a.key]
+  )
+
   return (
     <div className="space-y-6">
       {/* ENCABEZADO DE SERVICIO */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-        <div>
-          <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
-            Consulta Externa · {specialty}
-          </p>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-            {residencyName}
-          </h2>
-        </div>
+        {esPsiquiatria ? (
+          <div>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              {nombreMedico || residencyName}
+            </h2>
+            <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+              Psiquiatra
+            </p>
+          </div>
+        ) : (
+          <div>
+            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
+              Consulta de Nefrología · {specialty}
+            </p>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              {residencyName}
+            </h2>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {puedeRegistrar && !suscripcionBloqueada && (
@@ -445,6 +736,81 @@ export function ConsultasDashboard({
           )}
         </div>
       </div>
+
+      {/* ALERTA DE CITA PRÓXIMA (HASTA 2 HORAS ANTES) - SOLO PSIQUIATRÍA */}
+      {esPsiquiatria && alertasVisibles.length > 0 && (
+        <div className="bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-400 dark:border-amber-700 rounded-xl p-4 space-y-2.5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BellRing className="w-5 h-5 text-amber-600 dark:text-amber-400 animate-pulse shrink-0" />
+              <h3 className="text-sm font-extrabold text-amber-950 dark:text-amber-100">
+                Recordatorio de Cita Próxima ({alertasVisibles.length})
+              </h3>
+            </div>
+            {notifPermission === 'default' && (
+              <button
+                type="button"
+                onClick={activarNotificaciones}
+                className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100 cursor-pointer"
+              >
+                🔔 Activar avisos en pantalla
+              </button>
+            )}
+          </div>
+          <div className="space-y-2">
+            {alertasVisibles.map((alerta) => (
+              <div
+                key={alerta.key}
+                className="bg-white dark:bg-slate-900/70 border border-amber-200 dark:border-amber-800 rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[11px] font-extrabold tabular-nums">
+                      {formatearCuentaRegresiva(alerta.diffMs)}
+                    </span>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                      {fmtSoloHora(alerta.consulta.nextAppointment!)}
+                    </span>
+                    <strong className="text-sm text-slate-900 dark:text-white">
+                      {alerta.consulta.patient.firstName} {alerta.consulta.patient.lastName}
+                    </strong>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      Exp: {alerta.consulta.patient.expedienteNumber}
+                      {alerta.consulta.patient.phone
+                        ? ` · Tel: ${alerta.consulta.patient.phone}`
+                        : ''}
+                    </span>
+                  </div>
+                  {(alerta.consulta.diagnosis || alerta.consulta.chiefComplaint) && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                      {alerta.consulta.diagnosis || alerta.consulta.chiefComplaint}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    href={`/dashboard/consultas/${alerta.consulta.id}`}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold whitespace-nowrap"
+                  >
+                    Abrir expediente →
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDismissedAlerts((prev) => ({ ...prev, [alerta.key]: true }))
+                    }
+                    title="Ocultar aviso"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {mensaje && (
         <div
           className={`px-4 py-3 rounded-lg border text-sm flex justify-between items-center gap-3 ${
@@ -454,7 +820,11 @@ export function ConsultasDashboard({
           }`}
         >
           <p className="font-medium">{mensaje.texto}</p>
-          <button type="button" onClick={() => setMensaje(null)} className="text-xs opacity-70 cursor-pointer">
+          <button
+            type="button"
+            onClick={() => setMensaje(null)}
+            className="text-xs opacity-70 cursor-pointer"
+          >
             ✕
           </button>
         </div>
@@ -468,7 +838,7 @@ export function ConsultasDashboard({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Registrar Consulta Externa / Cita
+              {esPsiquiatria ? 'Registrar Consulta / Cita' : 'Registrar Consulta de Nefrología / Cita'}
             </h3>
             <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-700 rounded-lg">
               <button
@@ -504,31 +874,37 @@ export function ConsultasDashboard({
 
           <input type="hidden" name="patientMode" value={patientMode} />
           <input type="hidden" name="sourceConsultationId" value={sourceConsultationId} />
-          <input type="hidden" name="consultationType" value={consultationTypeInput} />
+          <input
+            type="hidden"
+            name="consultationType"
+            value={esPsiquiatria ? 'Psiquiatría' : consultationTypeInput}
+          />
           <input type="hidden" name="initialStatus" value="EN_SALA" />
 
-          {/* RENGLÓN INICIAL: TIPO DE CONSULTA */}
-          <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 p-3.5 space-y-2">
-            <label className="block text-xs font-bold text-teal-900 dark:text-teal-200">
-              Tipo de consulta *
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
-                <button
-                  key={tipo}
-                  type="button"
-                  onClick={() => setConsultationTypeInput(tipo)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
-                    consultationTypeInput === tipo
-                      ? 'bg-teal-600 text-white border-teal-600'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {tipo}
-                </button>
-              ))}
+          {/* RENGLÓN INICIAL: TIPO DE CONSULTA (SOLO NEFROLOGÍA) */}
+          {!esPsiquiatria && (
+            <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 p-3.5 space-y-2">
+              <label className="block text-xs font-bold text-teal-900 dark:text-teal-200">
+                Tipo de consulta *
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                  <button
+                    key={tipo}
+                    type="button"
+                    onClick={() => setConsultationTypeInput(tipo)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                      consultationTypeInput === tipo
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {tipo}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {patientMode === 'existing' ? (
             <div>
@@ -703,13 +1079,13 @@ export function ConsultasDashboard({
             </div>
           )}
 
-          {/* COPIA DE DATOS BASE DEL EXPEDIENTE ANTERIOR (SOLO PACIENTE/REGISTRO, ANTECEDENTES Y ANTROPOMETRÍA) */}
+          {/* COPIA DE DATOS BASE DEL EXPEDIENTE ANTERIOR (#1 = PRIMERA VEZ) */}
           {expedientesPreviosDelPaciente.length > 0 && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                    Visitas anteriores ({expedientesPreviosDelPaciente.length}) · Ordenadas por fecha
+                    Visitas anteriores ({expedientesPreviosDelPaciente.length}) · Ordenadas cronológicamente
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Solo se copiarán: datos del paciente y registro, antecedentes y antropometría (peso/talla), todos modificables.
@@ -743,11 +1119,14 @@ export function ConsultasDashboard({
                     >
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 dark:text-white tabular-nums">
-                          #{idx + 1} · {fmtFechaHora(prev.consultationDate)} ·{' '}
-                          <span className="font-normal text-slate-600 dark:text-slate-300">
-                            {prev.doctorName || 'Sin médico'}
-                            {prev.doctorRole ? ` (${etiquetaRolClinico(prev.doctorRole)})` : ''}
-                          </span>
+                          #{idx + 1} · {fmtFechaHora(prev.consultationDate)}
+                          {!esPsiquiatria && (
+                            <span className="font-normal text-slate-600 dark:text-slate-300">
+                              {' '}
+                              · {prev.doctorName || 'Sin médico'}
+                              {prev.doctorRole ? ` (${etiquetaRolClinico(prev.doctorRole)})` : ''}
+                            </span>
+                          )}
                         </p>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate tabular-nums">
                           Antropometría: {pesoStr} · {tallaStr}
@@ -779,7 +1158,11 @@ export function ConsultasDashboard({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+          <div
+            className={`grid grid-cols-1 sm:grid-cols-2 ${
+              esPsiquiatria ? 'md:grid-cols-2' : 'md:grid-cols-3'
+            } gap-3 pt-2 border-t border-slate-200 dark:border-slate-700`}
+          >
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Fecha y Hora *
@@ -805,26 +1188,30 @@ export function ConsultasDashboard({
                 <option value="Primera vez">Primera vez</option>
                 <option value="Seguimiento">Seguimiento</option>
                 <option value="Control de resultados">Control de resultados</option>
-                <option value="Urgencia ambulatoria">Urgencia ambulatoria</option>
+                <option value={esPsiquiatria ? 'Interconsulta / Crisis' : 'Urgencia ambulatoria'}>
+                  {esPsiquiatria ? 'Interconsulta / Crisis' : 'Urgencia ambulatoria'}
+                </option>
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Médico que atiende
-              </label>
-              <select
-                name="doctorId"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              >
-                <option value="">Asignación automática / Por definir</option>
-                {doctores.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="sm:col-span-2 md:col-span-3">
+            {!esPsiquiatria && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Médico que atiende
+                </label>
+                <select
+                  name="doctorId"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                >
+                  <option value="">Asignación automática / Por definir</option>
+                  {doctores.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.fullName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className={esPsiquiatria ? 'sm:col-span-2' : 'sm:col-span-2 md:col-span-3'}>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Motivo de Consulta *
               </label>
@@ -833,7 +1220,11 @@ export function ConsultasDashboard({
                 required
                 value={motivoInput}
                 onChange={(e) => setMotivoInput(e.target.value)}
-                placeholder="Ej. Control de hipertensión arterial, chequeo general, cefalea..."
+                placeholder={
+                  esPsiquiatria
+                    ? 'Ej. Insomnio, ansiedad, seguimiento terapéutico...'
+                    : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
+                }
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />
             </div>
@@ -874,6 +1265,132 @@ export function ConsultasDashboard({
         </form>
       )}
 
+      {/* APARTADO SEMANAL AUTOMÁTICO: PACIENTES DE SEGUIMIENTO (SOLO PSIQUIATRÍA) */}
+      {esPsiquiatria && (
+        <div className="bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 rounded-xl overflow-hidden shadow-xs">
+          <div className="px-4 py-3.5 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-200 dark:border-indigo-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <CalendarClock className="w-5 h-5 text-indigo-700 dark:text-indigo-400 shrink-0" />
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Pacientes de seguimiento
+                </h3>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                  Citas programadas de esta semana ({agendaSeguimiento.weekLabel}) · Ordenadas por fecha y hora
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200 text-xs font-bold tabular-nums">
+              {agendaSeguimiento.deEstaSemana.length} cita
+              {agendaSeguimiento.deEstaSemana.length === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          {agendaSeguimiento.deEstaSemana.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              No hay citas de seguimiento agendadas para esta semana. Cuando programes &ldquo;Próxima Consulta&rdquo; al final de un expediente, aparecerá aquí automáticamente.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-700">
+              {agendaSeguimiento.deEstaSemana.map(({ consulta: c, apptMs }) => {
+                const diffMs = apptMs - nowMs
+                const esInminente = diffMs >= -15 * 60_000 && diffMs <= 120 * 60_000
+                const yaPaso = diffMs < -15 * 60_000
+                return (
+                  <div
+                    key={`${c.id}-${c.nextAppointment}`}
+                    className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                      esInminente
+                        ? 'bg-amber-50/70 dark:bg-amber-950/20'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-700/30'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold tabular-nums border ${
+                            esInminente
+                              ? 'bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-900/40 dark:text-amber-200 dark:border-amber-700'
+                              : yaPaso
+                                ? 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+                                : 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-200 dark:border-indigo-800'
+                          }`}
+                        >
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>{fmtDiaFechaHora(c.nextAppointment!)}</span>
+                        </span>
+                        {esInminente && (
+                          <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold tabular-nums">
+                            {formatearCuentaRegresiva(diffMs)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <strong className="text-sm font-bold text-slate-900 dark:text-white">
+                          {c.patient.firstName} {c.patient.lastName}
+                        </strong>
+                        <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                          Exp: {c.patient.expedienteNumber}
+                          {c.patient.phone ? ` · Tel: ${c.patient.phone}` : ''}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                        {c.diagnosis?.trim() || c.chiefComplaint}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0">
+                      <Link
+                        href={`/dashboard/consultas/${c.id}`}
+                        className="inline-flex items-center px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold whitespace-nowrap"
+                      >
+                        Abrir expediente →
+                      </Link>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {agendaSeguimiento.siguientesSemanas.length > 0 && (
+            <details className="border-t border-indigo-100 dark:border-indigo-900 bg-slate-50/70 dark:bg-slate-900/40">
+              <summary className="list-none cursor-pointer px-4 py-2 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline [&::-webkit-details-marker]:hidden">
+                Ver citas programadas para próximas semanas ({agendaSeguimiento.siguientesSemanas.length}) ▾
+              </summary>
+              <div className="border-t border-slate-200 dark:border-slate-700 divide-y divide-slate-200/70 dark:divide-slate-700/70">
+                {agendaSeguimiento.siguientesSemanas.map(({ consulta: c }) => (
+                  <div
+                    key={`next-${c.id}-${c.nextAppointment}`}
+                    className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-bold text-indigo-800 dark:text-indigo-200 tabular-nums mr-2">
+                        {fmtFechaHora(c.nextAppointment!)}
+                      </span>
+                      <strong className="text-slate-800 dark:text-slate-100">
+                        {c.patient.firstName} {c.patient.lastName}
+                      </strong>
+                      <span className="text-slate-500 dark:text-slate-400 ml-2 tabular-nums">
+                        Exp: {c.patient.expedienteNumber}
+                      </span>
+                    </div>
+                    <Link
+                      href={`/dashboard/consultas/${c.id}`}
+                      className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 hover:underline shrink-0"
+                    >
+                      Ver expediente →
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+
       {/* BARRA DE BÚSQUEDA */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 self-start">
@@ -887,7 +1404,11 @@ export function ConsultasDashboard({
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="🔍 Buscar paciente, expediente, médico..."
+            placeholder={
+              esPsiquiatria
+                ? '🔍 Buscar paciente, expediente, diagnóstico...'
+                : '🔍 Buscar paciente, expediente, médico...'
+            }
             className="w-full px-3 py-2 pr-8 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-teal-500"
           />
           {busqueda && (
@@ -917,10 +1438,14 @@ export function ConsultasDashboard({
                   <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
                     {fmtFechaHora(c.consultationDate)}
                   </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-teal-700 dark:text-teal-300">
-                    {c.consultationType || 'Consulta general'}
-                  </span>
+                  {!esPsiquiatria && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-teal-700 dark:text-teal-300">
+                        {c.consultationType || 'Consulta general'}
+                      </span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span className="font-medium">{c.visitType}</span>
                   <span aria-hidden="true">·</span>
@@ -944,41 +1469,43 @@ export function ConsultasDashboard({
                   <span className="font-semibold">Motivo:</span> {c.chiefComplaint}
                 </p>
 
-                {c.doctorName && (
+                {!esPsiquiatria && c.doctorName && (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Médico: <strong>{c.doctorName}</strong>
                     {c.doctorRole ? ` (${etiquetaRolClinico(c.doctorRole)})` : ''}
                   </p>
                 )}
-                {c.updatedByName && (
+                {!esPsiquiatria && c.updatedByName && (
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
                     Última modif.: {c.updatedByName}
-                    {c.updatedByRole ? ` (${etiquetaRolClinico(c.updatedByRole)})` : ''} · {fmtFechaHora(c.updatedAt)}
+                    {c.updatedByRole ? ` (${etiquetaRolClinico(c.updatedByRole)})` : ''} ·{' '}
+                    {fmtFechaHora(c.updatedAt)}
                   </p>
                 )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {puedeRegistrar && !suscripcionBloqueada && c.status !== 'CANCELADA' && (
-                  <select
-                    aria-label="Cambiar tipo de consulta o estatus"
-                    disabled={procesando}
-                    value={c.consultationType || 'Consulta general'}
-                    onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
-                  >
-                    {!TIPOS_CONSULTA_EXTERNA.includes(
-                      c.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-                    ) && (
-                      <option value={c.consultationType}>{c.consultationType}</option>
-                    )}
-                    {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
-                      <option key={tipo} value={tipo}>
-                        {tipo}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                {!esPsiquiatria &&
+                  puedeRegistrar &&
+                  !suscripcionBloqueada &&
+                  c.status !== 'CANCELADA' && (
+                    <select
+                      aria-label="Cambiar tipo de consulta o estatus"
+                      disabled={procesando}
+                      value={c.consultationType || 'Consulta general'}
+                      onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
+                    >
+                      {!TIPOS_CONSULTA_EXTERNA.includes(
+                        c.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
+                      ) && <option value={c.consultationType}>{c.consultationType}</option>}
+                      {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                        <option key={tipo} value={tipo}>
+                          {tipo}
+                        </option>
+                      ))}
+                    </select>
+                  )}
 
                 {puedeRegistrar && !suscripcionBloqueada && c.status === 'PROGRAMADA' && (
                   <button
@@ -1021,7 +1548,9 @@ export function ConsultasDashboard({
               No hay consultas activas en este momento.
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Las consultas firmadas y cerradas se archivan automáticamente debajo en &ldquo;Expedientes cerrados&rdquo;.
+              {esPsiquiatria
+                ? 'Los expedientes archivados aparecen debajo en "Expedientes cerrados" y siguen siendo editables cuando lo necesites.'
+                : 'Las consultas firmadas y cerradas se archivan automáticamente debajo en "Expedientes cerrados".'}
             </p>
           </div>
         )}
@@ -1040,7 +1569,9 @@ export function ConsultasDashboard({
                 registro{totalCerradosFiltrados === 1 ? '' : 's'})
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Cada paciente agrupa todos sus expedientes cerrados ordenados por fecha.
+                {esPsiquiatria
+                  ? 'Agrupados por paciente con el último expediente arriba (#1 primera visita). En Psiquiatría puedes abrir y editar cualquier expediente archivado.'
+                  : 'Cada paciente agrupa sus expedientes cerrados con el último expediente arriba (#1 primera visita).'}
               </p>
             </div>
           </div>
@@ -1055,10 +1586,9 @@ export function ConsultasDashboard({
               Aún no hay expedientes cerrados que coincidan con la búsqueda.
             </p>
           ) : (
-            cerradosAgrupadosPorPaciente.map(({ patient, consultas: listaPaciente }) => {
-              const masReciente = listaPaciente[0]
+            cerradosAgrupadosPorPaciente.map(({ patient, consultas: listaPaciente, masReciente }) => {
               const planUltimaVisita = masReciente
-                ? construirResumenSeguimiento(masReciente)
+                ? construirResumenSeguimiento(masReciente, esPsiquiatria)
                 : ''
               const estaAbierto = Boolean(cerradosPacAbiertos[patient.id])
               return (
@@ -1089,7 +1619,8 @@ export function ConsultasDashboard({
                             {patient.firstName} {patient.lastName}
                           </span>
                           <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold tabular-nums">
-                            {listaPaciente.length} expediente{listaPaciente.length === 1 ? '' : 's'}
+                            {listaPaciente.length} expediente
+                            {listaPaciente.length === 1 ? '' : 's'}
                           </span>
                           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                             Exp: {patient.expedienteNumber}
@@ -1104,13 +1635,15 @@ export function ConsultasDashboard({
                                 <strong>Última visita:</strong>{' '}
                                 {fmtFechaHora(masReciente.consultationDate)}
                               </span>
-                              <span>
-                                <strong>Médico que lo vio:</strong>{' '}
-                                {masReciente.doctorName || 'Sin asignar'}
-                                {masReciente.doctorRole
-                                  ? ` (${etiquetaRolClinico(masReciente.doctorRole)})`
-                                  : ''}
-                              </span>
+                              {!esPsiquiatria && (
+                                <span>
+                                  <strong>Médico que lo vio:</strong>{' '}
+                                  {masReciente.doctorName || 'Sin asignar'}
+                                  {masReciente.doctorRole
+                                    ? ` (${etiquetaRolClinico(masReciente.doctorRole)})`
+                                    : ''}
+                                </span>
+                              )}
                             </div>
 
                             <p className="text-xs text-slate-800 dark:text-slate-100">
@@ -1142,103 +1675,118 @@ export function ConsultasDashboard({
                   </div>
 
                   {estaAbierto && (
-                  <div className="border-t border-slate-200 dark:border-slate-700 divide-y divide-slate-200/80 dark:divide-slate-700/80 bg-slate-50/50 dark:bg-slate-900/40">
-                    {listaPaciente.map((c, idx) => {
-                      const meta = ESTADO_META[c.status] ?? ESTADO_META.COMPLETADA
-                      const planItem = construirResumenSeguimiento(c)
-                      return (
-                        <div
-                          key={c.id}
-                          className="px-4 py-3 flex flex-col md:flex-row md:items-start justify-between gap-3"
-                        >
-                          <div className="min-w-0 space-y-1 flex-1">
-                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                              <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">
-                                #{idx + 1} · {fmtFechaHora(c.consultationDate)}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-semibold text-teal-700 dark:text-teal-300">
-                                {c.consultationType || 'Consulta general'}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>{c.visitType}</span>
-                              <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${meta.clase}`}>
-                                {meta.label}
-                              </span>
+                    <div className="border-t border-slate-200 dark:border-slate-700 divide-y divide-slate-200/80 dark:divide-slate-700/80 bg-slate-50/50 dark:bg-slate-900/40">
+                      {listaPaciente.map(({ consulta: c, visitNumber }) => {
+                        const meta = ESTADO_META[c.status] ?? ESTADO_META.COMPLETADA
+                        const planItem = construirResumenSeguimiento(c, esPsiquiatria)
+                        const estadoTexto = esPsiquiatria && meta.labelPsiquiatria ? meta.labelPsiquiatria : meta.label
+                        return (
+                          <div
+                            key={c.id}
+                            className="px-4 py-3 flex flex-col md:flex-row md:items-start justify-between gap-3"
+                          >
+                            <div className="min-w-0 space-y-1 flex-1">
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">
+                                  #{visitNumber} · {fmtFechaHora(c.consultationDate)}
+                                </span>
+                                {!esPsiquiatria && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-semibold text-teal-700 dark:text-teal-300">
+                                      {c.consultationType || 'Consulta general'}
+                                    </span>
+                                  </>
+                                )}
+                                <span aria-hidden="true">·</span>
+                                <span>{c.visitType}</span>
+                                <span
+                                  className={`px-2 py-0.5 rounded border text-[10px] font-bold ${meta.clase}`}
+                                >
+                                  {estadoTexto}
+                                </span>
+                              </div>
+
+                              {!esPsiquiatria && (
+                                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                                  <strong>Médico que lo vio:</strong>{' '}
+                                  {c.doctorName || 'Sin asignar'}
+                                  {c.doctorRole ? ` (${etiquetaRolClinico(c.doctorRole)})` : ''}
+                                </p>
+                              )}
+
+                              <p className="text-xs text-slate-800 dark:text-slate-100">
+                                <strong className="text-emerald-700 dark:text-emerald-400">DX:</strong>{' '}
+                                {c.diagnosis?.trim() || 'Sin diagnóstico registrado'}
+                              </p>
+
+                              <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
+                                <strong className="text-teal-700 dark:text-teal-400">
+                                  Plan de seguimiento:
+                                </strong>{' '}
+                                {planItem || 'Sin plan de seguimiento registrado'}
+                              </p>
+
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                <strong>Motivo:</strong> {c.chiefComplaint}
+                              </p>
+                              {!esPsiquiatria && c.updatedByName && (
+                                <p className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                                  Última modif.: {c.updatedByName}
+                                  {c.updatedByRole
+                                    ? ` (${etiquetaRolClinico(c.updatedByRole)})`
+                                    : ''}{' '}
+                                  · {fmtFechaHora(c.updatedAt)}
+                                </p>
+                              )}
                             </div>
 
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                              <strong>Médico que lo vio:</strong>{' '}
-                              {c.doctorName || 'Sin asignar'}
-                              {c.doctorRole ? ` (${etiquetaRolClinico(c.doctorRole)})` : ''}
-                            </p>
-
-                            <p className="text-xs text-slate-800 dark:text-slate-100">
-                              <strong className="text-emerald-700 dark:text-emerald-400">DX:</strong>{' '}
-                              {c.diagnosis?.trim() || 'Sin diagnóstico registrado'}
-                            </p>
-
-                            <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap">
-                              <strong className="text-teal-700 dark:text-teal-400">
-                                Plan de seguimiento:
-                              </strong>{' '}
-                              {planItem || 'Sin plan de seguimiento registrado'}
-                            </p>
-
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              <strong>Motivo:</strong> {c.chiefComplaint}
-                            </p>
-                            {c.updatedByName && (
-                              <p className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
-                                Última modif.: {c.updatedByName}
-                                {c.updatedByRole ? ` (${etiquetaRolClinico(c.updatedByRole)})` : ''} · {fmtFechaHora(c.updatedAt)}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {puedeRegistrar && !suscripcionBloqueada && c.status !== 'CANCELADA' && (
-                              <select
-                                aria-label="Cambiar tipo de consulta o estatus"
-                                disabled={actualizandoId === c.id}
-                                value={c.consultationType || 'Consulta general'}
-                                onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
-                                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
-                              >
-                                {!TIPOS_CONSULTA_EXTERNA.includes(
-                                  c.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-                                ) && (
-                                  <option value={c.consultationType}>{c.consultationType}</option>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {!esPsiquiatria &&
+                                puedeRegistrar &&
+                                !suscripcionBloqueada &&
+                                c.status !== 'CANCELADA' && (
+                                  <select
+                                    aria-label="Cambiar tipo de consulta o estatus"
+                                    disabled={actualizandoId === c.id}
+                                    value={c.consultationType || 'Consulta general'}
+                                    onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
+                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
+                                  >
+                                    {!TIPOS_CONSULTA_EXTERNA.includes(
+                                      c.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
+                                    ) && (
+                                      <option value={c.consultationType}>{c.consultationType}</option>
+                                    )}
+                                    {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                                      <option key={tipo} value={tipo}>
+                                        {tipo}
+                                      </option>
+                                    ))}
+                                  </select>
                                 )}
-                                {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
-                                  <option key={tipo} value={tipo}>
-                                    {tipo}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                            <Link
-                              href={`/dashboard/consultas/${c.id}`}
-                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white dark:bg-slate-700 dark:hover:bg-slate-600 whitespace-nowrap"
-                            >
-                              Ver expediente →
-                            </Link>
-                            {puedeRegistrar && !suscripcionBloqueada && (
-                              <button
-                                type="button"
-                                onClick={() => abrirNuevaVisitaConCopia(patient.id, c)}
-                                title="Abre nueva visita copiando únicamente datos del paciente, antecedentes y antropometría"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 cursor-pointer whitespace-nowrap"
+                              <Link
+                                href={`/dashboard/consultas/${c.id}`}
+                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white dark:bg-slate-700 dark:hover:bg-slate-600 whitespace-nowrap"
                               >
-                                <ClipboardCopy className="w-3 h-3" />
-                                <span>+ Nueva visita</span>
-                              </button>
-                            )}
+                                {esPsiquiatria ? 'Ver / Editar expediente →' : 'Ver expediente →'}
+                              </Link>
+                              {puedeRegistrar && !suscripcionBloqueada && (
+                                <button
+                                  type="button"
+                                  onClick={() => abrirNuevaVisitaConCopia(patient.id, c)}
+                                  title="Abre nueva visita copiando únicamente datos del paciente, antecedentes y antropometría"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 cursor-pointer whitespace-nowrap"
+                                >
+                                  <ClipboardCopy className="w-3 h-3" />
+                                  <span>+ Nueva visita</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                        )
+                      })}
+                    </div>
                   )}
                 </div>
               )
@@ -1247,14 +1795,14 @@ export function ConsultasDashboard({
         </div>
       </details>
 
-      {historialActividad.length > 0 && (
+      {!esPsiquiatria && historialActividad.length > 0 && (
         <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
           <summary className="list-none cursor-pointer px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50/70 dark:hover:bg-slate-700/30 [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
               <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
               <History className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>
-                Historial reciente de modificaciones · Consultas Externas ({historialActividad.length})
+                Historial reciente de modificaciones · Consulta de Nefrología ({historialActividad.length})
               </span>
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 group-open:hidden">

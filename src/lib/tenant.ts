@@ -1,5 +1,6 @@
 import { obtenerSesionSegura } from '@/auth'
 import { prisma } from '@/lib/prisma'
+import { asegurarEnumPsiquiatria, esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import type { BillingMode, InterfaceMode, PlanStatus, Prisma, Residency, User } from '@/generated/prisma'
 
 const DIAS_GRACIA = 5
@@ -377,8 +378,22 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
 
   if (!user || !user.isActive) return null
 
+  const normalizarModoResidencia = async (res: Residency): Promise<Residency> => {
+    if (res.interfaceMode === 'CONSULTAS' && esResidenciaPsiquiatria(res)) {
+      await asegurarEnumPsiquiatria()
+      await prisma.residency
+        .update({
+          where: { id: res.id },
+          data: { interfaceMode: 'PSIQUIATRIA' },
+        })
+        .catch(() => null)
+      return { ...res, interfaceMode: 'PSIQUIATRIA' }
+    }
+    return res
+  }
+
   if (user.role === 'SUPERADMIN') {
-    const residency = user.residency ?? null
+    const residency = user.residency ? await normalizarModoResidencia(user.residency) : null
     return {
       user,
       residency,
@@ -395,6 +410,8 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
       where: { id: user.id },
       data: { residencyId: residency.id },
     })
+  } else {
+    residency = await normalizarModoResidencia(residency)
   }
 
   return {

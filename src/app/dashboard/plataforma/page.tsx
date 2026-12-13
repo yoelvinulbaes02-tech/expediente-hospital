@@ -932,7 +932,8 @@ export default async function PlataformaPage({
                 defaultValue="CONSULTAS"
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
               >
-                <option value="CONSULTAS">Interfaz de Consultas (Ambulatorio)</option>
+                <option value="CONSULTAS">Consulta de Nefrología (Ambulatorio)</option>
+                <option value="PSIQUIATRIA">Psiquiatría (Consulta Individual)</option>
                 <option value="HOSPITALIZACION">Interfaz de Hospitalización / Nefrología</option>
                 <option value="MEDICINA_INTERNA">Interfaz de Medicina Interna (Hospitalización)</option>
                 <option value="CIRUGIA">Interfaz de Cirugía (Quirúrgico y Curas)</option>
@@ -1194,7 +1195,7 @@ export default async function PlataformaPage({
                       )}
                       <p>Pacientes: {r._count.patients}</p>
                       <p>
-                        {r.interfaceMode === 'CONSULTAS'
+                        {r.interfaceMode === 'CONSULTAS' || r.interfaceMode === 'PSIQUIATRIA'
                           ? `Consultas: ${r._count.consultations}`
                           : r.interfaceMode === 'HEMODIALISIS'
                             ? `Unidad Hemodiálisis`
@@ -1224,7 +1225,8 @@ export default async function PlataformaPage({
                           <option value="HEMATOLOGIA">Hematología</option>
                           <option value="HEMODIALISIS">Hemodiálisis (Ambulatoria)</option>
                           <option value="CARDIOLOGIA">Cardiología</option>
-                          <option value="CONSULTAS">Consultas Externas</option>
+                          <option value="CONSULTAS">Consulta de Nefrología</option>
+                          <option value="PSIQUIATRIA">Psiquiatría</option>
                         </select>
                         <select
                           name="billingMode"

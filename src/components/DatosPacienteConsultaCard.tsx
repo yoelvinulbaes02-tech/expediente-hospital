@@ -27,6 +27,7 @@ type Props = {
     doctorRole: string | null
     estadoLabel: string
   }
+  ocultarAutoria?: boolean
 }
 
 export function DatosPacienteConsultaCard({
@@ -35,6 +36,7 @@ export function DatosPacienteConsultaCard({
   puedeEditarFechaRegistro,
   paciente,
   registro,
+  ocultarAutoria = false,
 }: Props) {
   const router = useRouter()
   const [editando, setEditando] = useState(false)
@@ -314,11 +316,13 @@ export function DatosPacienteConsultaCard({
           <p className="tabular-nums">
             <strong>Fecha y hora:</strong> {registro.consultationDateLabel}
           </p>
-          <p>
-            <strong>Médico / Firma:</strong>{' '}
-            {registro.doctorName || 'Por asignar'}
-            {registro.doctorRole ? ` (${etiquetaRolClinico(registro.doctorRole)})` : ''}
-          </p>
+          {!ocultarAutoria && (
+            <p>
+              <strong>Médico / Firma:</strong>{' '}
+              {registro.doctorName || 'Por asignar'}
+              {registro.doctorRole ? ` (${etiquetaRolClinico(registro.doctorRole)})` : ''}
+            </p>
+          )}
           <p>
             <strong>Estado:</strong> {registro.estadoLabel}
           </p>

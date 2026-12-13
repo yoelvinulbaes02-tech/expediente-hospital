@@ -3,11 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, ChevronDown, ClipboardCopy, Lock, Pencil, PlusCircle } from 'lucide-react'
+import {
+  CalendarClock,
+  Check,
+  ChevronDown,
+  ClipboardCopy,
+  Lock,
+  Pencil,
+  PlusCircle,
+} from 'lucide-react'
 import {
   TIPOS_CONSULTA_EXTERNA,
   type ConsultaImagingData,
+  type ConsultaLabReportItem,
   type ConsultaLabsData,
+  type ConsultaStudyReportItem,
   type HistorialVisitaResumen,
   type MapaMetaSecciones,
   type SeccionAutorMeta,
@@ -23,6 +33,8 @@ import {
   guardarConsultaClinica,
   iniciarNuevaAtencionConsulta,
 } from '@/app/dashboard/consultas/actions'
+import { ConsultaLaboratoriosPanel } from '@/components/ConsultaLaboratoriosPanel'
+import { ConsultaEstudiosPanel } from '@/components/ConsultaEstudiosPanel'
 
 type ConsultaEditable = {
   id: string
@@ -88,6 +100,30 @@ function fmtHora(iso: string) {
   })
 }
 
+function fmtProximaCitaDisplay(val: string): string {
+  const s = val.trim()
+  if (!s) return ''
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) {
+    const d = new Date(`${s}:00-04:00`)
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleString('es-DO', {
+        timeZone: 'America/Santo_Domingo',
+        weekday: 'short',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    }
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, d] = s.split('-')
+    return `${d}/${m}/${y}`
+  }
+  return s
+}
+
 function AcapiteClinico({
   titulo,
   meta,
@@ -97,6 +133,8 @@ function AcapiteClinico({
   onToggleEditar,
   bloqueadoPorAutoria,
   autorNotas,
+  ocultarAutoria = false,
+  ocultarBotonEditar = false,
   badgeExtra,
   children,
 }: {
@@ -105,9 +143,11 @@ function AcapiteClinico({
   abiertoPorDefecto?: boolean
   puedeEditar: boolean
   editando: boolean
-  onToggleEditar: () => void
+  onToggleEditar?: () => void
   bloqueadoPorAutoria: boolean
   autorNotas?: string | null
+  ocultarAutoria?: boolean
+  ocultarBotonEditar?: boolean
   badgeExtra?: React.ReactNode
   children: React.ReactNode
 }) {
@@ -133,7 +173,7 @@ function AcapiteClinico({
         </button>
 
         <div className="flex flex-wrap items-center gap-2 ml-auto">
-          {meta && (
+          {!ocultarAutoria && meta && (
             <span className="inline-flex flex-wrap items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
               <span>✍️ Modificado por:</span>
               <strong className="text-slate-700 dark:text-slate-200">{meta.byName}</strong>
@@ -150,14 +190,20 @@ function AcapiteClinico({
 
           {bloqueadoPorAutoria ? (
             <span
-              title={`Solo lectura: pertenece a ${autorNotas || 'otro médico'}`}
+              title={
+                ocultarAutoria
+                  ? 'Solo lectura'
+                  : `Solo lectura: pertenece a ${autorNotas || 'otro médico'}`
+              }
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[10px] font-bold text-amber-800 dark:text-amber-300 print:hidden"
             >
               <Lock className="w-3 h-3" />
               <span>Solo lectura</span>
             </span>
           ) : (
-            puedeEditar && (
+            puedeEditar &&
+            !ocultarBotonEditar &&
+            onToggleEditar && (
               <button
                 type="button"
                 onClick={() => {
@@ -209,6 +255,7 @@ export function FormularioConsultaClinica({
   actualParaRetorno,
   metaSeccionesInicial = {},
   usuarioActual,
+  esPsiquiatria = false,
 }: {
   consulta: ConsultaEditable
   puedeEditar: boolean
@@ -220,11 +267,14 @@ export function FormularioConsultaClinica({
   actualParaRetorno?: string
   metaSeccionesInicial?: MapaMetaSecciones
   usuarioActual: { fullName: string; role: string }
+  esPsiquiatria?: boolean
 }) {
   const router = useRouter()
 
   const [form, setForm] = useState<FormState>({
-    consultationType: consulta.consultationType || 'Consulta general',
+    consultationType: esPsiquiatria
+      ? 'Psiquiatría'
+      : consulta.consultationType || 'Consulta general',
     visitType: consulta.visitType,
     nextAppointment: consulta.nextAppointment ?? '',
     chiefComplaint: consulta.chiefComplaint,
@@ -244,8 +294,15 @@ export function FormularioConsultaClinica({
     notes: consulta.notes ?? '',
   })
 
+  const esConsultaCerradaBloqueante =
+    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPsiquiatria)
+  const camposActualesEditables =
+    puedeEditar && !esConsultaCerradaBloqueante && !bloqueadoPorAutoria
+
   const [metaSecciones, setMetaSecciones] = useState<MapaMetaSecciones>(metaSeccionesInicial)
-  const [editandoSeccion, setEditandoSeccion] = useState<Record<SeccionConsultaKey, boolean>>({
+  const [editandoSeccion, setEditandoSeccion] = useState<
+    Record<SeccionConsultaKey | 'proximaCita', boolean>
+  >({
     antropometria: false,
     signos: false,
     motivo: false,
@@ -253,28 +310,28 @@ export function FormularioConsultaClinica({
     examen: false,
     diagnostico: false,
     receta: false,
-    laboratorio: false,
+    laboratorio: !esPsiquiatria && camposActualesEditables,
     imagenes: false,
     notas: false,
+    proximaCita: false,
   })
 
   const [estadoGuardado, setEstadoGuardado] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [ultimaHoraGuardado, setUltimaHoraGuardado] = useState<string | null>(null)
   const [finalizando, setFinalizando] = useState(false)
+  const [guardandoCambios, setGuardandoCambios] = useState(false)
   const [creandoNueva, setCreandoNueva] = useState(false)
   const [cambiandoTipo, setCambiandoTipo] = useState(false)
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
 
+  // Orden cronológico ascendente para que #1 sea la primera visita / ingreso más antiguo
   const visitasPrevias = [...historialVisitas]
     .filter((v) => v.id !== consulta.id)
-    .sort((a, b) => new Date(b.consultationDate).getTime() - new Date(a.consultationDate).getTime())
+    .sort((a, b) => new Date(a.consultationDate).getTime() - new Date(b.consultationDate).getTime())
 
   const [visitaSeleccionadaId, setVisitaSeleccionadaId] = useState<string>(
-    visitasPrevias[0]?.id ?? ''
+    visitasPrevias[visitasPrevias.length - 1]?.id ?? ''
   )
-
-  const esConsultaCerrada = consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA'
-  const camposActualesEditables = puedeEditar && !esConsultaCerrada && !bloqueadoPorAutoria
 
   const formRef = useRef(form)
   const dirtyRef = useRef(false)
@@ -344,7 +401,7 @@ export function FormularioConsultaClinica({
         const ahoraIso = json.savedAtIso ?? new Date().toISOString()
         setEstadoGuardado('saved')
         setUltimaHoraGuardado(ahoraIso)
-        if (json.changedSections && json.changedSections.length > 0) {
+        if (!esPsiquiatria && json.changedSections && json.changedSections.length > 0) {
           const nuevaMeta: SeccionAutorMeta = {
             byName: json.authorName ?? usuarioActual.fullName,
             byRole: json.authorRole ?? usuarioActual.role,
@@ -363,7 +420,7 @@ export function FormularioConsultaClinica({
         if (mountedRef.current) setEstadoGuardado('idle')
       }
     },
-    [camposActualesEditables, consulta.id, usuarioActual.fullName, usuarioActual.role]
+    [camposActualesEditables, consulta.id, esPsiquiatria, usuarioActual.fullName, usuarioActual.role]
   )
 
   useEffect(() => {
@@ -389,6 +446,13 @@ export function FormularioConsultaClinica({
     }
   }, [camposActualesEditables, ejecutarAutosave])
 
+  const programarAutosave = (delayMs = 700) => {
+    if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => {
+      void ejecutarAutosave(false)
+    }, delayMs)
+  }
+
   const actualizarCampo = <K extends keyof FormState>(campo: K, valor: FormState[K]) => {
     if (!camposActualesEditables) return
     dirtyRef.current = true
@@ -398,14 +462,13 @@ export function FormularioConsultaClinica({
       formRef.current = next
       return next
     })
-
-    if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => {
-      void ejecutarAutosave(false)
-    }, 700)
+    programarAutosave(700)
   }
 
-  const actualizarLab = <K extends keyof ConsultaLabsData>(campo: K, valor: string) => {
+  const actualizarLab = <K extends Exclude<keyof ConsultaLabsData, 'reports'>>(
+    campo: K,
+    valor: string
+  ) => {
     if (!camposActualesEditables) return
     dirtyRef.current = true
     setFeedback(null)
@@ -414,30 +477,34 @@ export function FormularioConsultaClinica({
       formRef.current = next
       return next
     })
-
-    if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => {
-      void ejecutarAutosave(false)
-    }, 700)
+    programarAutosave(700)
   }
 
-  const actualizarImagen = <K extends keyof ConsultaImagingData>(campo: K, valor: string) => {
+  const actualizarLabReports = (reports: ConsultaLabReportItem[]) => {
     if (!camposActualesEditables) return
     dirtyRef.current = true
     setFeedback(null)
     setForm((prev) => {
-      const next = { ...prev, imaging: { ...prev.imaging, [campo]: valor } }
+      const next = { ...prev, labs: { ...prev.labs, reports } }
       formRef.current = next
       return next
     })
-
-    if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => {
-      void ejecutarAutosave(false)
-    }, 700)
+    programarAutosave(120)
   }
 
-  const toggleSeccion = async (sec: SeccionConsultaKey) => {
+  const actualizarEstudiosImagen = (studies: ConsultaStudyReportItem[]) => {
+    if (!camposActualesEditables) return
+    dirtyRef.current = true
+    setFeedback(null)
+    setForm((prev) => {
+      const next = { ...prev, imaging: { ...prev.imaging, studies } }
+      formRef.current = next
+      return next
+    })
+    programarAutosave(120)
+  }
+
+  const toggleSeccion = async (sec: SeccionConsultaKey | 'proximaCita') => {
     if (!camposActualesEditables) return
     const estabaEditando = editandoSeccion[sec]
     if (estabaEditando && dirtyRef.current) {
@@ -454,7 +521,7 @@ export function FormularioConsultaClinica({
     if (origen.weight === null && origen.heightCm === null) {
       setFeedback({
         tipo: 'error',
-        texto: `La visita del ${fmtFechaHora(origen.consultationDate)} no tiene peso ni talla registrados.`,
+        texto: `La visita seleccionada no tiene peso ni talla registrados.`,
       })
       return
     }
@@ -473,11 +540,9 @@ export function FormularioConsultaClinica({
     setEditandoSeccion((prev) => ({ ...prev, antropometria: true }))
     setFeedback({
       tipo: 'ok',
-      texto: `Datos antropométricos copiados de la visita del ${fmtFechaHora(origen.consultationDate)}. Puedes modificarlos si es necesario.`,
+      texto: `Datos antropométricos copiados de la visita seleccionada. Puedes modificarlos si es necesario.`,
     })
-    setTimeout(() => {
-      void ejecutarAutosave(false)
-    }, 80)
+    programarAutosave(80)
   }
 
   const handleFinalizarConsulta = async () => {
@@ -494,7 +559,7 @@ export function FormularioConsultaClinica({
       const fd = new FormData()
       fd.set('consultationId', consulta.id)
       fd.set('accion', 'finalizar')
-      fd.set('consultationType', actual.consultationType)
+      fd.set('consultationType', esPsiquiatria ? 'Psiquiatría' : actual.consultationType)
       fd.set('visitType', actual.visitType)
       fd.set('nextAppointment', actual.nextAppointment)
       fd.set('chiefComplaint', actual.chiefComplaint)
@@ -526,6 +591,23 @@ export function FormularioConsultaClinica({
     }
   }
 
+  const handleGuardarEdicionAbierta = async () => {
+    if (!camposActualesEditables) return
+    setGuardandoCambios(true)
+    setFeedback(null)
+    try {
+      dirtyRef.current = true
+      await ejecutarAutosave(false)
+      setFeedback({
+        tipo: 'ok',
+        texto: 'Cambios guardados. Este expediente permanece editable cuando lo necesites.',
+      })
+      router.refresh()
+    } finally {
+      setGuardandoCambios(false)
+    }
+  }
+
   const handleIniciarNuevaAtencion = async () => {
     setCreandoNueva(true)
     setFeedback(null)
@@ -543,6 +625,7 @@ export function FormularioConsultaClinica({
   }
 
   const handleCambiarTipoRapido = async (nuevoTipo: string) => {
+    if (esPsiquiatria) return
     if (camposActualesEditables) {
       actualizarCampo('consultationType', nuevoTipo)
       return
@@ -592,14 +675,17 @@ export function FormularioConsultaClinica({
       <p className="text-xs text-slate-400 italic">{vacio}</p>
     )
 
+  const reportesLabCount = form.labs.reports?.length ?? 0
+  const estudiosImagenCount = form.imaging.studies?.length ?? 0
+
   return (
     <div className="space-y-4">
-      {/* BANNER SUPERIOR PARA ABRIR UNA NUEVA VISITA HEREDANDO DATOS DEL PACIENTE, ANTECEDENTES Y ANTROPOMETRÍA */}
-      {puedeCrearNuevaAtencion && (esConsultaCerrada || bloqueadoPorAutoria) && (
+      {/* BANNER SUPERIOR PARA ABRIR UNA NUEVA VISITA HEREDANDO DATOS BASE */}
+      {puedeCrearNuevaAtencion && (esConsultaCerradaBloqueante || bloqueadoPorAutoria) && (
         <div className="bg-white dark:bg-slate-800 border border-teal-200 dark:border-teal-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="space-y-0.5">
             <p className="text-xs font-bold text-teal-800 dark:text-teal-300">
-              {bloqueadoPorAutoria
+              {bloqueadoPorAutoria && !esPsiquiatria
                 ? `Consulta de ${autorNotas || 'otro médico'} · Protegida (solo lectura)`
                 : 'Expediente cerrado y archivado · Registro histórico intacto'}
             </p>
@@ -621,6 +707,32 @@ export function FormularioConsultaClinica({
         </div>
       )}
 
+      {/* EN PSIQUIATRÍA, EXPEDIENTE ARCHIVADO SIGUE EDITABLE Y PERMITE ABRIR NUEVA VISITA SI REGRESA */}
+      {esPsiquiatria &&
+        puedeCrearNuevaAtencion &&
+        consulta.status === 'COMPLETADA' &&
+        !bloqueadoPorAutoria && (
+          <div className="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                Expediente archivado · Editable en cualquier momento
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                Puedes editar este mismo expediente o crear una nueva visita si deseas abrir otra sesión separada.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={creandoNueva}
+              onClick={handleIniciarNuevaAtencion}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shrink-0 disabled:opacity-50"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>{creandoNueva ? 'Creando...' : '+ Nueva visita'}</span>
+            </button>
+          </div>
+        )}
+
       {/* BARRA PARA TRAER ÚNICAMENTE ANTROPOMETRÍA (PESO / TALLA) DE UNA VISITA ANTERIOR */}
       {camposActualesEditables && visitasPrevias.length > 0 && (
         <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 flex flex-wrap items-center gap-2.5 print:hidden">
@@ -636,8 +748,8 @@ export function FormularioConsultaClinica({
               <option key={v.id} value={v.id}>
                 #{idx + 1} · {fmtFechaHora(v.consultationDate)} ·{' '}
                 {v.weight !== null ? `${v.weight} ${v.weightUnit ?? 'kg'}` : 'Sin peso'} /{' '}
-                {v.heightCm !== null ? `${v.heightCm} cm` : 'Sin talla'} ·{' '}
-                {v.doctorName || 'Sin médico'}
+                {v.heightCm !== null ? `${v.heightCm} cm` : 'Sin talla'}
+                {!esPsiquiatria ? ` · ${v.doctorName || 'Sin médico'}` : ''}
               </option>
             ))}
           </select>
@@ -664,7 +776,7 @@ export function FormularioConsultaClinica({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              Ficha Clínica de Consulta
+              {esPsiquiatria ? 'Historia Clínica Psiquiátrica' : 'Ficha Clínica de Consulta'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {camposActualesEditables
@@ -684,7 +796,7 @@ export function FormularioConsultaClinica({
               >
                 {estadoGuardado === 'saving'
                   ? 'Guardando...'
-                  : ultimaHoraGuardado
+                  : !esPsiquiatria && ultimaHoraGuardado
                     ? `✓ Guardado automático · ${fmtHora(ultimaHoraGuardado)}`
                     : '✓ Guardado automático activo'}
               </span>
@@ -692,43 +804,43 @@ export function FormularioConsultaClinica({
           </div>
         </div>
 
-        {/* CAMBIO RÁPIDO DE TIPO DE CONSULTA / ESTATUS (EJ. PRE-DIÁLISIS -> HEMODIÁLISIS) */}
-        <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 print:hidden">
-          <div>
-            <p className="text-xs font-bold text-teal-900 dark:text-teal-200">
-              Tipo de consulta / Estatus del paciente
-            </p>
-            <p className="text-[11px] text-slate-600 dark:text-slate-300">
-              Modificable en cualquier momento de la evolución (ej. de Consulta general a Psiquiatría).
-            </p>
+        {/* CAMBIO RÁPIDO DE TIPO DE CONSULTA / ESTATUS (SOLO NEFROLOGÍA) */}
+        {!esPsiquiatria && (
+          <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 print:hidden">
+            <div>
+              <p className="text-xs font-bold text-teal-900 dark:text-teal-200">
+                Tipo de consulta / Estatus del paciente
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                Modificable en cualquier momento de la evolución (ej. de Pre-diálisis a Hemodiálisis).
+              </p>
+            </div>
+            {camposActualesEditables || puedeCambiarTipo ? (
+              <select
+                aria-label="Tipo de consulta o estatus del paciente"
+                disabled={cambiandoTipo}
+                value={form.consultationType}
+                onChange={(e) => void handleCambiarTipoRapido(e.target.value)}
+                className="px-3 py-1.5 border border-teal-300 dark:border-teal-700 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
+              >
+                {!TIPOS_CONSULTA_EXTERNA.includes(
+                  form.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
+                ) && <option value={form.consultationType}>{form.consultationType}</option>}
+                {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                  <option key={tipo} value={tipo}>
+                    {tipo}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 text-xs font-bold text-teal-800 dark:text-teal-300">
+                {form.consultationType || 'Consulta general'}
+              </span>
+            )}
           </div>
-          {camposActualesEditables || puedeCambiarTipo ? (
-            <select
-              aria-label="Tipo de consulta o estatus del paciente"
-              disabled={cambiandoTipo}
-              value={form.consultationType}
-              onChange={(e) => void handleCambiarTipoRapido(e.target.value)}
-              className="px-3 py-1.5 border border-teal-300 dark:border-teal-700 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
-            >
-              {!TIPOS_CONSULTA_EXTERNA.includes(
-                form.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-              ) && (
-                <option value={form.consultationType}>{form.consultationType}</option>
-              )}
-              {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
-                <option key={tipo} value={tipo}>
-                  {tipo}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 text-xs font-bold text-teal-800 dark:text-teal-300">
-              {form.consultationType || 'Consulta general'}
-            </span>
-          )}
-        </div>
+        )}
 
-        {bloqueadoPorAutoria && (
+        {bloqueadoPorAutoria && !esPsiquiatria && (
           <div className="px-4 py-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs font-medium print:hidden">
             Las notas de esta consulta pertenecen a <strong>{autorNotas || 'su médico autor'}</strong>. No es posible modificar lo que otro doctor registró en consulta.
           </div>
@@ -746,15 +858,143 @@ export function FormularioConsultaClinica({
           </div>
         )}
 
-        {/* 1. DATOS ANTROPOMÉTRICOS (SE COPIAN DE VISITA ANTERIOR Y SON MODIFICABLES) */}
+        {/* 1. TIPO DE CONSULTA, VISITA Y MOTIVO (SIEMPRE DE PRIMERO) */}
+        <AcapiteClinico
+          titulo={esPsiquiatria ? 'Visita y Motivo de Consulta' : 'Tipo de Consulta, Visita y Motivo'}
+          meta={esPsiquiatria ? null : metaSecciones.motivo}
+          abiertoPorDefecto
+          puedeEditar={camposActualesEditables}
+          editando={editandoSeccion.motivo}
+          onToggleEditar={() => void toggleSeccion('motivo')}
+          bloqueadoPorAutoria={bloqueadoPorAutoria}
+          autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
+        >
+          {editandoSeccion.motivo && camposActualesEditables ? (
+            <div className="space-y-3">
+              {esPsiquiatria ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Tipo de Visita
+                  </label>
+                  <select
+                    value={form.visitType}
+                    onChange={(e) => actualizarCampo('visitType', e.target.value)}
+                    onBlur={() => void ejecutarAutosave(false)}
+                    className="w-full sm:w-72 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  >
+                    <option value="Primera vez">Primera vez</option>
+                    <option value="Seguimiento">Seguimiento</option>
+                    <option value="Control de resultados">Control de resultados</option>
+                    <option value="Interconsulta / Crisis">Interconsulta / Crisis</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      Tipo de Consulta
+                    </label>
+                    <select
+                      value={form.consultationType}
+                      onChange={(e) => actualizarCampo('consultationType', e.target.value)}
+                      onBlur={() => void ejecutarAutosave(false)}
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    >
+                      {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                        <option key={tipo} value={tipo}>
+                          {tipo}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      Tipo de Visita
+                    </label>
+                    <select
+                      value={form.visitType}
+                      onChange={(e) => actualizarCampo('visitType', e.target.value)}
+                      onBlur={() => void ejecutarAutosave(false)}
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    >
+                      <option value="Primera vez">Primera vez</option>
+                      <option value="Seguimiento">Seguimiento</option>
+                      <option value="Control de resultados">Control de resultados</option>
+                      <option value="Urgencia ambulatoria">Urgencia ambulatoria</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                      Próxima Cita (Opcional)
+                    </label>
+                    <input
+                      type="date"
+                      value={form.nextAppointment}
+                      onChange={(e) => actualizarCampo('nextAppointment', e.target.value)}
+                      onBlur={() => void ejecutarAutosave(false)}
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  Motivo de Consulta *
+                </label>
+                <input
+                  value={form.chiefComplaint}
+                  onChange={(e) => actualizarCampo('chiefComplaint', e.target.value)}
+                  onBlur={() => void ejecutarAutosave(false)}
+                  required
+                  placeholder={
+                    esPsiquiatria
+                      ? 'Ej. Insomnio persistente, ansiedad, seguimiento de tratamiento...'
+                      : 'Motivo principal de la consulta...'
+                  }
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-1.5 text-sm text-slate-800 dark:text-slate-100">
+              <div className="flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
+                {!esPsiquiatria && (
+                  <span>
+                    Tipo de consulta:{' '}
+                    <strong className="text-teal-700 dark:text-teal-300">
+                      {form.consultationType || 'Consulta general'}
+                    </strong>
+                  </span>
+                )}
+                <span>
+                  Visita: <strong className="text-slate-800 dark:text-slate-200">{form.visitType}</strong>
+                </span>
+                {!esPsiquiatria && form.nextAppointment && (
+                  <span>
+                    Próxima cita:{' '}
+                    <strong className="text-slate-800 dark:text-slate-200 tabular-nums">
+                      {fmtProximaCitaDisplay(form.nextAppointment)}
+                    </strong>
+                  </span>
+                )}
+              </div>
+              <p className="font-medium">{form.chiefComplaint || 'Sin motivo registrado'}</p>
+            </div>
+          )}
+        </AcapiteClinico>
+
+        {/* 2. DATOS ANTROPOMÉTRICOS */}
         <AcapiteClinico
           titulo="Datos Antropométricos"
-          meta={metaSecciones.antropometria}
+          meta={esPsiquiatria ? null : metaSecciones.antropometria}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.antropometria}
           onToggleEditar={() => void toggleSeccion('antropometria')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
           badgeExtra={
             imc ? (
               <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
@@ -837,15 +1077,83 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 2. SIGNOS VITALES DE ESTA CONSULTA */}
+        {/* 3. ENFERMEDAD ACTUAL / ANAMNESIS */}
+        <AcapiteClinico
+          titulo={
+            esPsiquiatria
+              ? 'Historia de la Enfermedad Actual / Anamnesis'
+              : 'Enfermedad Actual / Anamnesis'
+          }
+          meta={esPsiquiatria ? null : metaSecciones.enfermedad}
+          puedeEditar={camposActualesEditables}
+          editando={editandoSeccion.enfermedad}
+          onToggleEditar={() => void toggleSeccion('enfermedad')}
+          bloqueadoPorAutoria={bloqueadoPorAutoria}
+          autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
+        >
+          {editandoSeccion.enfermedad && camposActualesEditables ? (
+            <textarea
+              rows={4}
+              autoFocus
+              value={form.historyIllness}
+              onChange={(e) => actualizarCampo('historyIllness', e.target.value)}
+              onBlur={() => void ejecutarAutosave(false)}
+              placeholder={
+                esPsiquiatria
+                  ? 'Evolución del cuadro clínico, desencadenantes, patrón del sueño, apetito, adherencia y respuesta a psicofármacos...'
+                  : 'Inicio, duración, síntomas asociados...'
+              }
+              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+            />
+          ) : (
+            renderTextoLectura(form.historyIllness, 'Sin anamnesis registrada.')
+          )}
+        </AcapiteClinico>
+
+        {/* 4. EXAMEN FÍSICO / EXAMEN MENTAL */}
+        <AcapiteClinico
+          titulo={esPsiquiatria ? 'Examen Mental' : 'Examen Físico'}
+          meta={esPsiquiatria ? null : metaSecciones.examen}
+          puedeEditar={camposActualesEditables}
+          editando={editandoSeccion.examen}
+          onToggleEditar={() => void toggleSeccion('examen')}
+          bloqueadoPorAutoria={bloqueadoPorAutoria}
+          autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
+        >
+          {editandoSeccion.examen && camposActualesEditables ? (
+            <textarea
+              rows={esPsiquiatria ? 5 : 4}
+              autoFocus
+              value={form.physicalExam}
+              onChange={(e) => actualizarCampo('physicalExam', e.target.value)}
+              onBlur={() => void ejecutarAutosave(false)}
+              placeholder={
+                esPsiquiatria
+                  ? 'Aspecto y actitud, conciencia y orientación, atención y memoria, lenguaje, afecto/ánimo, curso y contenido del pensamiento, sensopercepción, juicio e insight, evaluación de riesgo...'
+                  : 'Hallazgos cardiovasculares, respiratorios, abdomen, extremidades...'
+              }
+              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+            />
+          ) : (
+            renderTextoLectura(
+              form.physicalExam,
+              esPsiquiatria ? 'Sin examen mental registrado.' : 'Sin examen físico registrado.'
+            )
+          )}
+        </AcapiteClinico>
+
+        {/* 5. SIGNOS VITALES (DESPUÉS DE EXAMEN FÍSICO / MENTAL) */}
         <AcapiteClinico
           titulo="Signos Vitales"
-          meta={metaSecciones.signos}
+          meta={esPsiquiatria ? null : metaSecciones.signos}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.signos}
           onToggleEditar={() => void toggleSeccion('signos')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
         >
           {editandoSeccion.signos && camposActualesEditables ? (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -932,164 +1240,20 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 2. MOTIVO DE CONSULTA, TIPO DE CONSULTA Y TIPO DE VISITA */}
+        {/* 6. DIAGNÓSTICO */}
         <AcapiteClinico
-          titulo="Tipo de Consulta, Visita y Motivo"
-          meta={metaSecciones.motivo}
-          puedeEditar={camposActualesEditables}
-          editando={editandoSeccion.motivo}
-          onToggleEditar={() => void toggleSeccion('motivo')}
-          bloqueadoPorAutoria={bloqueadoPorAutoria}
-          autorNotas={autorNotas}
-        >
-          {editandoSeccion.motivo && camposActualesEditables ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    Tipo de Consulta
-                  </label>
-                  <select
-                    value={form.consultationType}
-                    onChange={(e) => actualizarCampo('consultationType', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  >
-                    {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
-                      <option key={tipo} value={tipo}>
-                        {tipo}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    Tipo de Visita
-                  </label>
-                  <select
-                    value={form.visitType}
-                    onChange={(e) => actualizarCampo('visitType', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  >
-                    <option value="Primera vez">Primera vez</option>
-                    <option value="Seguimiento">Seguimiento</option>
-                    <option value="Control de resultados">Control de resultados</option>
-                    <option value="Urgencia ambulatoria">Urgencia ambulatoria</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                    Próxima Cita (Opcional)
-                  </label>
-                  <input
-                    type="date"
-                    value={form.nextAppointment}
-                    onChange={(e) => actualizarCampo('nextAppointment', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  Motivo de Consulta *
-                </label>
-                <input
-                  value={form.chiefComplaint}
-                  onChange={(e) => actualizarCampo('chiefComplaint', e.target.value)}
-                  onBlur={() => void ejecutarAutosave(false)}
-                  required
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1.5 text-sm text-slate-800 dark:text-slate-100">
-              <div className="flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
-                <span>
-                  Tipo de consulta:{' '}
-                  <strong className="text-teal-700 dark:text-teal-300">
-                    {form.consultationType || 'Consulta general'}
-                  </strong>
-                </span>
-                <span>
-                  Visita: <strong className="text-slate-800 dark:text-slate-200">{form.visitType}</strong>
-                </span>
-                {form.nextAppointment && (
-                  <span>
-                    Próxima cita:{' '}
-                    <strong className="text-slate-800 dark:text-slate-200 tabular-nums">
-                      {form.nextAppointment}
-                    </strong>
-                  </span>
-                )}
-              </div>
-              <p className="font-medium">{form.chiefComplaint || 'Sin motivo registrado'}</p>
-            </div>
-          )}
-        </AcapiteClinico>
-
-        {/* 3. ENFERMEDAD ACTUAL / ANAMNESIS */}
-        <AcapiteClinico
-          titulo="Enfermedad Actual / Anamnesis"
-          meta={metaSecciones.enfermedad}
-          puedeEditar={camposActualesEditables}
-          editando={editandoSeccion.enfermedad}
-          onToggleEditar={() => void toggleSeccion('enfermedad')}
-          bloqueadoPorAutoria={bloqueadoPorAutoria}
-          autorNotas={autorNotas}
-        >
-          {editandoSeccion.enfermedad && camposActualesEditables ? (
-            <textarea
-              rows={4}
-              autoFocus
-              value={form.historyIllness}
-              onChange={(e) => actualizarCampo('historyIllness', e.target.value)}
-              onBlur={() => void ejecutarAutosave(false)}
-              placeholder="Inicio, duración, síntomas asociados..."
-              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            />
-          ) : (
-            renderTextoLectura(form.historyIllness, 'Sin anamnesis registrada.')
-          )}
-        </AcapiteClinico>
-
-        {/* 4. EXAMEN FÍSICO */}
-        <AcapiteClinico
-          titulo="Examen Físico"
-          meta={metaSecciones.examen}
-          puedeEditar={camposActualesEditables}
-          editando={editandoSeccion.examen}
-          onToggleEditar={() => void toggleSeccion('examen')}
-          bloqueadoPorAutoria={bloqueadoPorAutoria}
-          autorNotas={autorNotas}
-        >
-          {editandoSeccion.examen && camposActualesEditables ? (
-            <textarea
-              rows={4}
-              autoFocus
-              value={form.physicalExam}
-              onChange={(e) => actualizarCampo('physicalExam', e.target.value)}
-              onBlur={() => void ejecutarAutosave(false)}
-              placeholder="Hallazgos cardiovasculares, respiratorios, abdomen, extremidades..."
-              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            />
-          ) : (
-            renderTextoLectura(form.physicalExam, 'Sin examen físico registrado.')
-          )}
-        </AcapiteClinico>
-
-        {/* 5. DIAGNÓSTICO / IMPRESIÓN CLÍNICA */}
-        <AcapiteClinico
-          titulo="Diagnóstico / Impresión Clínica"
-          meta={metaSecciones.diagnostico}
+          titulo={
+            esPsiquiatria
+              ? 'Diagnóstico Psiquiátrico (DSM-5 / CIE-10)'
+              : 'Diagnóstico / Impresión Clínica'
+          }
+          meta={esPsiquiatria ? null : metaSecciones.diagnostico}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.diagnostico}
           onToggleEditar={() => void toggleSeccion('diagnostico')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
         >
           {editandoSeccion.diagnostico && camposActualesEditables ? (
             <input
@@ -1097,7 +1261,11 @@ export function FormularioConsultaClinica({
               value={form.diagnosis}
               onChange={(e) => actualizarCampo('diagnosis', e.target.value)}
               onBlur={() => void ejecutarAutosave(false)}
-              placeholder="Ej. Hipertensión arterial esencial compensada / Diabetes Mellitus tipo 2"
+              placeholder={
+                esPsiquiatria
+                  ? 'Ej. Trastorno depresivo mayor episodio moderado (F32.1) / Trastorno de ansiedad generalizada'
+                  : 'Ej. Hipertensión arterial esencial compensada / Diabetes Mellitus tipo 2'
+              }
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             />
           ) : (
@@ -1105,15 +1273,20 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 6. PLAN TERAPÉUTICO / INDICACIONES */}
+        {/* 7. PLAN TERAPÉUTICO / INDICACIONES */}
         <AcapiteClinico
-          titulo="Plan Terapéutico / Indicaciones"
-          meta={metaSecciones.receta}
+          titulo={
+            esPsiquiatria
+              ? 'Plan Psicofarmacológico y Psicoterapéutico'
+              : 'Plan Terapéutico / Indicaciones'
+          }
+          meta={esPsiquiatria ? null : metaSecciones.receta}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.receta}
           onToggleEditar={() => void toggleSeccion('receta')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
         >
           {editandoSeccion.receta && camposActualesEditables ? (
             <textarea
@@ -1122,7 +1295,11 @@ export function FormularioConsultaClinica({
               value={form.treatmentPlan}
               onChange={(e) => actualizarCampo('treatmentPlan', e.target.value)}
               onBlur={() => void ejecutarAutosave(false)}
-              placeholder={'1. Losartán 50 mg VO cada 24 horas\n2. Medidas higiénico-dietéticas y control de presión arterial'}
+              placeholder={
+                esPsiquiatria
+                  ? '1. Sertralina 50 mg VO cada mañana\n2. Higiene del sueño y psicoterapia de apoyo\n3. Pautas de alarma y control evolutivo'
+                  : '1. Losartán 50 mg VO cada 24 horas\n2. Medidas higiénico-dietéticas y control de presión arterial'
+              }
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             />
           ) : (
@@ -1130,327 +1307,81 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 7. LABORATORIOS */}
+        {/* 8. LABORATORIOS (MISMO FORMATO DE NEFROLOGÍA + LUPA + HEMATOCRITO + OTROS DESPLEGABLE) */}
         <AcapiteClinico
           titulo="Laboratorios"
-          meta={metaSecciones.laboratorio}
+          meta={esPsiquiatria ? null : metaSecciones.laboratorio}
+          abiertoPorDefecto
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.laboratorio}
           onToggleEditar={() => void toggleSeccion('laboratorio')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
           badgeExtra={
             tieneLaboratoriosConsulta(form.labs) ? (
               <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
-                {form.labs.date || 'Registrado'}
+                {reportesLabCount > 0
+                  ? `${reportesLabCount} análisis`
+                  : form.labs.date || 'Registrado'}
               </span>
             ) : null
           }
         >
-          {editandoSeccion.laboratorio && camposActualesEditables ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Fecha
-                  </label>
-                  <input
-                    type="date"
-                    value={form.labs.date}
-                    onChange={(e) => actualizarLab('date', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Hemoglobina (g/dL)
-                  </label>
-                  <input
-                    value={form.labs.hgb}
-                    onChange={(e) => actualizarLab('hgb', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. 11.4"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Creatinina (mg/dL)
-                  </label>
-                  <input
-                    value={form.labs.creatinine}
-                    onChange={(e) => actualizarLab('creatinine', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. 1.2"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Urea / BUN
-                  </label>
-                  <input
-                    value={form.labs.urea}
-                    onChange={(e) => actualizarLab('urea', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. 42 mg/dL"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Glucosa / HbA1c
-                  </label>
-                  <input
-                    value={form.labs.glucose}
-                    onChange={(e) => actualizarLab('glucose', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. 98 mg/dL · 6.4%"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Potasio (K+)
-                  </label>
-                  <input
-                    value={form.labs.potassium}
-                    onChange={(e) => actualizarLab('potassium', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. 4.3 mEq/L"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Examen de Orina / Proteinuria
-                  </label>
-                  <input
-                    value={form.labs.ego}
-                    onChange={(e) => actualizarLab('ego', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. EGO sin piuria · RAC 45 mg/g"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Otros laboratorios / Resultados detallados
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.labs.detail}
-                  onChange={(e) => actualizarLab('detail', e.target.value)}
-                  onBlur={() => void ejecutarAutosave(false)}
-                  placeholder="Leucocitos, plaquetas, sodio, calcio, fósforo, PTH, perfil lipídico, urocultivo, serologías..."
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-          ) : tieneLaboratoriosConsulta(form.labs) ? (
-            <div className="space-y-2.5">
-              {(form.labs.date ||
-                form.labs.hgb ||
-                form.labs.creatinine ||
-                form.labs.urea ||
-                form.labs.glucose ||
-                form.labs.potassium ||
-                form.labs.ego) && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  {form.labs.date && (
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Fecha</span>
-                      <strong className="text-slate-900 dark:text-white tabular-nums">{form.labs.date}</strong>
-                    </div>
-                  )}
-                  {form.labs.hgb && (
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Hgb</span>
-                      <strong className="text-slate-900 dark:text-white tabular-nums">{form.labs.hgb}</strong>
-                    </div>
-                  )}
-                  {form.labs.creatinine && (
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Creatinina</span>
-                      <strong className="text-slate-900 dark:text-white tabular-nums">{form.labs.creatinine}</strong>
-                    </div>
-                  )}
-                  {form.labs.urea && (
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Urea / BUN</span>
-                      <strong className="text-slate-900 dark:text-white tabular-nums">{form.labs.urea}</strong>
-                    </div>
-                  )}
-                  {form.labs.glucose && (
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Glucosa / HbA1c</span>
-                      <strong className="text-slate-900 dark:text-white tabular-nums">{form.labs.glucose}</strong>
-                    </div>
-                  )}
-                  {form.labs.potassium && (
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Potasio (K+)</span>
-                      <strong className="text-slate-900 dark:text-white tabular-nums">{form.labs.potassium}</strong>
-                    </div>
-                  )}
-                  {form.labs.ego && (
-                    <div className="col-span-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Orina / Proteinuria</span>
-                      <strong className="text-slate-900 dark:text-white">{form.labs.ego}</strong>
-                    </div>
-                  )}
-                </div>
-              )}
-              {form.labs.detail && (
-                <p className="text-sm text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
-                  {form.labs.detail}
-                </p>
-              )}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-400 italic">Sin laboratorios registrados.</p>
-          )}
+          <ConsultaLaboratoriosPanel
+            labs={form.labs}
+            esPsiquiatria={esPsiquiatria}
+            puedeEditar={camposActualesEditables}
+            editandoResumen={editandoSeccion.laboratorio}
+            onChangeField={actualizarLab}
+            onChangeReports={actualizarLabReports}
+            onBlurField={() => void ejecutarAutosave(false)}
+          />
         </AcapiteClinico>
 
-        {/* 8. ESTUDIOS DE IMÁGENES */}
+        {/* 9. ESTUDIOS DE IMÁGENES / COMPLEMENTARIOS (FORMATO DE REPORTES DE ESTUDIOS) */}
         <AcapiteClinico
-          titulo="Estudios de Imágenes"
-          meta={metaSecciones.imagenes}
+          titulo={
+            esPsiquiatria
+              ? 'Estudios Complementarios / Neuroimagen'
+              : 'Estudios de Imágenes'
+          }
+          meta={esPsiquiatria ? null : metaSecciones.imagenes}
+          abiertoPorDefecto
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.imagenes}
-          onToggleEditar={() => void toggleSeccion('imagenes')}
+          ocultarBotonEditar
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
           badgeExtra={
             tieneImagenesConsulta(form.imaging) ? (
-              <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
-                {form.imaging.date || 'Registrado'}
+              <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold text-indigo-800 dark:text-indigo-300 tabular-nums">
+                {estudiosImagenCount > 0
+                  ? `${estudiosImagenCount} estudio${estudiosImagenCount === 1 ? '' : 's'}`
+                  : form.imaging.date || 'Registrado'}
               </span>
             ) : null
           }
         >
-          {editandoSeccion.imagenes && camposActualesEditables ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Fecha del estudio
-                  </label>
-                  <input
-                    type="date"
-                    value={form.imaging.date}
-                    onChange={(e) => actualizarImagen('date', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Sonografía / Ecografía
-                  </label>
-                  <input
-                    value={form.imaging.sonography}
-                    onChange={(e) => actualizarImagen('sonography', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. Sonografía renal: riñones simétricos, sin hidronefrosis"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Radiografía (Rx)
-                  </label>
-                  <input
-                    value={form.imaging.xray}
-                    onChange={(e) => actualizarImagen('xray', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. Rx tórax PA: silueta cardíaca y campos pulmonares normales"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    TAC / Resonancia Magnética
-                  </label>
-                  <input
-                    value={form.imaging.ctMri}
-                    onChange={(e) => actualizarImagen('ctMri', e.target.value)}
-                    onBlur={() => void ejecutarAutosave(false)}
-                    placeholder="Ej. UROTAC simple sin litiasis ni masas"
-                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Otros estudios de imagen / Conclusiones
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.imaging.other}
-                  onChange={(e) => actualizarImagen('other', e.target.value)}
-                  onBlur={() => void ejecutarAutosave(false)}
-                  placeholder="Ecocardiograma, Doppler vascular, gammagrafía, hallazgos relevantes..."
-                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
-          ) : tieneImagenesConsulta(form.imaging) ? (
-            <div className="space-y-2 text-sm text-slate-800 dark:text-slate-100">
-              {form.imaging.date && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  Fecha: <strong className="text-slate-800 dark:text-slate-200">{form.imaging.date}</strong>
-                </p>
-              )}
-              {form.imaging.sonography && (
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    Sonografía / Ecografía
-                  </span>
-                  <p className="text-sm whitespace-pre-wrap">{form.imaging.sonography}</p>
-                </div>
-              )}
-              {form.imaging.xray && (
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    Radiografía (Rx)
-                  </span>
-                  <p className="text-sm whitespace-pre-wrap">{form.imaging.xray}</p>
-                </div>
-              )}
-              {form.imaging.ctMri && (
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    TAC / Resonancia Magnética
-                  </span>
-                  <p className="text-sm whitespace-pre-wrap">{form.imaging.ctMri}</p>
-                </div>
-              )}
-              {form.imaging.other && (
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                    Otros estudios / Conclusiones
-                  </span>
-                  <p className="text-sm whitespace-pre-wrap">{form.imaging.other}</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-400 italic">Sin estudios de imágenes registrados.</p>
-          )}
+          <ConsultaEstudiosPanel
+            imaging={form.imaging}
+            esPsiquiatria={esPsiquiatria}
+            puedeEditar={camposActualesEditables}
+            onChangeStudies={actualizarEstudiosImagen}
+          />
         </AcapiteClinico>
 
-        {/* 8. NOTAS INTERNAS / SEGUIMIENTO */}
+        {/* 10. NOTAS INTERNAS / OBSERVACIONES */}
         <AcapiteClinico
-          titulo="Notas Internas / Seguimiento"
-          meta={metaSecciones.notas}
+          titulo={esPsiquiatria ? 'Notas Clínicas / Observaciones' : 'Notas Internas / Seguimiento'}
+          meta={esPsiquiatria ? null : metaSecciones.notas}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.notas}
           onToggleEditar={() => void toggleSeccion('notas')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
+          ocultarAutoria={esPsiquiatria}
         >
           {editandoSeccion.notas && camposActualesEditables ? (
             <textarea
@@ -1467,16 +1398,91 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
+        {/* 11. PRÓXIMA CONSULTA SOLA AL FINAL DEL EXPEDIENTE (EXCLUSIVO PSIQUIATRÍA) */}
+        {esPsiquiatria && (
+          <AcapiteClinico
+            titulo="Próxima Consulta"
+            abiertoPorDefecto
+            puedeEditar={camposActualesEditables}
+            editando={editandoSeccion.proximaCita}
+            onToggleEditar={() => void toggleSeccion('proximaCita')}
+            bloqueadoPorAutoria={bloqueadoPorAutoria}
+            ocultarAutoria
+            badgeExtra={
+              form.nextAppointment ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700 text-[10px] font-bold text-indigo-800 dark:text-indigo-200 tabular-nums">
+                  <CalendarClock className="w-3 h-3" />
+                  <span>{fmtProximaCitaDisplay(form.nextAppointment)}</span>
+                </span>
+              ) : null
+            }
+          >
+            {editandoSeccion.proximaCita && camposActualesEditables ? (
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                <div className="flex-1 max-w-sm">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                    Fecha y hora programada de la próxima consulta
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={form.nextAppointment}
+                    onChange={(e) => actualizarCampo('nextAppointment', e.target.value)}
+                    onBlur={() => void ejecutarAutosave(false)}
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                {form.nextAppointment && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actualizarCampo('nextAppointment', '')
+                      programarAutosave(100)
+                    }}
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                  >
+                    Quitar fecha
+                  </button>
+                )}
+              </div>
+            ) : form.nextAppointment ? (
+              <p className="text-sm font-bold text-indigo-800 dark:text-indigo-200 tabular-nums">
+                {fmtProximaCitaDisplay(form.nextAppointment)}
+              </p>
+            ) : (
+              <p className="text-xs text-slate-400 italic">
+                Sin próxima consulta programada. Pulsa ✏️ Editar para agendar fecha y hora (aparecerá automáticamente en Pacientes de seguimiento).
+              </p>
+            )}
+          </AcapiteClinico>
+        )}
+
         {camposActualesEditables && (
           <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700 print:hidden">
-            <button
-              type="button"
-              disabled={finalizando}
-              onClick={() => void handleFinalizarConsulta()}
-              className="px-5 py-2.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer disabled:opacity-50"
-            >
-              {finalizando ? 'Firmando y cerrando...' : '✓ Finalizar y Firmar Consulta'}
-            </button>
+            {esPsiquiatria && consulta.status === 'COMPLETADA' ? (
+              <button
+                type="button"
+                disabled={guardandoCambios}
+                onClick={() => void handleGuardarEdicionAbierta()}
+                className="px-5 py-2.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {guardandoCambios ? 'Guardando cambios...' : '✓ Guardar cambios'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={finalizando}
+                onClick={() => void handleFinalizarConsulta()}
+                className="px-5 py-2.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {finalizando
+                  ? esPsiquiatria
+                    ? 'Guardando y archivando...'
+                    : 'Firmando y cerrando...'
+                  : esPsiquiatria
+                    ? '✓ Guardar y Archivar Expediente'
+                    : '✓ Finalizar y Firmar Consulta'}
+              </button>
+            )}
           </div>
         )}
       </div>

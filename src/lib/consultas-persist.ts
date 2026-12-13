@@ -16,6 +16,7 @@ import {
   tieneNotasClinicasEscritas,
 } from '@/lib/consultas-auth'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
+import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import { revalidatePath } from 'next/cache'
 
 export type PayloadConsultaClinica = {
@@ -114,6 +115,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     select: {
       id: true,
       residencyId: true,
+      residency: { select: { interfaceMode: true, name: true, specialty: true, slug: true } },
       patientId: true,
       status: true,
       visitType: true,
@@ -155,7 +157,9 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
 
   const accion = payload.accion ?? 'guardar'
 
-  if (!puedeEditarNotasConsulta(consulta, ctx.user)) {
+  const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
+
+  if (!puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)) {
     const autor = consulta.doctorName || consulta.updatedBy || 'el médico autor'
     return {
       ok: false,
@@ -164,7 +168,10 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     }
   }
 
-  if ((consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA') && accion !== 'reabrir') {
+  const bloqueoPorCierre =
+    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPsiquiatria)
+
+  if (bloqueoPorCierre && accion !== 'reabrir') {
     return {
       ok: false,
       error: 'Esta consulta ya está cerrada y no admite modificaciones directas. Crea una nueva visita si el paciente regresó.',
@@ -188,12 +195,14 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   const consultationTypeRaw =
     payload.consultationType !== undefined
       ? String(payload.consultationType).trim()
+      : consulta.consultationType || (esPsiquiatria ? 'Psiquiatría' : 'Consulta general')
+  const consultationType = esPsiquiatria
+    ? 'Psiquiatría'
+    : TIPOS_CONSULTA_EXTERNA.includes(
+          consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
+        )
+      ? consultationTypeRaw
       : consulta.consultationType || 'Consulta general'
-  const consultationType = TIPOS_CONSULTA_EXTERNA.includes(
-    consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-  )
-    ? consultationTypeRaw
-    : consulta.consultationType || 'Consulta general'
 
   const bloodPressureRaw =
     payload.bloodPressure !== undefined ? aTextoOpcional(payload.bloodPressure) : consulta.bloodPressure
@@ -273,7 +282,14 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     if (!nextStr) {
       nextAppointment = null
     } else {
-      const parsed = new Date(`${nextStr}T09:00:00-04:00`)
+      let parsed: Date
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(nextStr)) {
+        parsed = new Date(`${nextStr}:00-04:00`)
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(nextStr)) {
+        parsed = new Date(`${nextStr}T09:00:00-04:00`)
+      } else {
+        parsed = new Date(nextStr)
+      }
       if (Number.isNaN(parsed.getTime())) {
         return { ok: false, error: 'La fecha de próxima cita no es válida.' }
       }
@@ -287,8 +303,8 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   const newDiff: Record<string, unknown> = {}
 
   const track = (sec: SeccionConsultaKey, field: string, oldVal: unknown, newVal: unknown) => {
-    const o = oldVal instanceof Date ? oldVal.toISOString().slice(0, 10) : (oldVal ?? null)
-    const n = newVal instanceof Date ? newVal.toISOString().slice(0, 10) : (newVal ?? null)
+    const o = oldVal instanceof Date ? oldVal.toISOString() : (oldVal ?? null)
+    const n = newVal instanceof Date ? newVal.toISOString() : (newVal ?? null)
     if (o !== n) {
       oldDiff[field] = o
       newDiff[field] = n
@@ -318,12 +334,17 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   track('receta', 'treatmentPlan', consulta.treatmentPlan, treatmentPlan)
 
   if (usaLabsEImagenes) {
-    const labsOldChanged: Record<string, string> = {}
-    const labsNewChanged: Record<string, string> = {}
+    const labsOldChanged: Record<string, unknown> = {}
+    const labsNewChanged: Record<string, unknown> = {}
     for (const k of Object.keys(labsNuevos) as (keyof ConsultaLabsData)[]) {
-      if (parsedAnterior.labs[k] !== labsNuevos[k]) {
-        labsOldChanged[k] = parsedAnterior.labs[k]
-        labsNewChanged[k] = labsNuevos[k]
+      const prevVal = parsedAnterior.labs[k]
+      const nextVal = labsNuevos[k]
+      const diff = Array.isArray(prevVal) || Array.isArray(nextVal)
+        ? JSON.stringify(prevVal) !== JSON.stringify(nextVal)
+        : prevVal !== nextVal
+      if (diff) {
+        labsOldChanged[k] = prevVal
+        labsNewChanged[k] = nextVal
       }
     }
     if (Object.keys(labsNewChanged).length > 0) {
@@ -332,12 +353,17 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       changedSections.push('laboratorio')
     }
 
-    const imgOldChanged: Record<string, string> = {}
-    const imgNewChanged: Record<string, string> = {}
+    const imgOldChanged: Record<string, unknown> = {}
+    const imgNewChanged: Record<string, unknown> = {}
     for (const k of Object.keys(imagingNuevos) as (keyof ConsultaImagingData)[]) {
-      if (parsedAnterior.imaging[k] !== imagingNuevos[k]) {
-        imgOldChanged[k] = parsedAnterior.imaging[k]
-        imgNewChanged[k] = imagingNuevos[k]
+      const prevVal = parsedAnterior.imaging[k]
+      const nextVal = imagingNuevos[k]
+      const diff = Array.isArray(prevVal) || Array.isArray(nextVal)
+        ? JSON.stringify(prevVal) !== JSON.stringify(nextVal)
+        : prevVal !== nextVal
+      if (diff) {
+        imgOldChanged[k] = prevVal
+        imgNewChanged[k] = nextVal
       }
     }
     if (Object.keys(imgNewChanged).length > 0) {

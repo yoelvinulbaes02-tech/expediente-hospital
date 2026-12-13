@@ -28,6 +28,7 @@ enum InterfaceMode {
   HEMATOLOGIA
   HEMODIALISIS
   CARDIOLOGIA
+  PSIQUIATRIA
 }
 
 enum PlanStatus {

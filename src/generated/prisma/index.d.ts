@@ -205,7 +205,8 @@ export const InterfaceMode: {
   EMERGENCIA: 'EMERGENCIA',
   HEMATOLOGIA: 'HEMATOLOGIA',
   HEMODIALISIS: 'HEMODIALISIS',
-  CARDIOLOGIA: 'CARDIOLOGIA'
+  CARDIOLOGIA: 'CARDIOLOGIA',
+  PSIQUIATRIA: 'PSIQUIATRIA'
 };
 
 export type InterfaceMode = (typeof InterfaceMode)[keyof typeof InterfaceMode]
