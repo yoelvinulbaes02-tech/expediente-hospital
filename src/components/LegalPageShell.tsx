@@ -38,9 +38,13 @@ export function LegalPageShell({
 
           <Link
             href="/"
-            className="nexo-brand-locked text-sm font-black tracking-tight text-[#41274A] dark:text-[#F0EAF3] hover:opacity-80 whitespace-nowrap"
+            className="nexo-brand-locked inline-flex items-center gap-2 text-xs md:text-sm font-black tracking-tight text-[#002958] dark:text-white hover:opacity-85 whitespace-nowrap"
           >
-            NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O · Marco Legal
+            <img src="/Logo.png" alt="NEXO" className="h-6 w-auto object-contain dark:hidden" />
+            <img src="/Logo-dark.png" alt="NEXO" className="hidden h-6 w-auto object-contain dark:block" />
+            <span>
+              NE<span className="text-[#757577] dark:text-slate-300">X</span>O · Marco Legal
+            </span>
           </Link>
 
           <div className="flex items-center gap-2 shrink-0">

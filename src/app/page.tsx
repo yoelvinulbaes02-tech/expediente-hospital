@@ -168,36 +168,27 @@ export default async function HomePage() {
       {/* BARRA DE NAVEGACIÓN PRINCIPAL (3 ZONAS LIMPIAS) */}
       <header className="sticky top-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-6xl mx-auto px-4 md:px-8 h-16 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0">
+          <Link href="/" className="nexo-brand-locked flex items-center gap-2 shrink-0 hover:opacity-95 transition-opacity">
             <img
               src="/Logo.png"
               alt="Logo NEXO Medical Team Workflow"
-              className="w-9 h-9 object-contain"
+              className="h-9 md:h-10 w-auto object-contain shrink-0 dark:hidden"
             />
-            <div className="nexo-brand-locked">
-              <span className="text-xl font-black tracking-tight text-[#41274A] dark:text-[#F0EAF3] leading-none block">
-                NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O
-              </span>
-              <span className="text-[9px] font-extrabold tracking-widest uppercase text-[#41274A] dark:text-[#EAE0EF] block mt-0.5">
-                MEDICAL TEAM WORKFLOW
-              </span>
-              <svg
-                className="w-full h-2 mt-0.5 text-[#1C6462] dark:text-[#2D8682]"
-                viewBox="0 0 220 12"
-                fill="none"
-                aria-hidden="true"
-              >
-                <line x1="0" y1="6" x2="88" y2="6" stroke="currentColor" strokeWidth="1.75" />
-                <polyline
-                  points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <line x1="119" y1="6" x2="220" y2="6" stroke="currentColor" strokeWidth="1.75" />
-              </svg>
-            </div>
+            <img
+              src="/Logo-dark.png"
+              alt="Logo NEXO Medical Team Workflow"
+              className="hidden h-9 md:h-10 w-auto object-contain shrink-0 dark:block"
+            />
+            <img
+              src="/nexo-wordmark.png"
+              alt="NEXO Medical Team Workflow"
+              className="h-10 md:h-11 w-auto object-contain shrink-0 dark:hidden"
+            />
+            <img
+              src="/nexo-wordmark-dark.png"
+              alt="NEXO Medical Team Workflow"
+              className="hidden h-10 md:h-11 w-auto object-contain shrink-0 dark:block"
+            />
           </Link>
 
           <nav
@@ -264,17 +255,24 @@ export default async function HomePage() {
                 <span className="text-blue-600 dark:text-blue-400">consulta médica</span>
               </h1>
 
-              {/* Línea ECG característica de NEXO */}
-              <svg className="nexo-brand-locked w-48 h-3 mx-auto" viewBox="0 0 220 12" fill="none">
-                <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="1.5" />
+              {/* Línea ECG ahusada característica de NEXO */}
+              <svg
+                className="nexo-brand-locked w-56 h-5 mx-auto text-[#646366] dark:text-slate-400"
+                viewBox="0 0 320 28"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 14 L132 12.2 L139 14 L132 15.8 Z M188 12.2 L316 14 L188 15.8 Z"
+                  fill="currentColor"
+                />
                 <polyline
-                  points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                  stroke="#1C6462"
-                  strokeWidth="1.5"
+                  points="134,14 143,14 148,8 153,20 159,2 165,26 171,7 176,18 181,14 189,14"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="1.5" />
               </svg>
 
               <p className="text-base md:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">

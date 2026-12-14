@@ -1247,35 +1247,32 @@ export default async function DashboardPage({
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
       <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-2.5 flex justify-between items-center gap-4 shadow-sm sticky top-0 z-10 transition-colors duration-300">
         {/* IDENTIDAD DE MARCA: ICONO + ORDEN EXACTO */}
-        <Link href="/dashboard" className="flex items-center gap-3.5 min-w-0 hover:opacity-95 transition-opacity">
+        <Link href="/dashboard" className="nexo-brand-locked flex items-center gap-2.5 min-w-0 hover:opacity-95 transition-opacity">
           <img
             src="/Logo.png"
             alt="Logo Nexo Medical Team Workflow"
-            className="h-11 md:h-12 w-auto object-contain shrink-0"
+            className="h-10 md:h-11 w-auto object-contain shrink-0 dark:hidden"
+          />
+          <img
+            src="/Logo-dark.png"
+            alt="Logo Nexo Medical Team Workflow"
+            className="hidden h-10 md:h-11 w-auto object-contain shrink-0 dark:block"
           />
 
           <div className="flex flex-col min-w-0 justify-center">
-            <h1 className="nexo-brand-locked text-xl md:text-2xl font-black tracking-tight leading-none text-[#41274A] dark:text-[#F0EAF3]">
-              NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O
-            </h1>
+            <h1 className="sr-only">NEXO Medical Team Workflow</h1>
+            <img
+              src="/nexo-wordmark.png"
+              alt="NEXO Medical Team Workflow"
+              className="h-9 md:h-10 w-auto object-contain object-left dark:hidden"
+            />
+            <img
+              src="/nexo-wordmark-dark.png"
+              alt="NEXO Medical Team Workflow"
+              className="hidden h-9 md:h-10 w-auto object-contain object-left dark:block"
+            />
 
-            <p className="nexo-brand-locked text-[10px] md:text-[11px] font-extrabold text-[#41274A] dark:text-[#EAE0EF] tracking-wider uppercase leading-tight mt-1">
-              MEDICAL TEAM WORKFLOW
-            </p>
-
-            <svg className="nexo-brand-locked w-full max-w-50 md:max-w-55 h-2 my-1" viewBox="0 0 220 12" fill="none">
-              <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="1.5" />
-              <polyline
-                points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                stroke="#1C6462"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="1.5" />
-            </svg>
-
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-0.5 font-medium">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-1 font-medium pl-1">
               {esModoPsiquiatria
                 ? `${nombreMedico} · Psiquiatra`
                 : `${residency.name} · ${esAdmin ? 'Administración' : nombreMedico}`}

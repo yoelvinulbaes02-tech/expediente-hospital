@@ -7,6 +7,14 @@ import {
 } from '@/lib/platform-theme'
 
 const GLOBAL_THEME_KEY = 'global_theme'
+const CACHE_TTL_MS = 5000
+
+const globalForTheme = globalThis as unknown as {
+  __nexoPlatformThemeCache?: {
+    theme: PlatformThemeConfig
+    expiresAt: number
+  }
+}
 
 async function asegurarTablaPlatformConfig(): Promise<void> {
   await prisma.$executeRawUnsafe(`
@@ -26,9 +34,13 @@ export async function obtenerTemaPlataforma(): Promise<PlatformThemeConfig> {
 
   noStore()
 
+  const cached = globalForTheme.__nexoPlatformThemeCache
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.theme
+  }
+
   try {
-    await asegurarTablaPlatformConfig()
-    const rows = await prisma.$queryRaw<
+    const queryPromise = prisma.$queryRaw<
       Array<{ value: unknown; updatedAt: Date | null; updatedBy: string | null }>
     >`
       SELECT "value", "updatedAt", "updatedBy"
@@ -37,7 +49,21 @@ export async function obtenerTemaPlataforma(): Promise<PlatformThemeConfig> {
       LIMIT 1
     `
 
-    if (!rows || rows.length === 0) {
+    const timeoutPromise = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 1500)
+    )
+
+    const rows = await Promise.race([queryPromise, timeoutPromise])
+
+    if (rows === null) {
+      return cached?.theme ?? DEFAULT_PLATFORM_THEME
+    }
+
+    if (rows.length === 0) {
+      globalForTheme.__nexoPlatformThemeCache = {
+        theme: DEFAULT_PLATFORM_THEME,
+        expiresAt: Date.now() + CACHE_TTL_MS,
+      }
       return DEFAULT_PLATFORM_THEME
     }
 
@@ -47,14 +73,19 @@ export async function obtenerTemaPlataforma(): Promise<PlatformThemeConfig> {
         ? (JSON.parse(row.value) as Record<string, unknown>)
         : ((row.value ?? {}) as Record<string, unknown>)
 
-    return sanitizarTemaPlataforma({
+    const theme = sanitizarTemaPlataforma({
       ...parsed,
       updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : parsed.updatedAt,
       updatedBy: row.updatedBy ?? parsed.updatedBy,
     })
-  } catch (err) {
-    console.error('[platform-theme] Error leyendo tema global:', err)
-    return DEFAULT_PLATFORM_THEME
+
+    globalForTheme.__nexoPlatformThemeCache = {
+      theme,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    }
+    return theme
+  } catch {
+    return cached?.theme ?? DEFAULT_PLATFORM_THEME
   }
 }
 
@@ -79,6 +110,11 @@ export async function guardarTemaPlataformaEnDb(
         "updatedAt" = NOW(),
         "updatedBy" = EXCLUDED."updatedBy"
   `
+
+  globalForTheme.__nexoPlatformThemeCache = {
+    theme: clean,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  }
 
   return clean
 }

@@ -161,27 +161,29 @@ export function LandingPreviewBanners() {
         <div className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             {/* Identidad izquierda */}
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="nexo-brand-locked flex items-center gap-2.5 min-w-0">
               <img
                 src="/Logo.png"
                 alt="NEXO Medical Team Workflow"
-                className="w-10 h-10 object-contain shrink-0"
+                className="h-9 w-auto object-contain shrink-0 dark:hidden"
               />
-              <div className="min-w-0 nexo-brand-locked">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-lg font-black tracking-tight text-[#41274A] dark:text-[#F0EAF3] leading-none">
-                    NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O
-                  </span>
-                  <span className="text-[10px] font-extrabold text-[#41274A] dark:text-[#EAE0EF] tracking-wider uppercase">
-                    MEDICAL TEAM WORKFLOW
-                  </span>
-                </div>
-                <svg className="w-28 h-2 my-1" viewBox="0 0 220 12" fill="none">
-                  <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="1.5" />
-                  <polyline points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6" stroke="#1C6462" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="1.5" />
-                </svg>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <img
+                src="/Logo-dark.png"
+                alt="NEXO Medical Team Workflow"
+                className="hidden h-9 w-auto object-contain shrink-0 dark:block"
+              />
+              <div className="min-w-0 flex flex-col">
+                <img
+                  src="/nexo-wordmark.png"
+                  alt="NEXO Medical Team Workflow"
+                  className="h-8 w-auto object-contain object-left dark:hidden"
+                />
+                <img
+                  src="/nexo-wordmark-dark.png"
+                  alt="NEXO Medical Team Workflow"
+                  className="hidden h-8 w-auto object-contain object-left dark:block"
+                />
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-1 pl-1">
                   {vista.subtitulo}
                 </p>
               </div>

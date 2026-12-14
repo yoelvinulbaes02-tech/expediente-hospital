@@ -311,6 +311,7 @@ function PreviewNefrologiaCard({
   theme: PlatformThemeConfig
 }) {
   const c = getPreviewColors(mode, theme)
+  const darkBrandHeader = !isHexLight(c.headerBg)
   return (
     <div
       data-theme-preview="true"
@@ -326,33 +327,20 @@ function PreviewNefrologiaCard({
         }}
         className="px-3 py-2 flex items-center justify-between gap-2"
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <img src="/Logo.png" alt="NEXO" className="w-7 h-7 object-contain shrink-0" />
-          <div className="min-w-0">
-            <p className="text-[11px] font-black leading-none tracking-tight">
-              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>NE</span>
-              <span style={{ color: c.isDark ? '#2D8682' : '#1C6462' }}>X</span>
-              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>O</span>
-            </p>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <img
+            src={darkBrandHeader ? '/Logo-dark.png' : '/Logo.png'}
+            alt="NEXO"
+            className="h-7 w-auto object-contain shrink-0"
+          />
+          <div className="min-w-0 flex flex-col">
+            <img
+              src={darkBrandHeader ? '/nexo-wordmark-dark.png' : '/nexo-wordmark.png'}
+              alt="NEXO Medical Team Workflow"
+              className="h-6 w-auto object-contain object-left"
+            />
             <p
-              className="text-[7px] font-extrabold tracking-wider uppercase mt-0.5"
-              style={{ color: c.isDark ? '#EAE0EF' : '#41274A' }}
-            >
-              MEDICAL TEAM WORKFLOW
-            </p>
-            <svg className="w-24 h-1.5 my-0.5" viewBox="0 0 220 12" fill="none">
-              <line x1="0" y1="6" x2="88" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
-              <polyline
-                points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                stroke={c.isDark ? '#2D8682' : '#1C6462'}
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <line x1="119" y1="6" x2="220" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
-            </svg>
-            <p
-              className="text-[9px] truncate"
+              className="text-[9px] truncate mt-0.5 pl-0.5"
               style={{
                 color: theme.overrideHeaderColors
                   ? mixHex(c.headerText, c.headerBg, 0.28)
@@ -499,6 +487,7 @@ function PreviewLandingCard({
   theme: PlatformThemeConfig
 }) {
   const c = getPreviewColors(mode, theme)
+  const darkBrandHeader = !isHexLight(c.headerBg)
   return (
     <div
       data-theme-preview="true"
@@ -514,34 +503,17 @@ function PreviewLandingCard({
         }}
         className="px-3 py-2 flex items-center justify-between gap-2"
       >
-        <div className="flex items-center gap-1.5">
-          <img src="/Logo.png" alt="NEXO" className="w-6 h-6 object-contain" />
-          <div>
-            <p className="text-[11px] font-black leading-none">
-              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>NE</span>
-              <span style={{ color: c.isDark ? '#2D8682' : '#1C6462' }}>X</span>
-              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>O</span>
-            </p>
-            <p
-              className="text-[7px] font-bold tracking-wider uppercase mt-0.5"
-              style={{
-                color: c.isDark ? '#EAE0EF' : '#41274A',
-              }}
-            >
-              MEDICAL TEAM WORKFLOW
-            </p>
-            <svg className="w-full h-1.5 mt-0.5" viewBox="0 0 220 12" fill="none">
-              <line x1="0" y1="6" x2="88" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
-              <polyline
-                points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                stroke={c.isDark ? '#2D8682' : '#1C6462'}
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <line x1="119" y1="6" x2="220" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
-            </svg>
-          </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <img
+            src={darkBrandHeader ? '/Logo-dark.png' : '/Logo.png'}
+            alt="NEXO"
+            className="h-6 w-auto object-contain shrink-0"
+          />
+          <img
+            src={darkBrandHeader ? '/nexo-wordmark-dark.png' : '/nexo-wordmark.png'}
+            alt="NEXO Medical Team Workflow"
+            className="h-6 w-auto object-contain shrink-0"
+          />
         </div>
 
         <div className="flex items-center gap-2">
@@ -592,17 +564,19 @@ function PreviewLandingCard({
           <span style={{ color: theme.primaryAccent }}>consulta médica</span>
         </h4>
 
-        {/* Línea ECG fija con colores del logo NEXO */}
-        <svg className="w-28 h-2 mx-auto" viewBox="0 0 220 12" fill="none">
-          <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="2" />
+        {/* Línea ECG ahusada fija con colores del logo NEXO */}
+        <svg className="w-32 h-3 mx-auto" viewBox="0 0 320 28" fill="none">
+          <path
+            d="M4 14 L132 12.2 L139 14 L132 15.8 Z M188 12.2 L316 14 L188 15.8 Z"
+            fill={c.isDark ? '#94A3B8' : '#646366'}
+          />
           <polyline
-            points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-            stroke="#1C6462"
-            strokeWidth="2"
+            points="134,14 143,14 148,8 153,20 159,2 165,26 171,7 176,18 181,14 189,14"
+            stroke={c.isDark ? '#94A3B8' : '#646366'}
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="2" />
         </svg>
 
         <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
@@ -649,6 +623,7 @@ function PreviewLoginCard({
   theme: PlatformThemeConfig
 }) {
   const c = getPreviewColors(mode, theme)
+  const darkBrandCard = !isHexLight(c.surface)
   return (
     <div
       data-theme-preview="true"
@@ -682,30 +657,17 @@ function PreviewLoginCard({
         style={{ backgroundColor: c.surface, border: `1px solid ${c.border}` }}
         className="rounded-xl p-3 space-y-2 max-w-[260px] mx-auto shadow-xs"
       >
-        <div className="text-center space-y-1">
-          <img src="/Logo.png" alt="NEXO" className="w-8 h-8 object-contain mx-auto" />
-          <p className="text-sm font-black tracking-tight leading-none">
-            <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>NE</span>
-            <span style={{ color: c.isDark ? '#2D8682' : '#1C6462' }}>X</span>
-            <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>O</span>
-          </p>
-          <p
-            className="text-[8px] font-extrabold tracking-widest uppercase"
-            style={{ color: c.isDark ? '#EAE0EF' : '#41274A' }}
-          >
-            MEDICAL TEAM WORKFLOW
-          </p>
-          <svg className="w-24 h-2 mx-auto" viewBox="0 0 220 12" fill="none">
-            <line x1="0" y1="6" x2="88" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
-            <polyline
-              points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-              stroke={c.isDark ? '#2D8682' : '#1C6462'}
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <line x1="119" y1="6" x2="220" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
-          </svg>
+        <div className="flex items-center justify-center gap-2 py-0.5">
+          <img
+            src={darkBrandCard ? '/Logo-dark.png' : '/Logo.png'}
+            alt="NEXO"
+            className="h-8 w-auto object-contain shrink-0"
+          />
+          <img
+            src={darkBrandCard ? '/nexo-wordmark-dark.png' : '/nexo-wordmark.png'}
+            alt="NEXO Medical Team Workflow"
+            className="h-8 w-auto object-contain shrink-0"
+          />
         </div>
 
         <div className="space-y-1.5">
