@@ -38,9 +38,9 @@ export function LegalPageShell({
 
           <Link
             href="/"
-            className="text-sm font-black tracking-tight text-[#0D2344] dark:text-white hover:opacity-80 whitespace-nowrap"
+            className="nexo-brand-locked text-sm font-black tracking-tight text-[#41274A] dark:text-[#F0EAF3] hover:opacity-80 whitespace-nowrap"
           >
-            NE<span className="text-[#00A8B5]">X</span>O · Marco Legal
+            NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O · Marco Legal
           </Link>
 
           <div className="flex items-center gap-2 shrink-0">

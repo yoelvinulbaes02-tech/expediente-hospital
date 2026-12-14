@@ -1902,16 +1902,16 @@ html:not(.dark) header:not([data-theme-preview] header):not([data-theme-preview]
   color: ${t.lightHeaderText};
   border-color: ${mixHex(t.lightHeaderBg, t.lightHeaderText, 0.16)};
 }
-html:not(.dark) header:not([data-theme-preview] header) h1,
-html:not(.dark) header:not([data-theme-preview] header) h2,
-html:not(.dark) header:not([data-theme-preview] header) [class*="text-[#0D2344]"],
-html:not(.dark) header:not([data-theme-preview] header) .text-slate-900,
-html:not(.dark) header:not([data-theme-preview] header) .text-slate-800,
-html:not(.dark) header:not([data-theme-preview] header) .text-slate-700 {
+html:not(.dark) header:not([data-theme-preview] header) h1:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html:not(.dark) header:not([data-theme-preview] header) h2:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html:not(.dark) header:not([data-theme-preview] header) [class*="text-[#0D2344]"]:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html:not(.dark) header:not([data-theme-preview] header) .text-slate-900:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html:not(.dark) header:not([data-theme-preview] header) .text-slate-800:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html:not(.dark) header:not([data-theme-preview] header) .text-slate-700:not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${t.lightHeaderText};
 }
-html:not(.dark) header:not([data-theme-preview] header) .text-slate-500,
-html:not(.dark) header:not([data-theme-preview] header) .text-slate-600 {
+html:not(.dark) header:not([data-theme-preview] header) .text-slate-500:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html:not(.dark) header:not([data-theme-preview] header) .text-slate-600:not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${mixHex(t.lightHeaderText, t.lightHeaderBg, 0.28)};
 }`
     : ''
@@ -1923,11 +1923,11 @@ html.dark header:not([data-theme-preview] header):not([data-theme-preview]) {
   color: ${t.darkHeaderText};
   border-color: ${mixHex(t.darkHeaderBg, t.darkHeaderText, 0.18)};
 }
-html.dark header:not([data-theme-preview] header) h1,
-html.dark header:not([data-theme-preview] header) h2,
-html.dark header:not([data-theme-preview] header) .dark\\:text-white,
-html.dark header:not([data-theme-preview] header) .dark\\:text-slate-100,
-html.dark header:not([data-theme-preview] header) .dark\\:text-slate-200 {
+html.dark header:not([data-theme-preview] header) h1:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html.dark header:not([data-theme-preview] header) h2:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html.dark header:not([data-theme-preview] header) .dark\\:text-white:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html.dark header:not([data-theme-preview] header) .dark\\:text-slate-100:not(.nexo-brand-locked):not(.nexo-brand-locked *),
+html.dark header:not([data-theme-preview] header) .dark\\:text-slate-200:not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${t.darkHeaderText};
 }`
     : ''
@@ -1951,8 +1951,8 @@ html.dark header:not([data-theme-preview] header) .dark\\:text-slate-200 {
   ${emitirVariablesEscala('rose', dangerScale)}
 }
 
-/* Identidad y marca global (botones, íconos, líneas ECG y acentos #0D2344 / #00A8B5) */
-[class*="bg-[#0D2344]"]:not([data-theme-preview] *) {
+/* Identidad y marca global en elementos de interfaz (sin alterar el logo ni el nombre NEXO) */
+[class*="bg-[#0D2344]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   background-color: ${t.brandPrimary};
 }
 [class*="hover:bg-[#0D2344]"]:not([data-theme-preview] *):hover,
@@ -1960,29 +1960,23 @@ html.dark header:not([data-theme-preview] header) .dark\\:text-slate-200 {
 [class*="hover:bg-[#163463]"]:not([data-theme-preview] *):hover {
   background-color: ${brandPrimaryHover};
 }
-[class*="border-[#0D2344]"]:not([data-theme-preview] *) {
+[class*="border-[#0D2344]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   border-color: ${t.brandPrimary};
 }
-html:not(.dark) [class*="text-[#0D2344]"]:not([data-theme-preview] *) {
+html:not(.dark) [class*="text-[#0D2344]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${t.brandPrimary};
 }
-[class*="bg-[#00A8B5]"]:not([data-theme-preview] *) {
+[class*="bg-[#00A8B5]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   background-color: ${t.brandSecondary};
 }
-[class*="text-[#00A8B5]"]:not([data-theme-preview] *) {
+[class*="text-[#00A8B5]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${t.brandSecondary};
 }
-[class*="text-[#00C4D6]"]:not([data-theme-preview] *) {
+[class*="text-[#00C4D6]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${brandSecondaryBright};
 }
-[class*="border-[#00A8B5]"]:not([data-theme-preview] *) {
+[class*="border-[#00A8B5]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   border-color: ${t.brandSecondary};
-}
-svg:not([data-theme-preview] *) [stroke="#0D2344"] {
-  stroke: ${t.brandPrimary};
-}
-svg:not([data-theme-preview] *) [stroke="#00A8B5"] {
-  stroke: ${t.brandSecondary};
 }
 
 /* MODO CLARO */

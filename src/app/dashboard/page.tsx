@@ -1255,24 +1255,24 @@ export default async function DashboardPage({
           />
 
           <div className="flex flex-col min-w-0 justify-center">
-            <h1 className="text-xl md:text-2xl font-black tracking-tight leading-none text-[#0D2344] dark:text-white">
-              NE<span className="text-[#00A8B5]">X</span>O
+            <h1 className="nexo-brand-locked text-xl md:text-2xl font-black tracking-tight leading-none text-[#41274A] dark:text-[#F0EAF3]">
+              NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O
             </h1>
 
-            <p className="text-[10px] md:text-[11px] font-extrabold text-[#0D2344] dark:text-slate-200 tracking-wider uppercase leading-tight mt-1">
+            <p className="nexo-brand-locked text-[10px] md:text-[11px] font-extrabold text-[#41274A] dark:text-[#EAE0EF] tracking-wider uppercase leading-tight mt-1">
               MEDICAL TEAM WORKFLOW
             </p>
 
-            <svg className="w-full max-w-50 md:max-w-55 h-2 my-1" viewBox="0 0 220 12" fill="none">
-              <line x1="0" y1="6" x2="88" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+            <svg className="nexo-brand-locked w-full max-w-50 md:max-w-55 h-2 my-1" viewBox="0 0 220 12" fill="none">
+              <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="1.5" />
               <polyline
                 points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                stroke="#0D2344"
+                stroke="#1C6462"
                 strokeWidth="1.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <line x1="119" y1="6" x2="220" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+              <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="1.5" />
             </svg>
 
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-0.5 font-medium">

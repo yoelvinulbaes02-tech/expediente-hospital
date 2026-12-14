@@ -63,13 +63,13 @@ const CATEGORIAS_FILTRO: CategoryFilter[] = [
 const CAMPOS_MARCA_Y_BOTONES: ColorFieldDescriptor[] = [
   {
     key: 'brandPrimary',
-    label: 'Color Marca Principal',
-    hint: 'Botones corporativos, encabezados NEXO, barras hero y acentos de identidad (#0D2344 por defecto).',
+    label: 'Color Marca Principal (UI)',
+    hint: 'Botones corporativos, titulares del sitio y barras hero (el logo y el nombre NEXO conservan sus colores fijos).',
   },
   {
     key: 'brandSecondary',
-    label: 'Color Marca Secundario',
-    hint: 'Acentos de marca, resaltado de textos clínicos e íconos NEXO (#00A8B5 por defecto).',
+    label: 'Color Marca Secundario (UI)',
+    hint: 'Resaltado de textos clínicos e íconos de interfaz (el logo y el nombre NEXO conservan sus colores fijos).',
   },
   {
     key: 'primaryAccent',
@@ -327,29 +327,32 @@ function PreviewNefrologiaCard({
         className="px-3 py-2 flex items-center justify-between gap-2"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <img src="/Logo.png" alt="NEXO" className="w-6 h-6 object-contain shrink-0" />
+          <img src="/Logo.png" alt="NEXO" className="w-7 h-7 object-contain shrink-0" />
           <div className="min-w-0">
             <p className="text-[11px] font-black leading-none tracking-tight">
-              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
-                NE
-              </span>
-              <span style={{ color: theme.brandSecondary }}>X</span>
-              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
-                O
-              </span>
-              <span
-                className="ml-1.5 text-[9px] font-semibold"
-                style={{
-                  color: theme.overrideHeaderColors
-                    ? mixHex(c.headerText, c.headerBg, 0.28)
-                    : c.textMuted,
-                }}
-              >
-                · Nefrología
-              </span>
+              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>NE</span>
+              <span style={{ color: c.isDark ? '#2D8682' : '#1C6462' }}>X</span>
+              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>O</span>
             </p>
             <p
-              className="text-[9px] truncate mt-0.5"
+              className="text-[7px] font-extrabold tracking-wider uppercase mt-0.5"
+              style={{ color: c.isDark ? '#EAE0EF' : '#41274A' }}
+            >
+              MEDICAL TEAM WORKFLOW
+            </p>
+            <svg className="w-24 h-1.5 my-0.5" viewBox="0 0 220 12" fill="none">
+              <line x1="0" y1="6" x2="88" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
+              <polyline
+                points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
+                stroke={c.isDark ? '#2D8682' : '#1C6462'}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <line x1="119" y1="6" x2="220" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
+            </svg>
+            <p
+              className="text-[9px] truncate"
               style={{
                 color: theme.overrideHeaderColors
                   ? mixHex(c.headerText, c.headerBg, 0.28)
@@ -512,27 +515,32 @@ function PreviewLandingCard({
         className="px-3 py-2 flex items-center justify-between gap-2"
       >
         <div className="flex items-center gap-1.5">
-          <img src="/Logo.png" alt="NEXO" className="w-5 h-5 object-contain" />
+          <img src="/Logo.png" alt="NEXO" className="w-6 h-6 object-contain" />
           <div>
             <p className="text-[11px] font-black leading-none">
-              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
-                NE
-              </span>
-              <span style={{ color: theme.brandSecondary }}>X</span>
-              <span style={{ color: theme.overrideHeaderColors ? c.headerText : c.brandTitleColor }}>
-                O
-              </span>
+              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>NE</span>
+              <span style={{ color: c.isDark ? '#2D8682' : '#1C6462' }}>X</span>
+              <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>O</span>
             </p>
             <p
-              className="text-[7px] font-bold tracking-wider uppercase"
+              className="text-[7px] font-bold tracking-wider uppercase mt-0.5"
               style={{
-                color: theme.overrideHeaderColors
-                  ? mixHex(c.headerText, c.headerBg, 0.28)
-                  : c.textMuted,
+                color: c.isDark ? '#EAE0EF' : '#41274A',
               }}
             >
               MEDICAL TEAM WORKFLOW
             </p>
+            <svg className="w-full h-1.5 mt-0.5" viewBox="0 0 220 12" fill="none">
+              <line x1="0" y1="6" x2="88" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
+              <polyline
+                points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
+                stroke={c.isDark ? '#2D8682' : '#1C6462'}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <line x1="119" y1="6" x2="220" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
+            </svg>
           </div>
         </div>
 
@@ -584,17 +592,17 @@ function PreviewLandingCard({
           <span style={{ color: theme.primaryAccent }}>consulta médica</span>
         </h4>
 
-        {/* Línea ECG con colores en vivo */}
+        {/* Línea ECG fija con colores del logo NEXO */}
         <svg className="w-28 h-2 mx-auto" viewBox="0 0 220 12" fill="none">
-          <line x1="0" y1="6" x2="88" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+          <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="2" />
           <polyline
             points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-            stroke={c.brandTitleColor}
+            stroke="#1C6462"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <line x1="119" y1="6" x2="220" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+          <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="2" />
         </svg>
 
         <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
@@ -676,22 +684,27 @@ function PreviewLoginCard({
       >
         <div className="text-center space-y-1">
           <img src="/Logo.png" alt="NEXO" className="w-8 h-8 object-contain mx-auto" />
-          <p className="text-sm font-black tracking-tight leading-none" style={{ color: c.brandTitleColor }}>
-            NE<span style={{ color: theme.brandSecondary }}>X</span>O
+          <p className="text-sm font-black tracking-tight leading-none">
+            <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>NE</span>
+            <span style={{ color: c.isDark ? '#2D8682' : '#1C6462' }}>X</span>
+            <span style={{ color: c.isDark ? '#F0EAF3' : '#41274A' }}>O</span>
           </p>
-          <p className="text-[8px] font-extrabold tracking-widest uppercase" style={{ color: c.textMuted }}>
+          <p
+            className="text-[8px] font-extrabold tracking-widest uppercase"
+            style={{ color: c.isDark ? '#EAE0EF' : '#41274A' }}
+          >
             MEDICAL TEAM WORKFLOW
           </p>
           <svg className="w-24 h-2 mx-auto" viewBox="0 0 220 12" fill="none">
-            <line x1="0" y1="6" x2="88" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+            <line x1="0" y1="6" x2="88" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
             <polyline
               points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-              stroke={c.brandTitleColor}
+              stroke={c.isDark ? '#2D8682' : '#1C6462'}
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
-            <line x1="119" y1="6" x2="220" y2="6" stroke={theme.brandSecondary} strokeWidth="2" />
+            <line x1="119" y1="6" x2="220" y2="6" stroke={c.isDark ? '#2D8682' : '#1C6462'} strokeWidth="2" />
           </svg>
         </div>
 

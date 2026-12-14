@@ -78,28 +78,28 @@ export default async function LoginPage({
               alt="Logo Nexo Medical Team Workflow"
               className="h-16 md:h-20 w-auto object-contain mx-auto mb-2"
             />
-            <div>
-              {/* 1. NEXO CON LA X EN CYAN */}
-              <h1 className="text-3xl md:text-4xl font-black tracking-tight leading-none text-[#0D2344] dark:text-white">
-                NE<span className="text-[#00A8B5]">X</span>O
+            <div className="nexo-brand-locked">
+              {/* 1. NEXO CON LA X EN TEAL */}
+              <h1 className="nexo-brand-locked text-3xl md:text-4xl font-black tracking-tight leading-none text-[#41274A] dark:text-[#F0EAF3]">
+                NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O
               </h1>
 
               {/* 2. MEDICAL TEAM WORKFLOW */}
-              <p className="text-xs md:text-sm font-extrabold text-[#0D2344] dark:text-slate-200 tracking-wider uppercase mt-1">
+              <p className="nexo-brand-locked text-xs md:text-sm font-extrabold text-[#41274A] dark:text-[#EAE0EF] tracking-wider uppercase mt-1">
                 MEDICAL TEAM WORKFLOW
               </p>
 
               {/* 3. LÍNEA LARGA CON EL PULSO ECG */}
-              <svg className="w-full max-w-60 h-2.5 mx-auto my-1.5" viewBox="0 0 220 12" fill="none">
-                <line x1="0" y1="6" x2="88" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+              <svg className="nexo-brand-locked w-full max-w-60 h-2.5 mx-auto my-1.5" viewBox="0 0 220 12" fill="none">
+                <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="1.5" />
                 <polyline
                   points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                  stroke="#0D2344"
+                  stroke="#1C6462"
                   strokeWidth="1.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                <line x1="119" y1="6" x2="220" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+                <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="1.5" />
               </svg>
             </div>
           </Link>

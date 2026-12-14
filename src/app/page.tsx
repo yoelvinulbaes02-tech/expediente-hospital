@@ -174,13 +174,29 @@ export default async function HomePage() {
               alt="Logo NEXO Medical Team Workflow"
               className="w-9 h-9 object-contain"
             />
-            <div>
-              <span className="text-xl font-black tracking-tight text-[#0D2344] dark:text-white leading-none block">
-                NE<span className="text-[#00A8B5]">X</span>O
+            <div className="nexo-brand-locked">
+              <span className="text-xl font-black tracking-tight text-[#41274A] dark:text-[#F0EAF3] leading-none block">
+                NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O
               </span>
-              <span className="text-[9px] font-extrabold tracking-widest uppercase text-[#0D2344]/80 dark:text-slate-300 block">
+              <span className="text-[9px] font-extrabold tracking-widest uppercase text-[#41274A] dark:text-[#EAE0EF] block mt-0.5">
                 MEDICAL TEAM WORKFLOW
               </span>
+              <svg
+                className="w-full h-2 mt-0.5 text-[#1C6462] dark:text-[#2D8682]"
+                viewBox="0 0 220 12"
+                fill="none"
+                aria-hidden="true"
+              >
+                <line x1="0" y1="6" x2="88" y2="6" stroke="currentColor" strokeWidth="1.75" />
+                <polyline
+                  points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <line x1="119" y1="6" x2="220" y2="6" stroke="currentColor" strokeWidth="1.75" />
+              </svg>
             </div>
           </Link>
 
@@ -249,16 +265,16 @@ export default async function HomePage() {
               </h1>
 
               {/* Línea ECG característica de NEXO */}
-              <svg className="w-48 h-3 mx-auto" viewBox="0 0 220 12" fill="none">
-                <line x1="0" y1="6" x2="88" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+              <svg className="nexo-brand-locked w-48 h-3 mx-auto" viewBox="0 0 220 12" fill="none">
+                <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="1.5" />
                 <polyline
                   points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6"
-                  stroke="#0D2344"
+                  stroke="#1C6462"
                   strokeWidth="1.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-                <line x1="119" y1="6" x2="220" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+                <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="1.5" />
               </svg>
 
               <p className="text-base md:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">

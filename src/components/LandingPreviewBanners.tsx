@@ -167,19 +167,19 @@ export function LandingPreviewBanners() {
                 alt="NEXO Medical Team Workflow"
                 className="w-10 h-10 object-contain shrink-0"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 nexo-brand-locked">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-lg font-black tracking-tight text-[#0D2344] dark:text-white leading-none">
-                    NE<span className="text-[#00A8B5]">X</span>O
+                  <span className="text-lg font-black tracking-tight text-[#41274A] dark:text-[#F0EAF3] leading-none">
+                    NE<span className="text-[#1C6462] dark:text-[#2D8682]">X</span>O
                   </span>
-                  <span className="text-[10px] font-extrabold text-[#0D2344] dark:text-slate-200 tracking-wider uppercase">
+                  <span className="text-[10px] font-extrabold text-[#41274A] dark:text-[#EAE0EF] tracking-wider uppercase">
                     MEDICAL TEAM WORKFLOW
                   </span>
                 </div>
                 <svg className="w-28 h-2 my-1" viewBox="0 0 220 12" fill="none">
-                  <line x1="0" y1="6" x2="88" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
-                  <polyline points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6" stroke="#0D2344" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  <line x1="119" y1="6" x2="220" y2="6" stroke="#00A8B5" strokeWidth="1.5" />
+                  <line x1="0" y1="6" x2="88" y2="6" stroke="#1C6462" strokeWidth="1.5" />
+                  <polyline points="88,6 94,6 97,2 101,10 105,1 109,11 113,6 119,6" stroke="#1C6462" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <line x1="119" y1="6" x2="220" y2="6" stroke="#1C6462" strokeWidth="1.5" />
                 </svg>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   {vista.subtitulo}
