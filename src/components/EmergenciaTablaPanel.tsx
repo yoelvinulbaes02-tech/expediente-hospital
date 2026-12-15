@@ -63,7 +63,10 @@ function fmtModificacion(fecha?: string | null): string {
   })
 }
 
-function fmtTiempoIngreso(fecha: Date | string, ahoraIso?: string): string {
+function fmtTiempoIngreso(
+  fecha: Date | string,
+  ahoraIso?: string
+): { duracion: string | null; fechaStr: string } {
   const f = new Date(fecha)
   const fechaStr = f.toLocaleString('es-DO', {
     timeZone: 'America/Santo_Domingo',
@@ -72,15 +75,15 @@ function fmtTiempoIngreso(fecha: Date | string, ahoraIso?: string): string {
     hour: '2-digit',
     minute: '2-digit',
   })
-  if (!ahoraIso) return fechaStr
+  if (!ahoraIso) return { duracion: null, fechaStr }
   const refMs = new Date(ahoraIso).getTime()
   const diffMs = Math.max(0, refMs - f.getTime())
   const totalMin = Math.floor(diffMs / 60000)
   const dias = Math.floor(totalMin / (60 * 24))
   const horas = Math.floor((totalMin % (60 * 24)) / 60)
-  if (dias >= 1) return `${dias}d ${horas}h · ${fechaStr}`
-  if (horas >= 1) return `${horas}h · ${fechaStr}`
-  return `${Math.max(1, totalMin)}m · ${fechaStr}`
+  if (dias >= 1) return { duracion: `${dias}d ${horas}h`, fechaStr }
+  if (horas >= 1) return { duracion: `${horas}h`, fechaStr }
+  return { duracion: `${Math.max(1, totalMin)}m`, fechaStr }
 }
 
 function fechaHoraLocalActual(): string {
@@ -129,6 +132,10 @@ export function EmergenciaTablaPanel({
   const [editId, setEditId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [resaltadoOverrides, setResaltadoOverrides] = useState<Record<string, boolean>>({})
+  const [createTriage, setCreateTriage] = useState<string>('Emergencia')
+  const [createStatus, setCreateStatus] = useState<string>('En observación')
+  const [editTriage, setEditTriage] = useState<string>('Emergencia')
+  const [editStatus, setEditStatus] = useState<string>('En observación')
 
   const createFormRef = useRef<HTMLFormElement>(null)
   const editFormRef = useRef<HTMLFormElement>(null)
@@ -412,11 +419,20 @@ export function EmergenciaTablaPanel({
                   </label>
                   <select
                     name="triageLevel"
-                    defaultValue="Emergencia"
-                    className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    value={createTriage}
+                    onChange={(e) => setCreateTriage(e.target.value)}
+                    className={`w-full px-2 py-1.5 border rounded text-xs ${
+                      createTriage === 'Trauma Shock'
+                        ? 'border-red-500 bg-red-50 text-red-700 font-bold dark:bg-red-950/50 dark:border-red-700 dark:text-red-300'
+                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                    }`}
                   >
                     {NIVELES_TRIAJE_EMERGENCIA.map((nv) => (
-                      <option key={nv} value={nv}>
+                      <option
+                        key={nv}
+                        value={nv}
+                        className={nv === 'Trauma Shock' ? 'text-red-600 font-bold' : ''}
+                      >
                         {nv}
                       </option>
                     ))}
@@ -428,11 +444,20 @@ export function EmergenciaTablaPanel({
                   </label>
                   <select
                     name="clinicalStatus"
-                    defaultValue="En observación"
-                    className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    value={createStatus}
+                    onChange={(e) => setCreateStatus(e.target.value)}
+                    className={`w-full px-2 py-1.5 border rounded text-xs ${
+                      createStatus === 'Trauma Shock'
+                        ? 'border-red-500 bg-red-50 text-red-700 font-bold dark:bg-red-950/50 dark:border-red-700 dark:text-red-300'
+                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                    }`}
                   >
                     {ESTADOS_CLINICOS_EMERGENCIA.map((st) => (
-                      <option key={st} value={st}>
+                      <option
+                        key={st}
+                        value={st}
+                        className={st === 'Trauma Shock' ? 'text-red-600 font-bold' : ''}
+                      >
                         {st}
                       </option>
                     ))}
@@ -663,11 +688,20 @@ export function EmergenciaTablaPanel({
                                     </label>
                                     <select
                                       name="triageLevel"
-                                      defaultValue={prof?.triageLevel ?? 'Emergencia'}
-                                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                                      value={editTriage}
+                                      onChange={(e) => setEditTriage(e.target.value)}
+                                      className={`w-full px-2 py-1.5 border rounded text-xs ${
+                                        editTriage === 'Trauma Shock'
+                                          ? 'border-red-500 bg-red-50 text-red-700 font-bold dark:bg-red-950/50 dark:border-red-700 dark:text-red-300'
+                                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                                      }`}
                                     >
                                       {NIVELES_TRIAJE_EMERGENCIA.map((nv) => (
-                                        <option key={nv} value={nv}>
+                                        <option
+                                          key={nv}
+                                          value={nv}
+                                          className={nv === 'Trauma Shock' ? 'text-red-600 font-bold' : ''}
+                                        >
                                           {nv}
                                         </option>
                                       ))}
@@ -679,11 +713,20 @@ export function EmergenciaTablaPanel({
                                     </label>
                                     <select
                                       name="clinicalStatus"
-                                      defaultValue={prof?.clinicalStatus ?? 'En observación'}
-                                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                                      value={editStatus}
+                                      onChange={(e) => setEditStatus(e.target.value)}
+                                      className={`w-full px-2 py-1.5 border rounded text-xs ${
+                                        editStatus === 'Trauma Shock'
+                                          ? 'border-red-500 bg-red-50 text-red-700 font-bold dark:bg-red-950/50 dark:border-red-700 dark:text-red-300'
+                                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
+                                      }`}
                                     >
                                       {ESTADOS_CLINICOS_EMERGENCIA.map((st) => (
-                                        <option key={st} value={st}>
+                                        <option
+                                          key={st}
+                                          value={st}
+                                          className={st === 'Trauma Shock' ? 'text-red-600 font-bold' : ''}
+                                        >
                                           {st}
                                         </option>
                                       ))}
@@ -780,6 +823,10 @@ export function EmergenciaTablaPanel({
                       )
                     }
 
+                    const tiempo = fmtTiempoIngreso(ep.admissionDate, ahoraIso)
+                    const esTraumaShock =
+                      prof?.triageLevel === 'Trauma Shock' || prof?.clinicalStatus === 'Trauma Shock'
+
                     return (
                       <tr
                         key={ep.id}
@@ -793,7 +840,17 @@ export function EmergenciaTablaPanel({
                           {camaLabel}
                         </td>
                         <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap tabular-nums">
-                          {fmtTiempoIngreso(ep.admissionDate, ahoraIso)}
+                          {tiempo.duracion ? (
+                            <>
+                              <strong className="font-bold text-slate-900 dark:text-white">
+                                {tiempo.duracion}
+                              </strong>
+                              {' · '}
+                              <span>{tiempo.fechaStr}</span>
+                            </>
+                          ) : (
+                            <span>{tiempo.fechaStr}</span>
+                          )}
                         </td>
                         <td className="px-3 py-2.5 text-slate-800 dark:text-slate-100 whitespace-nowrap tabular-nums">
                           {prof?.amc?.trim() || '—'}
@@ -818,8 +875,18 @@ export function EmergenciaTablaPanel({
                         </td>
                         <td className="px-3 py-2.5 text-slate-700 dark:text-slate-200">
                           <span className="font-semibold block">{prof?.specialty?.trim() || 'Emergenciología'}</span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {prof?.triageLevel ?? 'Emergencia'}
+                          <span
+                            className={`inline-block text-[11px] mt-0.5 ${
+                              esTraumaShock
+                                ? 'text-red-600 dark:text-red-400 font-extrabold bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 px-1.5 py-0.5 rounded'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {prof?.triageLevel === 'Trauma Shock'
+                              ? 'Trauma Shock'
+                              : prof?.clinicalStatus === 'Trauma Shock'
+                                ? `${prof?.triageLevel ?? 'Emergencia'} · Trauma Shock`
+                                : prof?.triageLevel ?? 'Emergencia'}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 max-w-xs whitespace-pre-wrap font-bold text-[#1D4ED8] dark:text-[#60A5FA]">
@@ -856,6 +923,8 @@ export function EmergenciaTablaPanel({
                                 type="button"
                                 onClick={() => {
                                   setEditId(ep.id)
+                                  setEditTriage(prof?.triageLevel ?? 'Emergencia')
+                                  setEditStatus(prof?.clinicalStatus ?? 'En observación')
                                   setCreando(false)
                                 }}
                                 title="Editar fila"

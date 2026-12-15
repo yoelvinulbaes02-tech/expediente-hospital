@@ -467,7 +467,7 @@ export async function crearPaciente(
     revalidatePath('/dashboard')
     revalidatePath('/dashboard/archivo')
     revalidatePath('/dashboard/nuevo-paciente')
-    destinoRedireccion = '/dashboard'
+    destinoRedireccion = ctx.interfaceMode === 'EMERGENCIA' ? '/dashboard?vista=interconsulta' : '/dashboard'
   } catch (err) {
     unstable_rethrow(err)
     console.error('[crearPaciente] Error inesperado al guardar ingreso:', err)

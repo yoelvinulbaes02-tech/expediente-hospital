@@ -54,15 +54,17 @@ export function EmergenciaGuardiaPanel({
   autoStats,
   puedeEditar,
   ingresosActivosCount = 0,
+  defaultOpen = false,
 }: {
   data: EmergenciaGuardiaData
   autoStats?: EmergenciaGuardiaAutoStats
   puedeEditar: boolean
   ingresosActivosCount?: number
+  defaultOpen?: boolean
 }) {
   const router = useRouter()
   const formRef = useRef<HTMLFormElement>(null)
-  const [abierto, setAbierto] = useState(false)
+  const [abierto, setAbierto] = useState(defaultOpen)
   const [editando, setEditando] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
@@ -728,7 +730,7 @@ export function EmergenciaGuardiaPanel({
           ) : (
             <div className="space-y-4 text-xs">
               {/* Resumen principal de números */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 {[
                   { label: 'Total vistos', value: valores.totalVistos },
                   { label: 'Triage', value: valores.triage },
@@ -737,17 +739,17 @@ export function EmergenciaGuardiaPanel({
                   { label: 'Total proced.', value: totalProcsDisplay },
                   { label: 'Ingresados EM', value: valores.pacientesIngresados },
                   { label: 'Trauma Shock', value: valores.pacientesTraumaShock },
-                  { label: 'Camas disp.', value: data.camasDisponibles },
-                  { label: 'Camillas ret.', value: data.camillasRetenidas },
+                  { label: 'Camas disponibles', value: data.camasDisponibles },
+                  { label: 'Camillas retenidas', value: data.camillasRetenidas },
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2"
+                    className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2.5"
                   >
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       {stat.label}
                     </span>
-                    <strong className="text-base font-bold text-slate-900 dark:text-white tabular-nums">
+                    <strong className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
                       {stat.value}
                     </strong>
                   </div>

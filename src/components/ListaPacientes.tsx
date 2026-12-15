@@ -306,8 +306,9 @@ export function ListaPacientes({
   }
 
   const episodiosDelArea = useMemo(() => {
+    if (esEmergencia) return episodes
     return episodes.filter((e) => (e.serviceType ?? 'propio') === areaGuardia)
-  }, [episodes, areaGuardia])
+  }, [episodes, areaGuardia, esEmergencia])
 
   const totalPropios = useMemo(
     () => episodes.filter((e) => (e.serviceType ?? 'propio') === 'propio').length,
@@ -333,7 +334,7 @@ export function ListaPacientes({
     const terminos = normalizar(busqueda).split(/\s+/).filter(Boolean)
 
     return ordenados.filter((e) => {
-      if (soloPendientes) {
+      if (!esEmergencia && soloPendientes) {
         const pendientesActivos = (e.tasks ?? []).filter((t) => !tareasCompletadasIds.includes(t.id))
         if (pendientesActivos.length === 0) return false
       }
@@ -355,9 +356,10 @@ export function ListaPacientes({
       ]
       return terminos.every((t) => palabras.some((p) => p.startsWith(t)))
     })
-  }, [busqueda, ordenados, soloPendientes, tareasCompletadasIds])
+  }, [busqueda, ordenados, soloPendientes, tareasCompletadasIds, esEmergencia])
 
-  const seleccionable = (e: Episodio) => e.responsibleId === userId && e.handoffs.length === 0
+  const seleccionable = (e: Episodio) =>
+    !esEmergencia && e.responsibleId === userId && e.handoffs.length === 0
   const seleccionables = filtrados.filter(seleccionable)
   const todosMarcados =
     seleccionables.length > 0 && seleccionables.every((e) => seleccionados.includes(String(e.id)))
@@ -421,16 +423,6 @@ export function ListaPacientes({
         />
       )}
 
-      {/* PANEL DE ENTREGA DE GUARDIA DE EMERGENCIA */}
-      {esEmergencia && emergenciaGuardia && areaGuardia === 'propio' && (
-        <EmergenciaGuardiaPanel
-          data={emergenciaGuardia}
-          autoStats={emergenciaAutoStats}
-          puedeEditar={puedeEditarServicio}
-          ingresosActivosCount={totalPropios}
-        />
-      )}
-
       {/* PANEL DE ENTREGA DE GUARDIA DE CARDIOLOGÍA */}
       {esCardiologia && cardiologiaGuardia && (
         <CardiologiaGuardiaPanel
@@ -474,7 +466,7 @@ export function ListaPacientes({
             <span>🏥</span>{' '}
             {esEmergencia ? 'Entrega de guardia / Servicio de emergencia' : 'Propios'}
             <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'propio' ? 'bg-blue-800 text-white' : 'bg-slate-200 text-slate-700'}`}>
-              {totalPropios}
+              {esEmergencia ? (emergenciaAutoStats?.totalVistos ?? episodes.length) : totalPropios}
             </span>
           </button>
 
@@ -490,7 +482,7 @@ export function ListaPacientes({
             <span>📋</span>{' '}
             {esEmergencia ? 'Sala de emergencia polivalente' : 'Interconsultas'}
             <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'interconsulta' ? 'bg-purple-800 text-white' : 'bg-slate-200 text-slate-700'}`}>
-              {totalInterconsultas}
+              {esEmergencia ? episodes.length : totalInterconsultas}
             </span>
           </button>
 
@@ -554,22 +546,14 @@ export function ListaPacientes({
         </div>
 
         {esEmergencia ? (
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          areaGuardia === 'interconsulta' ? (
             <Link
               href="/dashboard/nuevo-paciente?tipo=propio"
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm whitespace-nowrap"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm whitespace-nowrap"
             >
-              + Ingresar a Servicio de Emergencia
+              + Ingresar Paciente a Emergencia
             </Link>
-            {areaGuardia === 'interconsulta' && (
-              <Link
-                href="/dashboard/nuevo-paciente?tipo=interconsulta"
-                className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center text-white bg-purple-600 hover:bg-purple-700 transition-colors shadow-sm whitespace-nowrap"
-              >
-                + Ingresar a Sala Polivalente
-              </Link>
-            )}
-          </div>
+          ) : null
         ) : areaGuardia !== 'biopsias' ? (
           <Link
             href={
@@ -639,8 +623,8 @@ export function ListaPacientes({
         />
       )}
 
-      {/* TABLA GENERAL DE EMERGENCIA */}
-      {esEmergencia && (
+      {/* TABLA GENERAL DE EMERGENCIA (SOLO EN SALA DE EMERGENCIA POLIVALENTE) */}
+      {esEmergencia && areaGuardia === 'interconsulta' && (
         <EmergenciaTablaPanel
           episodes={episodiosDelArea.map((ep) => ({
             id: String(ep.id),
@@ -655,11 +639,21 @@ export function ListaPacientes({
           puedeEditar={puedeMarcarTareas}
           ahoraIso={ahoraIso}
           resaltadosIds={emergenciaResaltados}
-          serviceType={areaGuardia === 'interconsulta' ? 'interconsulta' : 'propio'}
+          serviceType="propio"
         />
       )}
 
-      {esCirugiaBase && areaGuardia === 'curas' ? (
+      {esEmergencia && areaGuardia === 'propio' ? (
+        emergenciaGuardia ? (
+          <EmergenciaGuardiaPanel
+            data={emergenciaGuardia}
+            autoStats={emergenciaAutoStats}
+            puedeEditar={puedeEditarServicio}
+            ingresosActivosCount={episodes.length}
+            defaultOpen
+          />
+        ) : null
+      ) : esCirugiaBase && areaGuardia === 'curas' ? (
         <CurasPanel
           curas={curas}
           puedeRegistrar={puedeMarcarTareas}
@@ -712,27 +706,29 @@ export function ListaPacientes({
         </h2>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() => setSoloPendientes((prev) => !prev)}
-            className={`px-3 py-2 rounded-lg font-bold text-xs sm:text-sm border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              soloPendientes
-                ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
-                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800 hover:bg-amber-100'
-            }`}
-          >
-            <span>☑</span>
-            <span>{soloPendientes ? 'Viendo solo pendientes' : 'Solo pendientes'}</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+          {!esEmergencia && (
+            <button
+              type="button"
+              onClick={() => setSoloPendientes((prev) => !prev)}
+              className={`px-3 py-2 rounded-lg font-bold text-xs sm:text-sm border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 soloPendientes
-                  ? 'bg-amber-800 text-white'
-                  : 'bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100'
+                  ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800 hover:bg-amber-100'
               }`}
             >
-              {totalConPendientesArea}
-            </span>
-          </button>
+              <span>☑</span>
+              <span>{soloPendientes ? 'Viendo solo pendientes' : 'Solo pendientes'}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                  soloPendientes
+                    ? 'bg-amber-800 text-white'
+                    : 'bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100'
+                }`}
+              >
+                {totalConPendientesArea}
+              </span>
+            </button>
+          )}
 
           <div className="relative flex-1 min-w-44 md:w-64">
             <input
@@ -951,7 +947,16 @@ export function ListaPacientes({
 
                   {!soloPendientes && esEmergencia && episode.emergencyProfile && (
                     <p className="text-xs text-slate-600 dark:text-slate-300 pt-1 tabular-nums">
-                      <strong>Triaje:</strong> {episode.emergencyProfile.triageLevel}
+                      <strong>Triaje:</strong>{' '}
+                      <span
+                        className={
+                          episode.emergencyProfile.triageLevel === 'Trauma Shock'
+                            ? 'font-bold text-red-600 dark:text-red-400'
+                            : ''
+                        }
+                      >
+                        {episode.emergencyProfile.triageLevel}
+                      </span>
                       {' · '}
                       <strong>Especialidad:</strong> {episode.emergencyProfile.specialty || 'Emergenciología'}
                       {episode.emergencyProfile.amc ? ` · AMC: ${episode.emergencyProfile.amc}` : ''}
@@ -1040,7 +1045,7 @@ export function ListaPacientes({
                   )}
 
                   {/* PENDIENTES CLICABLES SIN ABRIR EL EXPEDIENTE */}
-                  {pendientes.length > 0 && (
+                  {!esEmergencia && pendientes.length > 0 && (
                     <div className="mt-2">
                       {!soloPendientes && (
                         <button
@@ -1105,7 +1110,7 @@ export function ListaPacientes({
                     </div>
                   )}
 
-                  {entregaPendiente && (
+                  {!esEmergencia && entregaPendiente && (
                     meLoEntregaron ? (
                       <Link href={`/dashboard/paciente/${episode.id}/turno`} className="mt-2 block bg-indigo-600 text-white text-xs font-bold px-3 py-2 rounded-lg text-center">
                         📥 Te entregaron este paciente · Revisar y aceptar

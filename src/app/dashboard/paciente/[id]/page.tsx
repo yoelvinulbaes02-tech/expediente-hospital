@@ -953,7 +953,7 @@ export default async function ExpedientePage({
               </details>
             )}
 
-            {!esSoloLectura && (
+            {!esSoloLectura && !esModoEmergencia && (
               <Link href={`/dashboard/paciente/${episode.id}/turno`} className="bg-indigo-600 text-white px-3.5 py-2 rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors shadow-sm">
                 📋 Entrega de Turno
               </Link>

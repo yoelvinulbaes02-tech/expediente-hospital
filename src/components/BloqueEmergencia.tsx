@@ -1,7 +1,6 @@
 import {
   Activity,
   ChevronDown,
-  ClipboardList,
   FlaskConical,
   History,
   ShieldAlert,
@@ -17,7 +16,6 @@ import { AntropometriaCard } from '@/components/AntropometriaCard'
 import { etiquetaRolClinico } from '@/lib/consultas-auth'
 import {
   ESPECIALIDADES_EMERGENCIA,
-  ESTADOS_CLINICOS_EMERGENCIA,
   NIVELES_TRIAJE_EMERGENCIA,
 } from '@/lib/emergencia-constants'
 
@@ -108,7 +106,6 @@ export function BloqueEmergencia({
   puedeRegistrar: boolean
 }) {
   const triaje = perfil?.triageLevel ?? 'Emergencia'
-  const estadoClinico = perfil?.clinicalStatus ?? 'En observación'
   const oxigeno = perfil?.oxygenSupport ?? 'Aire ambiente'
   const esViralNegativo = !virales || virales.status === 'negativo'
   const esViralPendiente = virales?.status === 'pendiente'
@@ -120,7 +117,7 @@ export function BloqueEmergencia({
           <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
           <Activity className="w-4 h-4 text-rose-600 shrink-0" />
           <h2 className="text-base font-bold text-slate-800">
-            Emergencia · Triaje, Especialidad, Analíticas y Pendientes
+            Emergencia · Triaje, Especialidad y Analíticas
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -278,8 +275,8 @@ export function BloqueEmergencia({
           </div>
         </div>
 
-        {/* FILA 2: Especialidad, Triaje, Estado clínico, Oxigenoterapia */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* FILA 2: Especialidad, Triaje, Oxigenoterapia */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Especialidad */}
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
             <div>
@@ -362,43 +359,6 @@ export function BloqueEmergencia({
             )}
           </div>
 
-          {/* Estado Clínico */}
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-bold text-slate-600 block mb-1">Estado Clínico</span>
-              <p className="text-sm font-bold text-slate-900">{estadoClinico}</p>
-              <FirmaSeccion meta={auditSecciones.clinicalStatus} />
-            </div>
-            {puedeRegistrar && (
-              <details className="mt-2">
-                <summary className="list-none cursor-pointer text-xs font-semibold text-blue-600 hover:underline">
-                  Cambiar estado
-                </summary>
-                <form action={actualizarCampoEmergencia} className="mt-2 space-y-2 border-t pt-2">
-                  <input type="hidden" name="episodeId" value={episodeId} />
-                  <input type="hidden" name="field" value="clinicalStatus" />
-                  <select
-                    name="value"
-                    defaultValue={estadoClinico}
-                    className="w-full px-2 py-1 border rounded text-xs bg-white text-slate-900"
-                  >
-                    {ESTADOS_CLINICOS_EMERGENCIA.map((est) => (
-                      <option key={est} value={est}>
-                        {est}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="submit"
-                    className="w-full bg-slate-800 text-white text-xs py-1 rounded font-bold cursor-pointer"
-                  >
-                    Guardar
-                  </button>
-                </form>
-              </details>
-            )}
-          </div>
-
           {/* Oxigenoterapia */}
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
             <div>
@@ -447,8 +407,8 @@ export function BloqueEmergencia({
           </div>
         </div>
 
-        {/* FILA 3: Analíticas relevantes, Pendientes/Interés y Destino */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* FILA 3: Analíticas relevantes y Destino */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
             <div>
               <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 mb-1">
@@ -480,43 +440,6 @@ export function BloqueEmergencia({
                     className="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs py-1 rounded font-bold cursor-pointer"
                   >
                     Guardar Analíticas
-                  </button>
-                </form>
-              </details>
-            )}
-          </div>
-
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
-            <div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 mb-1">
-                <ClipboardList className="w-3.5 h-3.5 text-amber-600" />
-                <span>Pendientes / Interés</span>
-              </span>
-              <p className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
-                {perfil?.interestsPending?.trim() || 'Sin pendientes de interés registrados.'}
-              </p>
-              <FirmaSeccion meta={auditSecciones.interestsPending} />
-            </div>
-            {puedeRegistrar && (
-              <details className="mt-2">
-                <summary className="list-none cursor-pointer text-xs font-semibold text-blue-600 hover:underline">
-                  Editar pendientes / interés
-                </summary>
-                <form action={actualizarCampoEmergencia} className="mt-2 space-y-2 border-t pt-2">
-                  <input type="hidden" name="episodeId" value={episodeId} />
-                  <input type="hidden" name="field" value="interestsPending" />
-                  <textarea
-                    name="value"
-                    rows={3}
-                    defaultValue={perfil?.interestsPending ?? ''}
-                    placeholder="Ej. Pendiente valoración por Cirugía, repetir troponina..."
-                    className="w-full px-2 py-1.5 border rounded text-xs bg-white text-slate-900"
-                  />
-                  <button
-                    type="submit"
-                    className="w-full bg-amber-600 hover:bg-amber-700 text-white text-xs py-1 rounded font-bold cursor-pointer"
-                  >
-                    Guardar Pendientes
                   </button>
                 </form>
               </details>
