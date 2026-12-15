@@ -446,18 +446,10 @@ export function EmergenciaTablaPanel({
                     name="clinicalStatus"
                     value={createStatus}
                     onChange={(e) => setCreateStatus(e.target.value)}
-                    className={`w-full px-2 py-1.5 border rounded text-xs ${
-                      createStatus === 'Trauma Shock'
-                        ? 'border-red-500 bg-red-50 text-red-700 font-bold dark:bg-red-950/50 dark:border-red-700 dark:text-red-300'
-                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
-                    }`}
+                    className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   >
                     {ESTADOS_CLINICOS_EMERGENCIA.map((st) => (
-                      <option
-                        key={st}
-                        value={st}
-                        className={st === 'Trauma Shock' ? 'text-red-600 font-bold' : ''}
-                      >
+                      <option key={st} value={st}>
                         {st}
                       </option>
                     ))}
@@ -715,18 +707,10 @@ export function EmergenciaTablaPanel({
                                       name="clinicalStatus"
                                       value={editStatus}
                                       onChange={(e) => setEditStatus(e.target.value)}
-                                      className={`w-full px-2 py-1.5 border rounded text-xs ${
-                                        editStatus === 'Trauma Shock'
-                                          ? 'border-red-500 bg-red-50 text-red-700 font-bold dark:bg-red-950/50 dark:border-red-700 dark:text-red-300'
-                                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
-                                      }`}
+                                      className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                                     >
                                       {ESTADOS_CLINICOS_EMERGENCIA.map((st) => (
-                                        <option
-                                          key={st}
-                                          value={st}
-                                          className={st === 'Trauma Shock' ? 'text-red-600 font-bold' : ''}
-                                        >
+                                        <option key={st} value={st}>
                                           {st}
                                         </option>
                                       ))}

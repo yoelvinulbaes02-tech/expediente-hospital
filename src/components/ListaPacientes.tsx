@@ -545,16 +545,7 @@ export function ListaPacientes({
           )}
         </div>
 
-        {esEmergencia ? (
-          areaGuardia === 'interconsulta' ? (
-            <Link
-              href="/dashboard/nuevo-paciente?tipo=propio"
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm whitespace-nowrap"
-            >
-              + Ingresar Paciente a Emergencia
-            </Link>
-          ) : null
-        ) : areaGuardia !== 'biopsias' ? (
+        {esEmergencia ? null : areaGuardia !== 'biopsias' ? (
           <Link
             href={
               areaGuardia === 'interconsulta'
@@ -911,12 +902,14 @@ export function ListaPacientes({
                               : episode.chiefComplaint}
                           </span>
                         </p>
-                        <p className="font-semibold text-slate-600 dark:text-slate-300">
-                          {esEmergencia ? 'Residente:' : 'Residente a cargo:'}{' '}
-                          <span className="font-bold text-slate-800 dark:text-slate-100">
-                            {episode.attendingDoctor || episode.consultingResident || 'No especificado'}
-                          </span>
-                        </p>
+                        {!esEmergencia && (
+                          <p className="font-semibold text-slate-600 dark:text-slate-300">
+                            Residente a cargo:{' '}
+                            <span className="font-bold text-slate-800 dark:text-slate-100">
+                              {episode.attendingDoctor || episode.consultingResident || 'No especificado'}
+                            </span>
+                          </p>
+                        )}
                       </>
                     ) : (
                       <>
@@ -934,33 +927,44 @@ export function ListaPacientes({
                               : episode.primaryDiagnosis || episode.chiefComplaint}
                           </span>
                         </p>
-                        <p className="font-semibold text-slate-600 dark:text-slate-300">
-                          {esEmergencia ? 'Residente:' : 'A cargo:'}{' '}
-                          <span className="font-normal">
-                            {esEmergencia
-                              ? episode.attendingDoctor || episode.responsible?.fullName || 'Sin asignar'
-                              : episode.responsible?.fullName ?? 'Sin asignar'}
-                          </span>
-                        </p>
+                        {!esEmergencia && (
+                          <p className="font-semibold text-slate-600 dark:text-slate-300">
+                            A cargo:{' '}
+                            <span className="font-normal">
+                              {episode.responsible?.fullName ?? 'Sin asignar'}
+                            </span>
+                          </p>
+                        )}
                       </>
                     )
                   )}
 
                   {!soloPendientes && esEmergencia && episode.emergencyProfile && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 pt-1 tabular-nums">
-                      <strong>Triaje:</strong>{' '}
+                    <p className="font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                      Triaje:{' '}
                       <span
                         className={
                           episode.emergencyProfile.triageLevel === 'Trauma Shock'
                             ? 'font-bold text-red-600 dark:text-red-400'
-                            : ''
+                            : 'font-bold text-slate-800 dark:text-slate-100'
                         }
                       >
                         {episode.emergencyProfile.triageLevel}
                       </span>
                       {' · '}
-                      <strong>Especialidad:</strong> {episode.emergencyProfile.specialty || 'Emergenciología'}
-                      {episode.emergencyProfile.amc ? ` · AMC: ${episode.emergencyProfile.amc}` : ''}
+                      Especialidad:{' '}
+                      <span className="font-bold text-slate-800 dark:text-slate-100">
+                        {episode.emergencyProfile.specialty || 'Emergenciología'}
+                      </span>
+                      {episode.emergencyProfile.amc ? (
+                        <>
+                          {' · '}
+                          AMC:{' '}
+                          <span className="font-bold text-slate-800 dark:text-slate-100">
+                            {episode.emergencyProfile.amc}
+                          </span>
+                        </>
+                      ) : null}
                     </p>
                   )}
 

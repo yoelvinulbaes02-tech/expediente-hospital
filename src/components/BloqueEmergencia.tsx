@@ -162,7 +162,7 @@ export function BloqueEmergencia({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-slate-600">Tipificación</span>
                 {tipificacion.bloodType ? (
-                  <span className="text-sm font-extrabold text-rose-700 tabular-nums">
+                  <span className="text-2xl font-black leading-none text-rose-700 tabular-nums">
                     {tipificacion.bloodType}
                   </span>
                 ) : (

@@ -273,9 +273,8 @@ export const ESPECIALIDADES_EMERGENCIA = [
 export const ESTADOS_CLINICOS_EMERGENCIA = [
   'En observación',
   'Estable',
-  'Delicado',
   'Crítico',
-  'Trauma Shock',
+  'Pendiente UCI',
   'Pendiente sala',
   'Pendiente traslado',
 ] as const
