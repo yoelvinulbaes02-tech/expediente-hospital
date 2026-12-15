@@ -8,6 +8,11 @@ import { PrintButton } from '@/components/PrintButton'
 import { FormularioConsultaClinica } from '@/components/FormularioConsultaClinica'
 import { AntecedentesConsultasRetraibles } from '@/components/AntecedentesConsultasRetraibles'
 import { DatosPacienteConsultaCard } from '@/components/DatosPacienteConsultaCard'
+import { AlergiasConsultaCard } from '@/components/AlergiasConsultaCard'
+import {
+  BotonesRetraerExpandirTodo,
+  ConsultaRetraibleProvider,
+} from '@/components/ConsultaRetraibleContext'
 import {
   type AntecedentesConsultaState,
   type HistorialVisitaResumen,
@@ -21,10 +26,6 @@ import {
   tieneLaboratoriosConsulta,
   tieneNotasClinicasEscritas,
 } from '@/lib/consultas-auth'
-import {
-  agregarAlergiaConsulta,
-  marcarSinAlergiasConsulta,
-} from '../actions'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 
 const fmtFecha = (d: Date) =>
@@ -354,6 +355,11 @@ export default async function ConsultaDetallePage({
   const retornoActualHref = retornoActualId ? `/dashboard/consultas/${retornoActualId}` : null
   const actualParaRetorno = retornoActualId ?? consulta.id
   const viendoIngresoAnterior = Boolean(consultaDesde)
+  const esExpedienteAnterior =
+    esPsiquiatria &&
+    (viendoIngresoAnterior ||
+      consulta.status === 'COMPLETADA' ||
+      consulta.status === 'CANCELADA')
 
   const suscripcionBloqueada = !ctx.esSuperAdmin && (ctx.suscripcion?.bloqueada ?? false)
   const puedeEditar =
@@ -552,85 +558,80 @@ export default async function ConsultaDetallePage({
           <BannerAlergias alergias={consulta.patient.allergies} />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* COLUMNA IZQUIERDA: DATOS, ALERGIAS Y ANTECEDENTES */}
-          <div className="lg:col-span-1 space-y-5 print:hidden">
-            <DatosPacienteConsultaCard
-              consultationId={consulta.id}
-              puedeEditar={puedeEditar}
-              puedeEditarFechaRegistro={puedeEditarNotas}
-              ocultarAutoria={esPsiquiatria}
-              paciente={{
-                firstName: consulta.patient.firstName,
-                lastName: consulta.patient.lastName,
-                expedienteNumber: consulta.patient.expedienteNumber,
-                age: consulta.patient.age,
-                sex: consulta.patient.sex,
-                phone: consulta.patient.phone,
-                cedula: consulta.patient.cedula,
-                bloodType: consulta.patient.bloodType,
-              }}
-              registro={{
-                consultationDateLabel: fmtFecha(consulta.consultationDate),
-                consultationDateLocal: fmtFechaLocalInput(consulta.consultationDate),
-                doctorName: consulta.doctorName,
-                doctorRole: consulta.doctor?.role ? String(consulta.doctor.role) : null,
-                estadoLabel:
-                  esPsiquiatria && consulta.status === 'COMPLETADA'
-                    ? 'Archivado (editable)'
-                    : ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status,
-              }}
-            />
+        <ConsultaRetraibleProvider>
+          {esPsiquiatria && (
+            <BotonesRetraerExpandirTodo esExpedienteAnterior={esExpedienteAnterior} />
+          )}
 
-            {puedeEditar && (
-              <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-700 pb-2">
-                  Alergias
-                </h2>
-                <form action={marcarSinAlergiasConsulta}>
-                  <input type="hidden" name="consultationId" value={consulta.id} />
-                  <button type="submit" className="w-full bg-emerald-50 text-emerald-800 border border-emerald-300 px-3 py-2 rounded-lg text-xs font-bold hover:bg-emerald-100 cursor-pointer">
-                    ✅ Marcar: Niega Alergias
-                  </button>
-                </form>
-                <form action={agregarAlergiaConsulta} className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-700">
-                  <input type="hidden" name="consultationId" value={consulta.id} />
-                  <input name="allergen" required placeholder="Alérgeno (Ej. Penicilina)" className="w-full px-2.5 py-1.5 border rounded-lg text-xs" />
-                  <input name="reaction" placeholder="Reacción (opcional)" className="w-full px-2.5 py-1.5 border rounded-lg text-xs" />
-                  <button type="submit" className="w-full bg-red-600 text-white py-2 rounded-lg text-xs font-bold hover:bg-red-700 cursor-pointer">
-                    Agregar Alergia
-                  </button>
-                </form>
-              </div>
-            )}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* COLUMNA IZQUIERDA: DATOS, ALERGIAS Y ANTECEDENTES */}
+            <div className="lg:col-span-1 space-y-5 print:hidden">
+              <DatosPacienteConsultaCard
+                consultationId={consulta.id}
+                puedeEditar={puedeEditar}
+                puedeEditarFechaRegistro={puedeEditarNotas}
+                ocultarAutoria={esPsiquiatria}
+                retraible={esPsiquiatria}
+                abiertoPorDefecto={!esExpedienteAnterior}
+                paciente={{
+                  firstName: consulta.patient.firstName,
+                  lastName: consulta.patient.lastName,
+                  expedienteNumber: consulta.patient.expedienteNumber,
+                  age: consulta.patient.age,
+                  sex: consulta.patient.sex,
+                  phone: consulta.patient.phone,
+                  cedula: consulta.patient.cedula,
+                  bloodType: consulta.patient.bloodType,
+                }}
+                registro={{
+                  consultationDateLabel: fmtFecha(consulta.consultationDate),
+                  consultationDateLocal: fmtFechaLocalInput(consulta.consultationDate),
+                  doctorName: consulta.doctorName,
+                  doctorRole: consulta.doctor?.role ? String(consulta.doctor.role) : null,
+                  estadoLabel:
+                    esPsiquiatria && consulta.status === 'COMPLETADA'
+                      ? 'Archivado (editable)'
+                      : ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status,
+                }}
+              />
 
-            <AntecedentesConsultasRetraibles
-              consultationId={consulta.id}
-              inicial={antecedentesInicial}
-              puedeEditar={puedeEditar}
-              ocultarAutoria={esPsiquiatria}
-            />
-          </div>
+              {puedeEditar && (
+                <AlergiasConsultaCard
+                  consultationId={consulta.id}
+                  retraible={esPsiquiatria}
+                  abiertoPorDefecto={!esExpedienteAnterior}
+                />
+              )}
 
-          {/* COLUMNA DERECHA: FORMULARIO CLÍNICO PRINCIPAL */}
-          <div className="lg:col-span-2">
-            <FormularioConsultaClinica
-              puedeEditar={puedeEditarNotas}
-              puedeCambiarTipo={
-                !esPsiquiatria && puedeEditar && consulta.status !== 'CANCELADA' && !viendoIngresoAnterior
-              }
-              puedeCrearNuevaAtencion={puedeEditar && !viendoIngresoAnterior}
-              autorNotas={autorNotas}
-              bloqueadoPorAutoria={bloqueadoPorAutoria}
-              historialVisitas={historialVisitas}
-              actualParaRetorno={actualParaRetorno}
-              metaSeccionesInicial={esPsiquiatria ? {} : metaSecciones}
-              usuarioActual={{
-                fullName: ctx.user.fullName,
-                role: String(ctx.user.role),
-              }}
-              esPsiquiatria={esPsiquiatria}
-              consulta={{
+              <AntecedentesConsultasRetraibles
+                consultationId={consulta.id}
+                inicial={antecedentesInicial}
+                puedeEditar={puedeEditar}
+                ocultarAutoria={esPsiquiatria}
+                abiertoPorDefecto={false}
+              />
+            </div>
+
+            {/* COLUMNA DERECHA: FORMULARIO CLÍNICO PRINCIPAL */}
+            <div className="lg:col-span-2">
+              <FormularioConsultaClinica
+                puedeEditar={puedeEditarNotas}
+                puedeCambiarTipo={
+                  !esPsiquiatria && puedeEditar && consulta.status !== 'CANCELADA' && !viendoIngresoAnterior
+                }
+                puedeCrearNuevaAtencion={puedeEditar && !viendoIngresoAnterior}
+                autorNotas={autorNotas}
+                bloqueadoPorAutoria={bloqueadoPorAutoria}
+                historialVisitas={historialVisitas}
+                actualParaRetorno={actualParaRetorno}
+                metaSeccionesInicial={esPsiquiatria ? {} : metaSecciones}
+                usuarioActual={{
+                  fullName: ctx.user.fullName,
+                  role: String(ctx.user.role),
+                }}
+                esPsiquiatria={esPsiquiatria}
+                retraerTodoPorDefecto={esExpedienteAnterior}
+                consulta={{
                 id: consulta.id,
                 status: consulta.status,
                 consultationType: consulta.consultationType ?? 'Consulta general',
@@ -658,7 +659,8 @@ export default async function ConsultaDetallePage({
               }}
             />
           </div>
-        </div>
+          </div>
+        </ConsultaRetraibleProvider>
       </div>
     </div>
   )

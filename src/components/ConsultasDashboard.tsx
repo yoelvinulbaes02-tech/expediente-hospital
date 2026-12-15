@@ -253,7 +253,6 @@ export function ConsultasDashboard({
   historialActividad = [],
   ahoraIso = '',
   esPsiquiatria = false,
-  nombreMedico = '',
 }: {
   consultas: ConsultaItem[]
   pacientes: PacienteResumen[]
@@ -698,29 +697,10 @@ export function ConsultasDashboard({
   return (
     <div className="space-y-6">
       {/* ENCABEZADO DE SERVICIO */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-        {esPsiquiatria ? (
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              {nombreMedico || residencyName}
-            </h2>
-            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
-              Psiquiatra
-            </p>
-          </div>
-        ) : (
-          <div>
-            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
-              Consulta de Nefrología · {specialty}
-            </p>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              {residencyName}
-            </h2>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {puedeRegistrar && !suscripcionBloqueada && (
+      {esPsiquiatria ? (
+        puedeRegistrar &&
+        !suscripcionBloqueada && (
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => {
@@ -733,9 +713,37 @@ export function ConsultasDashboard({
             >
               {mostrarFormulario ? 'Cerrar formulario' : '+ Nueva Consulta / Cita'}
             </button>
-          )}
+          </div>
+        )
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+          <div>
+            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
+              Consulta de Nefrología · {specialty}
+            </p>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              {residencyName}
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {puedeRegistrar && !suscripcionBloqueada && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarFormulario((v) => !v)
+                  if (mostrarFormulario) {
+                    setSourceConsultationId('')
+                  }
+                }}
+                className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {mostrarFormulario ? 'Cerrar formulario' : '+ Nueva Consulta / Cita'}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ALERTA DE CITA PRÓXIMA (HASTA 2 HORAS ANTES) - SOLO PSIQUIATRÍA */}
       {esPsiquiatria && alertasVisibles.length > 0 && (

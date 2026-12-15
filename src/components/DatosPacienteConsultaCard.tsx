@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Pencil, X } from 'lucide-react'
+import { Check, ChevronDown, Pencil, X } from 'lucide-react'
 import { etiquetaRolClinico } from '@/lib/consultas-auth'
 import { guardarDatosPacienteConsulta } from '@/app/dashboard/consultas/actions'
+import { useSeccionRetraible } from '@/components/ConsultaRetraibleContext'
 
 type Props = {
   consultationId: string
@@ -28,6 +29,8 @@ type Props = {
     estadoLabel: string
   }
   ocultarAutoria?: boolean
+  retraible?: boolean
+  abiertoPorDefecto?: boolean
 }
 
 export function DatosPacienteConsultaCard({
@@ -37,8 +40,12 @@ export function DatosPacienteConsultaCard({
   paciente,
   registro,
   ocultarAutoria = false,
+  retraible = false,
+  abiertoPorDefecto = true,
 }: Props) {
   const router = useRouter()
+  const { abierto, toggle, abrir } = useSeccionRetraible(abiertoPorDefecto)
+  const mostrarContenido = retraible ? abierto : true
   const [editando, setEditando] = useState(false)
   const [guardando, setGuardando] = useState(false)
   const [feedback, setFeedback] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
@@ -103,11 +110,33 @@ export function DatosPacienteConsultaCard({
   }
 
   return (
-    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-2">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-          Datos del Paciente y Registro
-        </h2>
+    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5">
+      <div
+        className={`flex items-center justify-between gap-2 ${
+          mostrarContenido ? 'border-b border-slate-200 dark:border-slate-700 pb-2' : ''
+        }`}
+      >
+        {retraible ? (
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={mostrarContenido}
+            className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+          >
+            <ChevronDown
+              className={`w-4 h-4 text-slate-500 transition-transform shrink-0 ${
+                mostrarContenido ? 'rotate-0' : '-rotate-90'
+              }`}
+            />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              Datos del Paciente y Registro
+            </h2>
+          </button>
+        ) : (
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            Datos del Paciente y Registro
+          </h2>
+        )}
 
         {puedeEditar && (
           <button
@@ -116,6 +145,7 @@ export function DatosPacienteConsultaCard({
               if (editando) {
                 handleCancelar()
               } else {
+                if (retraible) abrir()
                 setFirstName(paciente.firstName)
                 setLastName(paciente.lastName)
                 setExpedienteNumber(paciente.expedienteNumber)
@@ -150,19 +180,21 @@ export function DatosPacienteConsultaCard({
         )}
       </div>
 
-      {feedback && (
-        <div
-          className={`px-3 py-2 rounded-lg border text-xs font-medium ${
-            feedback.tipo === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-200'
-              : 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/30 dark:border-red-800 dark:text-red-200'
-          }`}
-        >
-          {feedback.texto}
-        </div>
-      )}
+      {mostrarContenido && (
+        <div className="space-y-3 pt-3">
+          {feedback && (
+            <div
+              className={`px-3 py-2 rounded-lg border text-xs font-medium ${
+                feedback.tipo === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-200'
+                  : 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/30 dark:border-red-800 dark:text-red-200'
+              }`}
+            >
+              {feedback.texto}
+            </div>
+          )}
 
-      {editando && puedeEditar ? (
+          {editando && puedeEditar ? (
         <form onSubmit={handleGuardar} className="space-y-2.5">
           <div className="grid grid-cols-2 gap-2">
             <div>
@@ -326,6 +358,8 @@ export function DatosPacienteConsultaCard({
           <p>
             <strong>Estado:</strong> {registro.estadoLabel}
           </p>
+        </div>
+      )}
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   etiquetaRolClinico,
 } from '@/lib/consultas-auth'
 import { guardarAntecedentesConsulta } from '@/app/dashboard/consultas/actions'
+import { useSeccionRetraible } from '@/components/ConsultaRetraibleContext'
 
 function fmtFechaHora(iso: string) {
   return new Date(iso).toLocaleString('es-DO', {
@@ -25,13 +26,16 @@ export function AntecedentesConsultasRetraibles({
   inicial,
   puedeEditar,
   ocultarAutoria = false,
+  abiertoPorDefecto = false,
 }: {
   consultationId: string
   inicial: AntecedentesConsultaState
   puedeEditar: boolean
   ocultarAutoria?: boolean
+  abiertoPorDefecto?: boolean
 }) {
   const router = useRouter()
+  const { abierto, toggle, abrir } = useSeccionRetraible(abiertoPorDefecto)
   const [datos, setDatos] = useState(inicial)
   const [editando, setEditando] = useState(false)
   const [guardando, setGuardando] = useState(false)
@@ -41,7 +45,6 @@ export function AntecedentesConsultasRetraibles({
   const datosRef = useRef(datos)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mountedRef = useRef(true)
-  const detailsRef = useRef<HTMLDetailsElement>(null)
 
   const tieneDatos = Boolean(
     datos.pathological.trim() ||
@@ -145,17 +148,27 @@ export function AntecedentesConsultasRetraibles({
   }
 
   return (
-    <details
-      ref={detailsRef}
-      className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5"
-    >
-      <summary className="list-none cursor-pointer flex flex-wrap items-center justify-between gap-2 group-open:pb-2 group-open:border-b border-slate-200 dark:border-slate-700 [&::-webkit-details-marker]:hidden">
-        <div className="flex items-center gap-2 min-w-0">
-          <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
+    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 ${
+          abierto ? 'pb-2 border-b border-slate-200 dark:border-slate-700' : ''
+        }`}
+      >
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={abierto}
+          className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+        >
+          <ChevronDown
+            className={`w-4 h-4 text-slate-500 transition-transform shrink-0 ${
+              abierto ? 'rotate-0' : '-rotate-90'
+            }`}
+          />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
             Antecedentes Médicos
           </h2>
-        </div>
+        </button>
 
         <div className="flex flex-wrap items-center gap-2">
           {!ocultarAutoria && datos.authorName && (
@@ -182,9 +195,7 @@ export function AntecedentesConsultasRetraibles({
                   await guardarAhora(true)
                 } else {
                   setEditando(true)
-                  if (detailsRef.current) {
-                    detailsRef.current.open = true
-                  }
+                  abrir()
                 }
               }}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
@@ -207,9 +218,10 @@ export function AntecedentesConsultasRetraibles({
             </button>
           )}
         </div>
-      </summary>
+      </div>
 
-      <div className="pt-3 space-y-2.5">
+      {abierto && (
+        <div className="pt-3 space-y-2.5">
         {error && (
           <div className="px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-800 text-xs font-medium">
             {error}
@@ -322,7 +334,8 @@ export function AntecedentesConsultasRetraibles({
             Sin antecedentes registrados en el expediente.
           </p>
         )}
-      </div>
-    </details>
+        </div>
+      )}
+    </div>
   )
 }

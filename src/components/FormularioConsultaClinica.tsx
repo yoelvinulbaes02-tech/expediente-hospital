@@ -35,6 +35,7 @@ import {
 } from '@/app/dashboard/consultas/actions'
 import { ConsultaLaboratoriosPanel } from '@/components/ConsultaLaboratoriosPanel'
 import { ConsultaEstudiosPanel } from '@/components/ConsultaEstudiosPanel'
+import { useSeccionRetraible } from '@/components/ConsultaRetraibleContext'
 
 type ConsultaEditable = {
   id: string
@@ -151,13 +152,13 @@ function AcapiteClinico({
   badgeExtra?: React.ReactNode
   children: React.ReactNode
 }) {
-  const [abierto, setAbierto] = useState(Boolean(abiertoPorDefecto))
+  const { abierto, toggle, abrir } = useSeccionRetraible(Boolean(abiertoPorDefecto))
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/40 dark:bg-slate-900/30 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => setAbierto((v) => !v)}
+          onClick={toggle}
           aria-expanded={abierto}
           className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
         >
@@ -208,7 +209,7 @@ function AcapiteClinico({
                 type="button"
                 onClick={() => {
                   if (!editando) {
-                    setAbierto(true)
+                    abrir()
                   }
                   onToggleEditar()
                 }}
@@ -256,6 +257,7 @@ export function FormularioConsultaClinica({
   metaSeccionesInicial = {},
   usuarioActual,
   esPsiquiatria = false,
+  retraerTodoPorDefecto = false,
 }: {
   consulta: ConsultaEditable
   puedeEditar: boolean
@@ -268,6 +270,7 @@ export function FormularioConsultaClinica({
   metaSeccionesInicial?: MapaMetaSecciones
   usuarioActual: { fullName: string; role: string }
   esPsiquiatria?: boolean
+  retraerTodoPorDefecto?: boolean
 }) {
   const router = useRouter()
 
@@ -862,7 +865,7 @@ export function FormularioConsultaClinica({
         <AcapiteClinico
           titulo={esPsiquiatria ? 'Visita y Motivo de Consulta' : 'Tipo de Consulta, Visita y Motivo'}
           meta={esPsiquiatria ? null : metaSecciones.motivo}
-          abiertoPorDefecto
+          abiertoPorDefecto={!retraerTodoPorDefecto}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.motivo}
           onToggleEditar={() => void toggleSeccion('motivo')}
@@ -1311,7 +1314,7 @@ export function FormularioConsultaClinica({
         <AcapiteClinico
           titulo="Laboratorios"
           meta={esPsiquiatria ? null : metaSecciones.laboratorio}
-          abiertoPorDefecto
+          abiertoPorDefecto={!retraerTodoPorDefecto}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.laboratorio}
           onToggleEditar={() => void toggleSeccion('laboratorio')}
@@ -1347,7 +1350,7 @@ export function FormularioConsultaClinica({
               : 'Estudios de Imágenes'
           }
           meta={esPsiquiatria ? null : metaSecciones.imagenes}
-          abiertoPorDefecto
+          abiertoPorDefecto={!retraerTodoPorDefecto}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.imagenes}
           ocultarBotonEditar
@@ -1402,7 +1405,7 @@ export function FormularioConsultaClinica({
         {esPsiquiatria && (
           <AcapiteClinico
             titulo="Próxima Consulta"
-            abiertoPorDefecto
+            abiertoPorDefecto={!retraerTodoPorDefecto}
             puedeEditar={camposActualesEditables}
             editando={editandoSeccion.proximaCita}
             onToggleEditar={() => void toggleSeccion('proximaCita')}
