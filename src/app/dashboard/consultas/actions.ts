@@ -11,12 +11,20 @@ import {
   TIPOS_CONSULTA_EXTERNA,
   normalizarNombreCompleto,
   puedeEditarNotasConsulta,
+  serializarAntecedentesFamiliaPsiquiatria,
   type ConsultaImagingData,
   type ConsultaLabsData,
   type SeccionConsultaKey,
 } from '@/lib/consultas-auth'
 import { persistirConsultaClinica } from '@/lib/consultas-persist'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import {
+  PSIQUIATRIA_SEDE_KEYS,
+  extraerPsiquiatriaSedes,
+  resolverTipoConsultaPsiquiatria,
+  type PsiquiatriaSedeKey,
+  type PsiquiatriaSedesNombres,
+} from '@/lib/psiquiatria-sedes'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
 
@@ -93,7 +101,7 @@ export async function crearConsulta(formData: FormData): Promise<{
     const visitType = String(formData.get('visitType') ?? 'Primera vez').trim() || 'Primera vez'
     const consultationTypeRaw = String(formData.get('consultationType') ?? 'Consulta general').trim()
     const consultationType = esPsiquiatria
-      ? 'Psiquiatría'
+      ? resolverTipoConsultaPsiquiatria(consultationTypeRaw)
       : TIPOS_CONSULTA_EXTERNA.includes(
             consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
           )
@@ -572,6 +580,9 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
       treatmentPlan: String(formData.get('treatmentPlan') ?? ''),
       ...(labs ? { labs } : {}),
       ...(imaging ? { imaging } : {}),
+      ...(formData.get('historiaPsiquiatricaAnterior') !== null
+        ? { historiaPsiquiatricaAnterior: String(formData.get('historiaPsiquiatricaAnterior') ?? '') }
+        : {}),
       notes: String(formData.get('notes') ?? ''),
       nextAppointment: String(formData.get('nextAppointment') ?? ''),
     })
@@ -746,7 +757,14 @@ export async function guardarAntecedentesConsulta(formData: FormData): Promise<{
 
     const pathological = String(formData.get('pathological') ?? '').trim() || null
     const surgical = String(formData.get('surgical') ?? '').trim() || null
-    const family = String(formData.get('family') ?? '').trim() || null
+    const familyRaw = String(formData.get('family') ?? '').trim() || null
+    const psychiatricPast = String(formData.get('psychiatricPast') ?? '').trim() || null
+    const psychiatricFamily = String(formData.get('psychiatricFamily') ?? '').trim() || null
+    const family = serializarAntecedentesFamiliaPsiquiatria(
+      familyRaw,
+      psychiatricPast,
+      psychiatricFamily
+    )
     const habits = String(formData.get('habits') ?? '').trim() || null
     const medications = String(formData.get('medications') ?? '').trim() || null
 
@@ -787,7 +805,9 @@ export async function guardarAntecedentesConsulta(formData: FormData): Promise<{
       newValue: {
         pathological,
         surgical,
-        family,
+        family: familyRaw,
+        psychiatricPast,
+        psychiatricFamily,
         habits,
         medications,
         authorName: ctx.user.fullName,
@@ -926,7 +946,7 @@ export async function iniciarNuevaAtencionConsulta(
 
     const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
     const tipoConsultaNueva = esPsiquiatria
-      ? 'Psiquiatría'
+      ? resolverTipoConsultaPsiquiatria(consulta.consultationType)
       : consulta.consultationType || 'Consulta general'
 
     const nueva = await prisma.consultation.create({
@@ -1584,5 +1604,73 @@ export async function archivarReactivarHemodialisisConsulta(formData: FormData):
     return { ok: true }
   } catch (e: unknown) {
     return { ok: false, error: (e as Error)?.message || 'No se pudo cambiar el estado del expediente.' }
+  }
+}
+
+export async function guardarNombreSedePsiquiatria(
+  sedeKey: PsiquiatriaSedeKey,
+  nombreRaw: string
+): Promise<{
+  ok: boolean
+  error?: string
+  sedes?: PsiquiatriaSedesNombres
+}> {
+  try {
+    if (!PSIQUIATRIA_SEDE_KEYS.includes(sedeKey)) {
+      return { ok: false, error: 'Pestaña no válida.' }
+    }
+    const { ctx } = await exigirAccesoConsulta()
+    if (!ctx.residency || !esResidenciaPsiquiatria(ctx.residency)) {
+      return { ok: false, error: 'Esta configuración pertenece únicamente a Psiquiatría.' }
+    }
+
+    const nombre = String(nombreRaw ?? '').trim().slice(0, 60)
+    if (nombre.length < 1) {
+      return { ok: false, error: 'Escribe un nombre para la clínica o pestaña.' }
+    }
+
+    const actualExtra =
+      ctx.residency.surgicalStatsExtra &&
+      typeof ctx.residency.surgicalStatsExtra === 'object' &&
+      !Array.isArray(ctx.residency.surgicalStatsExtra)
+        ? (ctx.residency.surgicalStatsExtra as Record<string, unknown>)
+        : {}
+
+    const prevSedes = extraerPsiquiatriaSedes(actualExtra)
+    const nextSedes: PsiquiatriaSedesNombres = {
+      ...prevSedes,
+      [sedeKey]: nombre,
+    }
+
+    const nextExtra = {
+      ...actualExtra,
+      psiquiatriaSedes: nextSedes,
+    }
+
+    await prisma.residency.update({
+      where: { id: ctx.residency.id },
+      data: {
+        surgicalStatsExtra: nextExtra,
+      },
+    })
+
+    await logAudit({
+      actorId: ctx.user.id,
+      actorRole: String(ctx.user.role),
+      action: 'update',
+      entity: 'residency',
+      entityId: ctx.residency.id,
+      oldValue: { [sedeKey]: prevSedes[sedeKey] },
+      newValue: { [sedeKey]: nombre },
+      reason: `Nombre de sede en Psiquiatría actualizado (${prevSedes[sedeKey]} → ${nombre})`,
+    })
+
+    revalidatePath('/dashboard')
+    return { ok: true, sedes: nextSedes }
+  } catch (e: unknown) {
+    return {
+      ok: false,
+      error: (e as Error)?.message || 'No se pudo actualizar el nombre de la pestaña.',
+    }
   }
 }

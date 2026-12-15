@@ -29,6 +29,7 @@ export type SeccionConsultaKey =
   | 'signos'
   | 'motivo'
   | 'enfermedad'
+  | 'historiaPsiquiatrica'
   | 'examen'
   | 'diagnostico'
   | 'receta'
@@ -211,11 +212,12 @@ export function tieneImagenesConsulta(imaging: ConsultaImagingData): boolean {
 export function parsearLabsEImagenesConsulta(raw?: string | null): {
   labs: ConsultaLabsData
   imaging: ConsultaImagingData
+  historiaPsiquiatricaAnterior: string
   legacyOrders?: string
 } {
   const texto = (raw ?? '').trim()
   if (!texto) {
-    return { labs: labsVacios(), imaging: imagenesVacias() }
+    return { labs: labsVacios(), imaging: imagenesVacias(), historiaPsiquiatricaAnterior: '' }
   }
 
   if (texto.startsWith('{')) {
@@ -224,12 +226,14 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
         __v?: number
         labs?: Partial<ConsultaLabsData>
         imaging?: Partial<ConsultaImagingData>
+        historiaPsiquiatricaAnterior?: string
         legacyOrders?: string
       }
       if (parsed && typeof parsed === 'object' && parsed.__v === 2) {
         return {
           labs: normalizarLabsConsulta(parsed.labs),
           imaging: normalizarImagenesConsulta(parsed.imaging),
+          historiaPsiquiatricaAnterior: limpiarTexto(parsed.historiaPsiquiatricaAnterior),
           legacyOrders: limpiarTexto(parsed.legacyOrders) || undefined,
         }
       }
@@ -241,6 +245,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
   return {
     labs: labsVacios(),
     imaging: imagenesVacias(),
+    historiaPsiquiatricaAnterior: '',
     legacyOrders: texto,
   }
 }
@@ -248,13 +253,20 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
 export function serializarLabsEImagenesConsulta(
   labsInput?: Partial<ConsultaLabsData> | null,
   imagingInput?: Partial<ConsultaImagingData> | null,
-  legacyOrders?: string | null
+  legacyOrders?: string | null,
+  historiaPsiquiatricaInput?: string | null
 ): string | null {
   const labs = normalizarLabsConsulta(labsInput)
   const imaging = normalizarImagenesConsulta(imagingInput)
   const legacy = limpiarTexto(legacyOrders)
+  const historiaPsiquiatrica = limpiarTexto(historiaPsiquiatricaInput)
 
-  if (!tieneLaboratoriosConsulta(labs) && !tieneImagenesConsulta(imaging) && !legacy) {
+  if (
+    !tieneLaboratoriosConsulta(labs) &&
+    !tieneImagenesConsulta(imaging) &&
+    !historiaPsiquiatrica &&
+    !legacy
+  ) {
     return null
   }
 
@@ -262,6 +274,7 @@ export function serializarLabsEImagenesConsulta(
     __v: 2,
     labs,
     imaging,
+    ...(historiaPsiquiatrica ? { historiaPsiquiatricaAnterior: historiaPsiquiatrica } : {}),
     ...(legacy ? { legacyOrders: legacy } : {}),
   })
 }
@@ -272,9 +285,63 @@ export type AntecedentesConsultaState = {
   medications: string
   family: string
   habits: string
+  psychiatricPast?: string
+  psychiatricFamily?: string
   authorName: string | null
   authorRole: string | null
   updatedAtIso: string | null
+}
+
+export function parsearAntecedentesFamiliaPsiquiatria(raw?: string | null): {
+  family: string
+  psychiatricPast: string
+  psychiatricFamily: string
+} {
+  const texto = (raw ?? '').trim()
+  if (!texto) {
+    return { family: '', psychiatricPast: '', psychiatricFamily: '' }
+  }
+  if (texto.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(texto) as {
+        __v?: number
+        family?: string
+        psychiatricPast?: string
+        psychiatricFamily?: string
+      }
+      if (parsed && typeof parsed === 'object' && parsed.__v === 2) {
+        return {
+          family: limpiarTexto(parsed.family),
+          psychiatricPast: limpiarTexto(parsed.psychiatricPast),
+          psychiatricFamily: limpiarTexto(parsed.psychiatricFamily),
+        }
+      }
+    } catch {
+      // Texto plano heredado
+    }
+  }
+  return { family: texto, psychiatricPast: '', psychiatricFamily: '' }
+}
+
+export function serializarAntecedentesFamiliaPsiquiatria(
+  familyInput?: string | null,
+  psychiatricPastInput?: string | null,
+  psychiatricFamilyInput?: string | null
+): string | null {
+  const family = limpiarTexto(familyInput)
+  const psychiatricPast = limpiarTexto(psychiatricPastInput)
+  const psychiatricFamily = limpiarTexto(psychiatricFamilyInput)
+
+  if (!psychiatricPast && !psychiatricFamily) {
+    return family || null
+  }
+
+  return JSON.stringify({
+    __v: 2,
+    family,
+    psychiatricPast,
+    psychiatricFamily,
+  })
 }
 
 export const TIPOS_CONSULTA_EXTERNA = [

@@ -36,6 +36,10 @@ import {
 import { ConsultaLaboratoriosPanel } from '@/components/ConsultaLaboratoriosPanel'
 import { ConsultaEstudiosPanel } from '@/components/ConsultaEstudiosPanel'
 import { useSeccionRetraible } from '@/components/ConsultaRetraibleContext'
+import {
+  resolverSedePsiquiatriaDeTipo,
+  resolverTipoConsultaPsiquiatria,
+} from '@/lib/psiquiatria-sedes'
 
 type ConsultaEditable = {
   id: string
@@ -51,6 +55,7 @@ type ConsultaEditable = {
   weightUnit: string | null
   heightCm: number | null
   historyIllness: string | null
+  historiaPsiquiatricaAnterior?: string
   physicalExam: string | null
   diagnosis: string | null
   treatmentPlan: string | null
@@ -73,6 +78,7 @@ type FormState = {
   weightUnit: string
   heightCm: string
   historyIllness: string
+  historiaPsiquiatricaAnterior: string
   physicalExam: string
   diagnosis: string
   treatmentPlan: string
@@ -276,7 +282,7 @@ export function FormularioConsultaClinica({
 
   const [form, setForm] = useState<FormState>({
     consultationType: esPsiquiatria
-      ? 'Psiquiatría'
+      ? resolverTipoConsultaPsiquiatria(consulta.consultationType)
       : consulta.consultationType || 'Consulta general',
     visitType: consulta.visitType,
     nextAppointment: consulta.nextAppointment ?? '',
@@ -289,6 +295,7 @@ export function FormularioConsultaClinica({
     weightUnit: consulta.weightUnit ?? 'kg',
     heightCm: consulta.heightCm !== null ? String(consulta.heightCm) : '',
     historyIllness: consulta.historyIllness ?? '',
+    historiaPsiquiatricaAnterior: consulta.historiaPsiquiatricaAnterior ?? '',
     physicalExam: consulta.physicalExam ?? '',
     diagnosis: consulta.diagnosis ?? '',
     treatmentPlan: consulta.treatmentPlan ?? '',
@@ -310,6 +317,7 @@ export function FormularioConsultaClinica({
     signos: false,
     motivo: false,
     enfermedad: false,
+    historiaPsiquiatrica: false,
     examen: false,
     diagnostico: false,
     receta: false,
@@ -562,7 +570,12 @@ export function FormularioConsultaClinica({
       const fd = new FormData()
       fd.set('consultationId', consulta.id)
       fd.set('accion', 'finalizar')
-      fd.set('consultationType', esPsiquiatria ? 'Psiquiatría' : actual.consultationType)
+      fd.set(
+        'consultationType',
+        esPsiquiatria
+          ? resolverTipoConsultaPsiquiatria(consulta.consultationType)
+          : actual.consultationType
+      )
       fd.set('visitType', actual.visitType)
       fd.set('nextAppointment', actual.nextAppointment)
       fd.set('chiefComplaint', actual.chiefComplaint)
@@ -574,6 +587,7 @@ export function FormularioConsultaClinica({
       fd.set('weightUnit', actual.weightUnit)
       fd.set('heightCm', actual.heightCm)
       fd.set('historyIllness', actual.historyIllness)
+      fd.set('historiaPsiquiatricaAnterior', actual.historiaPsiquiatricaAnterior)
       fd.set('physicalExam', actual.physicalExam)
       fd.set('diagnosis', actual.diagnosis)
       fd.set('treatmentPlan', actual.treatmentPlan)
@@ -587,7 +601,10 @@ export function FormularioConsultaClinica({
         return
       }
       dirtyRef.current = false
-      router.push('/dashboard?cerrada=1')
+      const sede = esPsiquiatria ? resolverSedePsiquiatriaDeTipo(consulta.consultationType) : 'sede1'
+      router.push(
+        esPsiquiatria && sede !== 'sede1' ? `/dashboard?sede=${sede}&cerrada=1` : '/dashboard?cerrada=1'
+      )
       router.refresh()
     } finally {
       setFinalizando(false)
@@ -1113,6 +1130,37 @@ export function FormularioConsultaClinica({
             renderTextoLectura(form.historyIllness, 'Sin anamnesis registrada.')
           )}
         </AcapiteClinico>
+
+        {/* HISTORIA PSIQUIÁTRICA ANTERIOR (EXCLUSIVO PSIQUIATRÍA) */}
+        {esPsiquiatria && (
+          <AcapiteClinico
+            titulo="Historia Psiquiátrica Anterior"
+            abiertoPorDefecto={!retraerTodoPorDefecto}
+            puedeEditar={camposActualesEditables}
+            editando={editandoSeccion.historiaPsiquiatrica}
+            onToggleEditar={() => void toggleSeccion('historiaPsiquiatrica')}
+            bloqueadoPorAutoria={bloqueadoPorAutoria}
+            autorNotas={autorNotas}
+            ocultarAutoria
+          >
+            {editandoSeccion.historiaPsiquiatrica && camposActualesEditables ? (
+              <textarea
+                rows={4}
+                autoFocus
+                value={form.historiaPsiquiatricaAnterior}
+                onChange={(e) => actualizarCampo('historiaPsiquiatricaAnterior', e.target.value)}
+                onBlur={() => void ejecutarAutosave(false)}
+                placeholder="Episodios psiquiátricos previos, diagnósticos anteriores, hospitalizaciones, tratamientos psicofarmacológicos o psicoterapéuticos previos, adherencia e intentos previos..."
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            ) : (
+              renderTextoLectura(
+                form.historiaPsiquiatricaAnterior,
+                'Sin historia psiquiátrica anterior registrada.'
+              )
+            )}
+          </AcapiteClinico>
+        )}
 
         {/* 4. EXAMEN FÍSICO / EXAMEN MENTAL */}
         <AcapiteClinico

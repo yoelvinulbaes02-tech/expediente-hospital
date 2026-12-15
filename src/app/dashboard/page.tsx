@@ -41,6 +41,11 @@ import {
   type BiopsyRecordItem,
   type OutpatientHemodialysisItem,
 } from '@/lib/consultas-auth'
+import {
+  extraerPsiquiatriaSedes,
+  normalizarSedePsiquiatriaKey,
+  resolverTipoConsultaPsiquiatria,
+} from '@/lib/psiquiatria-sedes'
 import { LegalFooter } from '@/components/LegalFooter'
 import Link from 'next/link'
 
@@ -51,7 +56,7 @@ function hace24Horas(): Date {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ doc?: string; vista?: string; cerrada?: string }>
+  searchParams: Promise<{ doc?: string; vista?: string; cerrada?: string; sede?: string }>
 }) {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
@@ -72,7 +77,7 @@ export default async function DashboardPage({
   const suscripcion = ctx.suscripcion
   const suscripcionBloqueada = suscripcion?.bloqueada ?? false
 
-  const { doc, vista, cerrada } = await searchParams
+  const { doc, vista, cerrada, sede } = await searchParams
   const filtroDoc = doc || ''
   const esModoConsultas = ctx.interfaceMode === 'CONSULTAS'
   const esModoPsiquiatria = ctx.interfaceMode === 'PSIQUIATRIA'
@@ -1214,7 +1219,7 @@ export default async function DashboardPage({
       updatedAt: c.updatedAt.toISOString(),
       status: c.status,
       consultationType: esModoPsiquiatria
-        ? 'Psiquiatría'
+        ? resolverTipoConsultaPsiquiatria(c.consultationType)
         : c.consultationType ?? 'Consulta general',
       visitType: c.visitType,
       chiefComplaint: c.chiefComplaint,
@@ -1445,6 +1450,10 @@ export default async function DashboardPage({
             ahoraIso={ahoraIso}
             esPsiquiatria={esModoPsiquiatria}
             nombreMedico={nombreMedico}
+            sedesPsiquiatria={
+              esModoPsiquiatria ? extraerPsiquiatriaSedes(residency.surgicalStatsExtra) : undefined
+            }
+            sedeInicial={esModoPsiquiatria ? normalizarSedePsiquiatriaKey(sede) : 'sede1'}
           />
         ) : esModoHemodialisis ? (
           <div className="space-y-6">

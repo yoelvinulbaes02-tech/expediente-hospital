@@ -5,12 +5,15 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   BellRing,
+  Building2,
   CalendarClock,
+  Check,
   ChevronDown,
   ClipboardCopy,
   Clock,
   FolderArchive,
   History,
+  Pencil,
   PlusCircle,
   Users,
   X,
@@ -21,9 +24,18 @@ import {
   normalizarTextoClinico,
 } from '@/lib/consultas-auth'
 import {
+  DEFAULT_PSIQUIATRIA_SEDES,
+  PSIQUIATRIA_CONSULTATION_TYPES,
+  PSIQUIATRIA_SEDE_KEYS,
+  resolverSedePsiquiatriaDeTipo,
+  type PsiquiatriaSedeKey,
+  type PsiquiatriaSedesNombres,
+} from '@/lib/psiquiatria-sedes'
+import {
   cambiarEstadoConsulta,
   cambiarTipoConsulta,
   crearConsulta,
+  guardarNombreSedePsiquiatria,
 } from '@/app/dashboard/consultas/actions'
 
 type ConsultaItem = {
@@ -253,6 +265,8 @@ export function ConsultasDashboard({
   historialActividad = [],
   ahoraIso = '',
   esPsiquiatria = false,
+  sedesPsiquiatria,
+  sedeInicial = 'sede1',
 }: {
   consultas: ConsultaItem[]
   pacientes: PacienteResumen[]
@@ -273,8 +287,17 @@ export function ConsultasDashboard({
   ahoraIso?: string
   esPsiquiatria?: boolean
   nombreMedico?: string
+  sedesPsiquiatria?: PsiquiatriaSedesNombres
+  sedeInicial?: PsiquiatriaSedeKey
 }) {
   const router = useRouter()
+  const [sedeActiva, setSedeActiva] = useState<PsiquiatriaSedeKey>(sedeInicial)
+  const [sedesNombres, setSedesNombres] = useState<PsiquiatriaSedesNombres>(
+    () => sedesPsiquiatria ?? DEFAULT_PSIQUIATRIA_SEDES
+  )
+  const [editandoSedeKey, setEditandoSedeKey] = useState<PsiquiatriaSedeKey | null>(null)
+  const [nombreSedeDraft, setNombreSedeDraft] = useState('')
+  const [guardandoSede, setGuardandoSede] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const [cerradosPacAbiertos, setCerradosPacAbiertos] = useState<Record<string, boolean>>({})
@@ -283,7 +306,7 @@ export function ConsultasDashboard({
   const [nombreNuevo, setNombreNuevo] = useState('')
   const [apellidoNuevo, setApellidoNuevo] = useState('')
   const [consultationTypeInput, setConsultationTypeInput] = useState<string>(
-    esPsiquiatria ? 'Psiquiatría' : 'Consulta general'
+    esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeInicial] : 'Consulta general'
   )
   const [motivoInput, setMotivoInput] = useState('')
   const [visitTypeInput, setVisitTypeInput] = useState('Primera vez')
@@ -327,12 +350,37 @@ export function ConsultasDashboard({
     }
   }, [esPsiquiatria])
 
+  const consultasPorSedeCount = useMemo(() => {
+    const counts: Record<PsiquiatriaSedeKey, number> = { sede1: 0, sede2: 0, sede3: 0 }
+    if (!esPsiquiatria) return counts
+    for (const c of consultas) {
+      if (c.status === 'COMPLETADA' || c.status === 'CANCELADA') continue
+      const sede = resolverSedePsiquiatriaDeTipo(c.consultationType)
+      counts[sede] += 1
+    }
+    return counts
+  }, [consultas, esPsiquiatria])
+
+  const consultasScope = useMemo(() => {
+    if (!esPsiquiatria) return consultas
+    return consultas.filter((c) => resolverSedePsiquiatriaDeTipo(c.consultationType) === sedeActiva)
+  }, [consultas, esPsiquiatria, sedeActiva])
+
   const catalogoPacientes = useMemo(() => {
     const mapa = new Map<string, PacienteResumen>()
-    for (const p of pacientes) {
-      mapa.set(p.id, p)
+    if (!esPsiquiatria) {
+      for (const p of pacientes) {
+        mapa.set(p.id, p)
+      }
+    } else if (sedeActiva === 'sede1') {
+      const conAlgunaConsulta = new Set(consultas.map((c) => c.patient.id))
+      for (const p of pacientes) {
+        if (!conAlgunaConsulta.has(p.id)) {
+          mapa.set(p.id, p)
+        }
+      }
     }
-    for (const c of consultas) {
+    for (const c of consultasScope) {
       if (!mapa.has(c.patient.id)) {
         mapa.set(c.patient.id, {
           id: c.patient.id,
@@ -346,7 +394,7 @@ export function ConsultasDashboard({
       }
     }
     return Array.from(mapa.values())
-  }, [pacientes, consultas])
+  }, [esPsiquiatria, sedeActiva, pacientes, consultas, consultasScope])
 
   const coincidenciasNombre = useMemo(() => {
     const clave = normalizarTextoClinico(`${nombreNuevo} ${apellidoNuevo}`)
@@ -382,12 +430,12 @@ export function ConsultasDashboard({
   // Visitas previas ordenadas cronológicamente ascendente (#1 = primera vez / más antigua)
   const expedientesPreviosDelPaciente = useMemo(() => {
     if (!pacienteIdParaHistorial) return []
-    return consultas
+    return consultasScope
       .filter((c) => c.patient.id === pacienteIdParaHistorial)
       .sort(
         (a, b) => new Date(a.consultationDate).getTime() - new Date(b.consultationDate).getTime()
       )
-  }, [consultas, pacienteIdParaHistorial])
+  }, [consultasScope, pacienteIdParaHistorial])
 
   // PACIENTES DE SEGUIMIENTO (SEMANA ACTUAL Y ALERTAS 2 HORAS ANTES) - SOLO PSIQUIATRÍA
   const agendaSeguimiento = useMemo(() => {
@@ -408,7 +456,7 @@ export function ConsultasDashboard({
     const { weekStartMs, weekEndMs, label } = obtenerRangoSemanaSD(nowMs)
     const unicos = new Map<string, { consulta: ConsultaItem; apptMs: number }>()
 
-    for (const c of consultas) {
+    for (const c of consultasScope) {
       if (c.status === 'CANCELADA' || !c.nextAppointment) continue
       const apptMs = new Date(c.nextAppointment).getTime()
       if (Number.isNaN(apptMs)) continue
@@ -440,7 +488,7 @@ export function ConsultasDashboard({
       siguientesSemanas,
       alertasProximas,
     }
-  }, [esPsiquiatria, consultas, nowMs])
+  }, [esPsiquiatria, consultasScope, nowMs])
 
   // Disparar aviso de escritorio / sonido discreto cuando entra una cita en la ventana de 2 horas
   useEffect(() => {
@@ -481,7 +529,7 @@ export function ConsultasDashboard({
   // 1. CONSULTAS ACTIVAS (Programada, En sala, En consulta)
   const consultasActivas = useMemo(() => {
     const terminos = normalizarTextoClinico(busqueda).split(/\s+/).filter(Boolean)
-    return consultas
+    return consultasScope
       .filter((c) => c.status !== 'COMPLETADA' && c.status !== 'CANCELADA')
       .sort(
         (a, b) => new Date(b.consultationDate).getTime() - new Date(a.consultationDate).getTime()
@@ -503,12 +551,12 @@ export function ConsultasDashboard({
         )
         return terminos.every((t) => texto.includes(t))
       })
-  }, [consultas, busqueda, esPsiquiatria])
+  }, [consultasScope, busqueda, esPsiquiatria])
 
   // 2. CARPETA "EXPEDIENTES CERRADOS": numeración cronológica (#1 = primera vez), mostrando el último arriba
   const cerradosAgrupadosPorPaciente = useMemo(() => {
     const mapa = new Map<string, GrupoCerradoPaciente>()
-    const cerradasOrdenadas = consultas
+    const cerradasOrdenadas = consultasScope
       .filter((c) => c.status === 'COMPLETADA' || c.status === 'CANCELADA')
       .sort((a, b) => {
         const diffFecha =
@@ -585,7 +633,7 @@ export function ConsultasDashboard({
     const terminos = normalizarTextoClinico(busqueda).split(/\s+/).filter(Boolean)
     if (terminos.length === 0) return grupos
     return grupos.filter((g) => terminos.every((t) => g.textoBusqueda.includes(t)))
-  }, [consultas, busqueda, esPsiquiatria])
+  }, [consultasScope, busqueda, esPsiquiatria])
 
   const totalCerradosFiltrados = useMemo(
     () => cerradosAgrupadosPorPaciente.reduce((acc, g) => acc + g.consultas.length, 0),
@@ -610,12 +658,58 @@ export function ConsultasDashboard({
       .slice(0, 16)
   }, [ahoraIso])
 
+  const cambiarSedePsiquiatria = (nuevaSede: PsiquiatriaSedeKey) => {
+    setSedeActiva(nuevaSede)
+    setSourceConsultationId('')
+    setSelectedExistingId('')
+    setConsultationTypeInput(PSIQUIATRIA_CONSULTATION_TYPES[nuevaSede])
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      if (nuevaSede === 'sede1') {
+        url.searchParams.delete('sede')
+      } else {
+        url.searchParams.set('sede', nuevaSede)
+      }
+      window.history.replaceState(null, '', `${url.pathname}${url.search}`)
+    }
+  }
+
+  const iniciarEdicionNombreSede = (key: PsiquiatriaSedeKey) => {
+    setEditandoSedeKey(key)
+    setNombreSedeDraft(sedesNombres[key])
+    setMensaje(null)
+  }
+
+  const guardarNombreSede = async (key: PsiquiatriaSedeKey) => {
+    const limpio = nombreSedeDraft.trim()
+    if (!limpio) {
+      setMensaje({ tipo: 'error', texto: 'Escribe un nombre para la clínica o sede.' })
+      return
+    }
+    setGuardandoSede(true)
+    setMensaje(null)
+    try {
+      const res = await guardarNombreSedePsiquiatria(key, limpio)
+      if (!res.ok) {
+        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo guardar el nombre.' })
+        return
+      }
+      setSedesNombres((prev) => res.sedes ?? { ...prev, [key]: limpio })
+      setEditandoSedeKey(null)
+      router.refresh()
+    } finally {
+      setGuardandoSede(false)
+    }
+  }
+
   const abrirNuevaVisitaConCopia = (patientId: string, consultaOrigen: ConsultaItem) => {
     setPatientMode('existing')
     setSelectedExistingId(patientId)
     setSourceConsultationId(consultaOrigen.id)
     setConsultationTypeInput(
-      esPsiquiatria ? 'Psiquiatría' : consultaOrigen.consultationType || 'Consulta general'
+      esPsiquiatria
+        ? PSIQUIATRIA_CONSULTATION_TYPES[sedeActiva]
+        : consultaOrigen.consultationType || 'Consulta general'
     )
     setMotivoInput('Control de seguimiento')
     setVisitTypeInput('Seguimiento')
@@ -671,7 +765,9 @@ export function ConsultasDashboard({
       setNombreNuevo('')
       setApellidoNuevo('')
       setSelectedExistingId('')
-      setConsultationTypeInput(esPsiquiatria ? 'Psiquiatría' : 'Consulta general')
+      setConsultationTypeInput(
+        esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeActiva] : 'Consulta general'
+      )
       setMotivoInput('')
       setVisitTypeInput('Primera vez')
       setSourceConsultationId('')
@@ -694,27 +790,143 @@ export function ConsultasDashboard({
     (a) => !dismissedAlerts[a.key]
   )
 
+  const estilosSedeTab: Record<
+    PsiquiatriaSedeKey,
+    { active: string; badgeActive: string; accentText: string }
+  > = {
+    sede1: {
+      active: 'bg-teal-600 text-white shadow-sm',
+      badgeActive: 'bg-white/20 text-white',
+      accentText: 'text-teal-700 dark:text-teal-300',
+    },
+    sede2: {
+      active: 'bg-indigo-600 text-white shadow-sm',
+      badgeActive: 'bg-white/20 text-white',
+      accentText: 'text-indigo-700 dark:text-indigo-300',
+    },
+    sede3: {
+      active: 'bg-purple-600 text-white shadow-sm',
+      badgeActive: 'bg-white/20 text-white',
+      accentText: 'text-purple-700 dark:text-purple-300',
+    },
+  }
+
   return (
     <div className="space-y-6">
       {/* ENCABEZADO DE SERVICIO */}
       {esPsiquiatria ? (
-        puedeRegistrar &&
-        !suscripcionBloqueada && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                setMostrarFormulario((v) => !v)
-                if (mostrarFormulario) {
-                  setSourceConsultationId('')
-                }
-              }}
-              className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {mostrarFormulario ? 'Cerrar formulario' : '+ Nueva Consulta / Cita'}
-            </button>
+        <div className="space-y-4">
+          {/* 3 ACÁPITES / CLÍNICAS DE PSIQUIATRÍA CON EDICIÓN DE NOMBRE ARRIBA DE CADA UNO */}
+          <div className="bg-white dark:bg-slate-800 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {PSIQUIATRIA_SEDE_KEYS.map((key, idx) => {
+                const activo = sedeActiva === key
+                const editando = editandoSedeKey === key
+                const estilos = estilosSedeTab[key]
+                return (
+                  <div key={key} className="flex flex-col gap-1.5 min-w-0">
+                    <div className="flex items-center justify-between gap-1.5 px-1 min-h-7">
+                      {editando ? (
+                        <div className="flex items-center gap-1 w-full">
+                          <input
+                            type="text"
+                            maxLength={40}
+                            autoFocus
+                            value={nombreSedeDraft}
+                            onChange={(e) => setNombreSedeDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                void guardarNombreSede(key)
+                              } else if (e.key === 'Escape') {
+                                setEditandoSedeKey(null)
+                              }
+                            }}
+                            placeholder={`Nombre clínica ${idx + 1}...`}
+                            className="flex-1 min-w-0 px-2 py-1 text-xs font-semibold border border-teal-400 dark:border-teal-600 rounded-md bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={guardandoSede}
+                            onClick={() => void guardarNombreSede(key)}
+                            title="Guardar nombre"
+                            className="p-1 rounded-md bg-teal-600 hover:bg-teal-700 text-white cursor-pointer disabled:opacity-50 shrink-0"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={guardandoSede}
+                            onClick={() => setEditandoSedeKey(null)}
+                            title="Cancelar"
+                            className="p-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                            Sede {idx + 1}
+                          </span>
+                          {puedeRegistrar && !suscripcionBloqueada && (
+                            <button
+                              type="button"
+                              onClick={() => iniciarEdicionNombreSede(key)}
+                              className={`inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer shrink-0 ${estilos.accentText}`}
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Editar nombre</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => cambiarSedePsiquiatria(key)}
+                      className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                        activo
+                          ? estilos.active
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/60 bg-slate-50/70 dark:bg-slate-900/40'
+                      }`}
+                    >
+                      <Building2 className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{sedesNombres[key]}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums shrink-0 ${
+                          activo
+                            ? estilos.badgeActive
+                            : 'bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {consultasPorSedeCount[key]}
+                      </span>
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
           </div>
-        )
+
+          {puedeRegistrar && !suscripcionBloqueada && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarFormulario((v) => !v)
+                  if (mostrarFormulario) {
+                    setSourceConsultationId('')
+                  }
+                }}
+                className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {mostrarFormulario ? 'Cerrar formulario' : '+ Nueva Consulta / Cita'}
+              </button>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
           <div>
@@ -885,7 +1097,7 @@ export function ConsultasDashboard({
           <input
             type="hidden"
             name="consultationType"
-            value={esPsiquiatria ? 'Psiquiatría' : consultationTypeInput}
+            value={esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeActiva] : consultationTypeInput}
           />
           <input type="hidden" name="initialStatus" value="EN_SALA" />
 

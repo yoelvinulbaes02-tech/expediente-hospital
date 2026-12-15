@@ -20,6 +20,7 @@ import {
   type SeccionAutorMeta,
   type SeccionConsultaKey,
   etiquetaRolClinico,
+  parsearAntecedentesFamiliaPsiquiatria,
   parsearLabsEImagenesConsulta,
   puedeEditarNotasConsulta,
   tieneImagenesConsulta,
@@ -27,6 +28,7 @@ import {
   tieneNotasClinicasEscritas,
 } from '@/lib/consultas-auth'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import { resolverSedePsiquiatriaDeTipo } from '@/lib/psiquiatria-sedes'
 
 const fmtFecha = (d: Date) =>
   d.toLocaleString('es-DO', {
@@ -287,11 +289,14 @@ export default async function ConsultaDetallePage({
 
   const mh = consulta.patient.medicalHistory
   const mhLogData = parseAuditJson(logUltimoAntecedente?.newValue)
+  const familyParsed = parsearAntecedentesFamiliaPsiquiatria(mh?.family)
   const antecedentesInicial: AntecedentesConsultaState = {
     pathological: mh?.pathological ?? '',
     surgical: mh?.surgical ?? '',
     medications: mh?.medications ?? '',
-    family: mh?.family ?? '',
+    family: familyParsed.family,
+    psychiatricPast: familyParsed.psychiatricPast,
+    psychiatricFamily: familyParsed.psychiatricFamily,
     habits: mh?.habits ?? '',
     authorName:
       (typeof mhLogData?.authorName === 'string' && mhLogData.authorName) ||
@@ -377,6 +382,14 @@ export default async function ConsultaDetallePage({
     (Boolean(consulta.doctorId) || tieneNotas)
   const autorNotas = consulta.doctorName || consulta.updatedBy || consulta.createdBy || null
 
+  const sedePsiquiatria = esPsiquiatria
+    ? resolverSedePsiquiatriaDeTipo(consulta.consultationType)
+    : 'sede1'
+  const volverDashboardHref =
+    esPsiquiatria && sedePsiquiatria !== 'sede1'
+      ? `/dashboard?sede=${encodeURIComponent(sedePsiquiatria)}`
+      : '/dashboard'
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
       {/* BARRA SUPERIOR FIJA CON NOMBRE DEL PACIENTE */}
@@ -392,7 +405,7 @@ export default async function ConsultaDetallePage({
               </Link>
             ) : (
               <Link
-                href="/dashboard"
+                href={volverDashboardHref}
                 className="text-xs font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0 whitespace-nowrap"
               >
                 ← Pacientes
@@ -609,6 +622,7 @@ export default async function ConsultaDetallePage({
                 puedeEditar={puedeEditar}
                 ocultarAutoria={esPsiquiatria}
                 abiertoPorDefecto={false}
+                esPsiquiatria={esPsiquiatria}
               />
             </div>
 
@@ -650,6 +664,7 @@ export default async function ConsultaDetallePage({
                 treatmentPlan: consulta.treatmentPlan,
                 labs: parsedLabsImagenes.labs,
                 imaging: parsedLabsImagenes.imaging,
+                historiaPsiquiatricaAnterior: parsedLabsImagenes.historiaPsiquiatricaAnterior,
                 nextAppointment: consulta.nextAppointment
                   ? esPsiquiatria
                     ? fmtFechaLocalInput(consulta.nextAppointment)

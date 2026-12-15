@@ -17,6 +17,7 @@ import {
 } from '@/lib/consultas-auth'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import { resolverTipoConsultaPsiquiatria } from '@/lib/psiquiatria-sedes'
 import { revalidatePath } from 'next/cache'
 
 export type PayloadConsultaClinica = {
@@ -39,6 +40,7 @@ export type PayloadConsultaClinica = {
   labOrders?: string | null
   labs?: Partial<ConsultaLabsData> | null
   imaging?: Partial<ConsultaImagingData> | null
+  historiaPsiquiatricaAnterior?: string | null
   notes?: string | null
   nextAppointment?: string | null
 }
@@ -48,6 +50,7 @@ const ETIQUETAS_SECCION_AUDITORIA: Record<SeccionConsultaKey, string> = {
   signos: 'signos vitales',
   motivo: 'motivo / tipo',
   enfermedad: 'enfermedad actual',
+  historiaPsiquiatrica: 'historia psiquiátrica anterior',
   examen: 'examen físico',
   diagnostico: 'diagnóstico',
   receta: 'plan terapéutico / indicaciones',
@@ -197,7 +200,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       ? String(payload.consultationType).trim()
       : consulta.consultationType || (esPsiquiatria ? 'Psiquiatría' : 'Consulta general')
   const consultationType = esPsiquiatria
-    ? 'Psiquiatría'
+    ? resolverTipoConsultaPsiquiatria(consultationTypeRaw)
     : TIPOS_CONSULTA_EXTERNA.includes(
           consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
         )
@@ -262,14 +265,26 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       : consulta.treatmentPlan
 
   const parsedAnterior = parsearLabsEImagenesConsulta(consulta.labOrders)
-  const usaLabsEImagenes = payload.labs !== undefined || payload.imaging !== undefined
+  const usaLabsEImagenes =
+    payload.labs !== undefined ||
+    payload.imaging !== undefined ||
+    payload.historiaPsiquiatricaAnterior !== undefined
   const labsNuevos =
     payload.labs !== undefined ? normalizarLabsConsulta(payload.labs) : parsedAnterior.labs
   const imagingNuevos =
     payload.imaging !== undefined ? normalizarImagenesConsulta(payload.imaging) : parsedAnterior.imaging
+  const historiaPsiquiatricaNueva =
+    payload.historiaPsiquiatricaAnterior !== undefined
+      ? aTextoOpcional(payload.historiaPsiquiatricaAnterior) ?? ''
+      : parsedAnterior.historiaPsiquiatricaAnterior
 
   const labOrders = usaLabsEImagenes
-    ? serializarLabsEImagenesConsulta(labsNuevos, imagingNuevos, parsedAnterior.legacyOrders)
+    ? serializarLabsEImagenesConsulta(
+        labsNuevos,
+        imagingNuevos,
+        parsedAnterior.legacyOrders,
+        historiaPsiquiatricaNueva
+      )
     : payload.labOrders !== undefined
       ? aTextoOpcional(payload.labOrders)
       : consulta.labOrders
@@ -371,6 +386,13 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       newDiff.imaging = imgNewChanged
       changedSections.push('imagenes')
     }
+
+    track(
+      'historiaPsiquiatrica',
+      'historiaPsiquiatricaAnterior',
+      parsedAnterior.historiaPsiquiatricaAnterior || null,
+      historiaPsiquiatricaNueva || null
+    )
   } else {
     track('laboratorio', 'labOrders', consulta.labOrders, labOrders)
   }
@@ -406,6 +428,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   const yaTieneNotas = tieneNotasClinicasEscritas(consulta)
   const escribeNotasClinicas = Boolean(
     historyIllness ||
+      historiaPsiquiatricaNueva ||
       physicalExam ||
       diagnosis ||
       treatmentPlan ||
