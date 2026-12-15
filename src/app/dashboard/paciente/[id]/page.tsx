@@ -396,7 +396,7 @@ export default async function ExpedientePage({
     !esModoEmergencia &&
     !esModoCardiologia
   const volverHref =
-    vista === 'interconsulta' || (!vista && esInterconsulta)
+    esModoEmergencia || vista === 'interconsulta' || (!vista && esInterconsulta)
       ? '/dashboard?vista=interconsulta#lista-pacientes'
       : '/dashboard#lista-pacientes'
 
@@ -673,7 +673,7 @@ export default async function ExpedientePage({
                 href={volverHref}
                 className="text-xs font-bold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0"
               >
-                ← {esInterconsulta || vista === 'interconsulta' ? 'Interconsultas' : 'Volver'}
+                ← {esModoEmergencia ? 'Volver' : esInterconsulta || vista === 'interconsulta' ? 'Interconsultas' : 'Volver'}
               </Link>
             )}
             <div className="min-w-0">
@@ -794,7 +794,7 @@ export default async function ExpedientePage({
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 gap-4">
           <div>
             <Link href={volverHref} className="text-sm text-blue-600 hover:underline mb-2 inline-block font-medium print:hidden">
-              ← {esInterconsulta || vista === 'interconsulta' ? 'Volver a Interconsultas' : 'Volver a NEXO'}
+              ← {esModoEmergencia ? 'Volver a NEXO' : esInterconsulta || vista === 'interconsulta' ? 'Volver a Interconsultas' : 'Volver a NEXO'}
             </Link>
 
             <div className="flex flex-wrap items-center gap-2">

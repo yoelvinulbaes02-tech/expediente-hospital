@@ -43,7 +43,10 @@ export default async function ArchivoPage() {
             </p>
           </div>
         </div>
-        <Link href="/dashboard" className="text-sm text-blue-600 dark:text-blue-400 hover:underline font-medium">
+        <Link
+          href={ctx.interfaceMode === 'EMERGENCIA' ? '/dashboard?vista=interconsulta' : '/dashboard'}
+          className="text-sm text-blue-600 dark:text-blue-400 hover:underline font-medium"
+        >
           ← Volver a Pacientes Activos
         </Link>
       </header>

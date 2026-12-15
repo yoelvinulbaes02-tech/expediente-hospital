@@ -801,9 +801,10 @@ export function ListaPacientes({
             diaHospital = Math.max(1, Math.floor(diffHosp / (1000 * 60 * 60 * 24)) + 1)
           }
 
-          const hrefExpediente = esInterconsulta
-            ? `/dashboard/paciente/${episode.id}?vista=interconsulta`
-            : `/dashboard/paciente/${episode.id}`
+          const hrefExpediente =
+            esInterconsulta || esEmergencia
+              ? `/dashboard/paciente/${episode.id}?vista=interconsulta`
+              : `/dashboard/paciente/${episode.id}`
 
           return (
             <div

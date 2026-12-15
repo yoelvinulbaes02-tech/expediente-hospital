@@ -174,7 +174,10 @@ export function NuevoPacienteForm({
                     : 'Seleccione el tipo de paciente para abrir el registro en la guardia.'}
             </p>
           </div>
-          <Link href="/dashboard" className="text-sm text-blue-600 hover:underline font-medium shrink-0">
+          <Link
+            href={esEmergencia ? '/dashboard?vista=interconsulta' : '/dashboard'}
+            className="text-sm text-blue-600 hover:underline font-medium shrink-0"
+          >
             ← Volver a la lista
           </Link>
         </div>
@@ -845,7 +848,10 @@ export function NuevoPacienteForm({
           </div>
 
           <div className="pt-4 flex justify-end gap-3">
-            <Link href="/dashboard" className="px-4 py-2 text-slate-600 font-medium hover:bg-slate-100 rounded-lg transition-colors">
+            <Link
+              href={esEmergencia ? '/dashboard?vista=interconsulta' : '/dashboard'}
+              className="px-4 py-2 text-slate-600 font-medium hover:bg-slate-100 rounded-lg transition-colors"
+            >
               Cancelar
             </Link>
             <button

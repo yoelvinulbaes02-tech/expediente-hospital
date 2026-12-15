@@ -857,7 +857,7 @@ export function EmergenciaTablaPanel({
                         </td>
                         <td className="px-3 py-2.5">
                           <Link
-                            href={`/dashboard/paciente/${ep.id}`}
+                            href={`/dashboard/paciente/${ep.id}?vista=interconsulta`}
                             className="font-bold text-slate-900 dark:text-white hover:text-rose-700 dark:hover:text-rose-300 hover:underline"
                           >
                             {ep.patient.firstName} {ep.patient.lastName}
