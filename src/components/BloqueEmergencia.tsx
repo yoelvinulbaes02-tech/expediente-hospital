@@ -120,7 +120,7 @@ export function BloqueEmergencia({
           <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
           <Activity className="w-4 h-4 text-rose-600 shrink-0" />
           <h2 className="text-base font-bold text-slate-800">
-            Emergencia · Triaje, AMC, Especialidad, Analíticas y Pendientes
+            Emergencia · Triaje, Especialidad, Analíticas y Pendientes
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -141,8 +141,8 @@ export function BloqueEmergencia({
       </summary>
 
       <div className="border-t border-slate-200 pt-4 space-y-4">
-        {/* FILA 1: Antropometría, Tipificación, Virales, Triaje & AMC */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* FILA 1: Antropometría, Tipificación, Virales */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <AntropometriaCard
             compact
             episodeId={episodeId}
@@ -271,43 +271,6 @@ export function BloqueEmergencia({
                     className="w-full bg-slate-800 text-white text-xs py-1 rounded font-bold cursor-pointer"
                   >
                     Guardar
-                  </button>
-                </form>
-              </details>
-            )}
-          </div>
-
-          {/* AMC */}
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-bold text-slate-600 block mb-1">
-                AMC (Área / Autorización / Código)
-              </span>
-              <p className="text-sm font-bold text-slate-900 tabular-nums">
-                {perfil?.amc?.trim() || 'Sin asignar'}
-              </p>
-              <FirmaSeccion meta={auditSecciones.amc} />
-            </div>
-
-            {puedeRegistrar && (
-              <details className="mt-2">
-                <summary className="list-none cursor-pointer text-xs font-semibold text-blue-600 hover:underline">
-                  Modificar AMC
-                </summary>
-                <form action={actualizarCampoEmergencia} className="mt-2 space-y-2 border-t pt-2">
-                  <input type="hidden" name="episodeId" value={episodeId} />
-                  <input type="hidden" name="field" value="amc" />
-                  <input
-                    name="value"
-                    defaultValue={perfil?.amc ?? ''}
-                    placeholder="Ej. AMC-14 / Trauma..."
-                    className="w-full px-2 py-1 border rounded text-xs bg-white text-slate-900"
-                  />
-                  <button
-                    type="submit"
-                    className="w-full bg-slate-800 text-white text-xs py-1 rounded font-bold cursor-pointer"
-                  >
-                    Guardar AMC
                   </button>
                 </form>
               </details>

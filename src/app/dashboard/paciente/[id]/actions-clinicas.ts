@@ -2,7 +2,13 @@
 
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
-import { exigirPermiso, volverAlExpediente } from '@/lib/permisos'
+import { exigirPermiso, ROLES_CLINICOS, volverAlExpediente } from '@/lib/permisos'
+import {
+  actualizarSurgicalStatsExtraConLock,
+  obtenerContextoResidencia,
+  verificarEscrituraResidencia,
+} from '@/lib/tenant'
+import { extraerEmergenciaResaltados } from '@/lib/emergencia-constants'
 import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { marcarResultadoLab, parseResultadoLab } from '@/lib/texto-clinico'
@@ -2374,5 +2380,281 @@ export async function actualizarResumenEmergenciaDashboard(formData: FormData): 
   } catch (e: unknown) {
     unstable_rethrow(e)
     return { ok: false, error: (e as Error)?.message || 'No se pudo actualizar el paciente de Emergencia.' }
+  }
+}
+
+export async function actualizarEquipoIngresoEmergencia(formData: FormData): Promise<void> {
+  const episodeId = String(formData.get('episodeId') ?? '').trim()
+  const { userId, role, email, episode } = await exigirPermiso(episodeId, 'registrar')
+
+  const attendingDoctor = String(formData.get('attendingDoctor') ?? '').trim() || null
+  const admittingDoctor = String(formData.get('admittingDoctor') ?? '').trim() || null
+
+  const previo = await prisma.episode.findUnique({
+    where: { id: episodeId },
+    select: { attendingDoctor: true, admittingDoctor: true },
+  })
+
+  await prisma.episode.update({
+    where: { id: episodeId },
+    data: {
+      attendingDoctor,
+      admittingDoctor,
+    },
+  })
+
+  await logAudit({
+    actorId: userId,
+    actorRole: role,
+    action: 'update',
+    entity: 'episode',
+    entityId: episodeId,
+    patientId: episode.patientId,
+    episodeId,
+    oldValue: {
+      residente: previo?.attendingDoctor ?? null,
+      maQueRecibio: previo?.admittingDoctor ?? null,
+    },
+    newValue: {
+      residente: attendingDoctor,
+      maQueRecibio: admittingDoctor,
+      actualizadoPor: email,
+    },
+    reason: 'Actualización de Residente y MA que recibió en Emergencia',
+  })
+
+  revalidatePath(`/dashboard/paciente/${episodeId}`)
+  revalidatePath('/dashboard')
+}
+
+export async function crearPacienteDesdeListadoEmergencia(formData: FormData): Promise<{
+  ok: boolean
+  error?: string
+  episodeId?: string
+}> {
+  try {
+    const ctx = await obtenerContextoResidencia()
+    if (!ctx?.user || !ctx.residency) {
+      return { ok: false, error: 'Tu sesión expiró. Inicia sesión nuevamente.' }
+    }
+    if (ctx.user.mustChangePassword) {
+      return { ok: false, error: 'Debes cambiar tu contraseña temporal antes de continuar.' }
+    }
+    if (!ROLES_CLINICOS.includes(String(ctx.user.role))) {
+      return { ok: false, error: 'No tienes permisos clínicos para registrar pacientes.' }
+    }
+    if (ctx.interfaceMode !== 'EMERGENCIA') {
+      return { ok: false, error: 'Esta acción solo corresponde a la interfaz de Emergencia.' }
+    }
+
+    const check = await verificarEscrituraResidencia(ctx.residency.id, ctx.user.id)
+    if (!check.ok) {
+      return { ok: false, error: check.error }
+    }
+
+    const str = (k: string) => String(formData.get(k) ?? '').trim()
+    const firstName = str('firstName')
+    const lastName = str('lastName')
+    if (firstName.length < 2 || lastName.length < 2) {
+      return { ok: false, error: 'Ingresa nombre y apellido del paciente (mínimo 2 letras cada uno).' }
+    }
+
+    const expInput = str('expedienteNumber')
+    const expedienteNumber = expInput || `EMG-${Date.now().toString().slice(-6)}`
+    const ageStr = str('age')
+    const age = ageStr ? parseInt(ageStr, 10) : NaN
+    if (!Number.isNaN(age) && (age < 0 || age > 130)) {
+      return { ok: false, error: 'La edad debe estar entre 0 y 130 años.' }
+    }
+    const sex = str('sex') || 'No especificado'
+    const room = str('room') || 'Emergencia'
+    const bed = str('bed') || '1'
+    const admissionDateStr = str('admissionDate')
+    const admissionDate = admissionDateStr ? new Date(`${admissionDateStr}:00-04:00`) : new Date()
+    if (Number.isNaN(admissionDate.getTime())) {
+      return { ok: false, error: 'La fecha/hora de ingreso no es válida.' }
+    }
+
+    const serviceType = str('serviceType') === 'interconsulta' ? 'interconsulta' : 'propio'
+    const amc = str('amc') || null
+    const specialty = str('specialty') || 'Emergenciología'
+    const triageLevel = str('triageLevel') || 'Emergencia'
+    const clinicalStatus = str('clinicalStatus') || 'En observación'
+    const primaryDiagnosis = str('primaryDiagnosis') || null
+    const relevantLabsStudies = str('relevantLabsStudies') || null
+    const interestsPending = str('interestsPending') || null
+    const admittingDoctor = str('admittingDoctor') || null
+    const attendingDoctor = str('attendingDoctor') || null
+    const highlight = formData.get('highlight') === 'on' || formData.get('highlight') === 'true'
+
+    const existente = await prisma.patient.findFirst({
+      where: {
+        residencyId: ctx.residency.id,
+        expedienteNumber: { equals: expedienteNumber, mode: 'insensitive' },
+      },
+      select: {
+        id: true,
+        expedienteNumber: true,
+        firstName: true,
+        lastName: true,
+        age: true,
+        sex: true,
+        episodes: {
+          where: { residencyId: ctx.residency.id, status: 'active' },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    })
+
+    let patientId = ''
+    let episodeId = ''
+
+    if (existente) {
+      if (existente.episodes[0]) {
+        return {
+          ok: false,
+          error: `El expediente ${existente.expedienteNumber} (${existente.firstName} ${existente.lastName}) ya tiene un ingreso activo.`,
+        }
+      }
+      patientId = existente.id
+      const [, ep] = await prisma.$transaction([
+        prisma.patient.update({
+          where: { id: existente.id },
+          data: {
+            firstName,
+            lastName,
+            age: Number.isNaN(age) ? existente.age : age,
+            sex: str('sex') ? sex : existente.sex,
+          },
+        }),
+        prisma.episode.create({
+          data: {
+            residencyId: ctx.residency.id,
+            patientId: existente.id,
+            serviceType,
+            admissionDate,
+            admissionType: triageLevel,
+            chiefComplaint: primaryDiagnosis ?? 'Ingreso de Emergencia',
+            room,
+            bed,
+            admittingDoctor,
+            attendingDoctor,
+            primaryDiagnosis,
+          },
+        }),
+      ])
+      episodeId = ep.id
+    } else {
+      const creado = await prisma.patient.create({
+        data: {
+          residencyId: ctx.residency.id,
+          expedienteNumber,
+          firstName,
+          lastName,
+          age: Number.isNaN(age) ? null : age,
+          sex,
+          episodes: {
+            create: {
+              residencyId: ctx.residency.id,
+              serviceType,
+              admissionDate,
+              admissionType: triageLevel,
+              chiefComplaint: primaryDiagnosis ?? 'Ingreso de Emergencia',
+              room,
+              bed,
+              admittingDoctor,
+              attendingDoctor,
+              primaryDiagnosis,
+            },
+          },
+        },
+        include: { episodes: true },
+      })
+      patientId = creado.id
+      episodeId = creado.episodes[0].id
+    }
+
+    await Promise.all([
+      prisma.allergy.create({
+        data: {
+          patientId,
+          episodeId,
+          allergen: 'No evaluadas',
+          type: 'otro',
+          severity: 'no_especificada',
+          status: 'no_evaluada',
+          createdBy: ctx.user.email,
+        },
+      }),
+      prisma.emergencyProfile.upsert({
+        where: { episodeId },
+        update: {
+          amc,
+          specialty,
+          triageLevel,
+          clinicalStatus,
+          relevantLabsStudies,
+          interestsPending,
+          updatedBy: ctx.user.email,
+        },
+        create: {
+          episodeId,
+          amc,
+          specialty,
+          triageLevel,
+          clinicalStatus,
+          relevantLabsStudies,
+          interestsPending,
+          updatedBy: ctx.user.email,
+        },
+      }),
+    ])
+
+    if (highlight) {
+      await actualizarSurgicalStatsExtraConLock(ctx.residency.id, (actualExtra) => {
+        const actuales = extraerEmergenciaResaltados(actualExtra)
+        if (actuales.includes(episodeId)) return { patch: {} }
+        return {
+          patch: { emergenciaResaltados: [...actuales, episodeId].slice(-200) },
+        }
+      })
+    }
+
+    await logAudit({
+      actorId: ctx.user.id,
+      actorRole: String(ctx.user.role),
+      action: 'create',
+      entity: 'emergency_profile',
+      entityId: episodeId,
+      patientId,
+      episodeId,
+      newValue: {
+        expedienteNumber,
+        nombre: `${firstName} ${lastName}`,
+        serviceType,
+        room,
+        bed,
+        amc,
+        specialty,
+        triageLevel,
+        clinicalStatus,
+        primaryDiagnosis,
+        residente: attendingDoctor,
+        maQueRecibio: admittingDoctor,
+        resaltado: highlight,
+      },
+      reason: 'Ingreso rápido desde Listado General de Emergencia',
+    })
+
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/archivo')
+    return { ok: true, episodeId }
+  } catch (e: unknown) {
+    unstable_rethrow(e)
+    return {
+      ok: false,
+      error: (e as Error)?.message || 'No se pudo registrar el paciente desde el listado.',
+    }
   }
 }

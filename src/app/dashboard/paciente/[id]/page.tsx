@@ -8,6 +8,7 @@ import { agregarAlergia, marcarSinAlergias } from './actions'
 import { guardarNota, editarNota } from './actions-notas'
 import { guardarSignosVitales, modificarSignosVitales } from './actions-vitales'
 import {
+  actualizarEquipoIngresoEmergencia,
   cambiarUbicacion,
   modificarDatosPaciente,
   modificarDiagnosticos,
@@ -18,6 +19,7 @@ import {
 import { GraficasSignos, type RegistroVital } from '@/components/GraficasSignos'
 import { calcularPermisos } from '@/lib/permisos'
 import { describirRegistro } from '@/lib/auditoria-texto'
+import { renderTextoClinico } from '@/lib/texto-clinico'
 
 // Componentes clínicos
 import { NotasImportantes } from '@/components/NotasImportantes'
@@ -852,7 +854,7 @@ export default async function ExpedientePage({
 
               {esInterconsulta && (
                 <span className="bg-purple-100 text-purple-900 border border-purple-300 text-xs font-bold px-2.5 py-1 rounded-lg">
-                  📋 Interconsulta ({episode.consultingDepartment})
+                  📋 {esModoEmergencia ? 'Sala de Emergencia Polivalente' : `Interconsulta (${episode.consultingDepartment})`}
                 </span>
               )}
             </div>
@@ -869,7 +871,9 @@ export default async function ExpedientePage({
               <span>
                 <strong>
                   {esInterconsulta
-                    ? 'Interconsulta:'
+                    ? esModoEmergencia
+                      ? 'Sala Polivalente:'
+                      : 'Interconsulta:'
                     : esModoEmergencia
                       ? 'Ingreso a Emergencia:'
                       : 'Ingreso a Sala:'}
@@ -879,7 +883,9 @@ export default async function ExpedientePage({
               <span className="font-bold text-blue-700 bg-white px-2 py-0.5 rounded shadow-2xs">
                 Día {diasEstancia}{' '}
                 {esInterconsulta
-                  ? 'de interconsulta'
+                  ? esModoEmergencia
+                    ? 'en Sala Polivalente'
+                    : 'de interconsulta'
                   : esModoEmergencia
                     ? 'en Emergencia'
                     : 'de internamiento'}
@@ -1182,12 +1188,22 @@ export default async function ExpedientePage({
                       <input type="hidden" name="episodeId" value={episode.id} />
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600">Diagnóstico Principal *</label>
-                        <input
-                          name="primaryDiagnosis"
-                          defaultValue={episode.primaryDiagnosis ?? ''}
-                          required
-                          className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-slate-900"
-                        />
+                        {esModoEmergencia ? (
+                          <textarea
+                            name="primaryDiagnosis"
+                            rows={2}
+                            defaultValue={episode.primaryDiagnosis ?? ''}
+                            required
+                            className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-[#1D4ED8] font-bold"
+                          />
+                        ) : (
+                          <input
+                            name="primaryDiagnosis"
+                            defaultValue={episode.primaryDiagnosis ?? ''}
+                            required
+                            className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-slate-900"
+                          />
+                        )}
                       </div>
                       <div>
                         <label className="block text-[11px] font-semibold text-slate-600">Diagnósticos Secundarios:</label>
@@ -1208,7 +1224,20 @@ export default async function ExpedientePage({
             </div>
 
             <div className="flex flex-wrap gap-2 text-xs">
-              {esInterconsulta ? (
+              {esModoEmergencia ? (
+                <>
+                  {(episode.attendingDoctor || episode.consultingResident) && (
+                    <span className="text-blue-800 bg-blue-50 px-2.5 py-1 rounded-md border border-blue-100">
+                      <strong>Residente:</strong> {episode.attendingDoctor || episode.consultingResident}
+                    </span>
+                  )}
+                  {episode.admittingDoctor && (
+                    <span className="text-slate-600 bg-slate-100 px-2.5 py-1 rounded-md">
+                      <strong>MA que recibió:</strong> {episode.admittingDoctor}
+                    </span>
+                  )}
+                </>
+              ) : esInterconsulta ? (
                 <>
                   <span className="bg-purple-100 text-purple-900 px-2.5 py-1 rounded-md font-bold">
                     Depto: {episode.consultingDepartment}
@@ -1236,9 +1265,21 @@ export default async function ExpedientePage({
 
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="bg-blue-600 text-white text-xs uppercase px-2 py-0.5 rounded font-bold">Principal</span>
-              <p className="text-base font-bold text-slate-800">
-                {episode.primaryDiagnosis || episode.chiefComplaint || 'Sin diagnóstico registrado'}
+              <span
+                className={`${
+                  esModoEmergencia ? 'bg-[#1D4ED8]' : 'bg-blue-600'
+                } text-white text-xs uppercase px-2 py-0.5 rounded font-bold`}
+              >
+                Principal
+              </span>
+              <p
+                className={`text-base font-bold ${
+                  esModoEmergencia ? 'text-[#1D4ED8] whitespace-pre-wrap' : 'text-slate-800'
+                }`}
+              >
+                {esModoEmergencia
+                  ? renderTextoClinico(episode.primaryDiagnosis || episode.chiefComplaint || 'Sin diagnóstico registrado')
+                  : episode.primaryDiagnosis || episode.chiefComplaint || 'Sin diagnóstico registrado'}
               </p>
             </div>
             {episode.secondaryDiagnoses && (
@@ -1299,15 +1340,17 @@ export default async function ExpedientePage({
         )}
 
         {/* 1. NOTAS IMPORTANTES */}
-        <div className="print:hidden">
-          <NotasImportantes
-            episodeId={episode.id}
-            alertas={episode.importantAlerts}
-            nombres={nombres}
-            roles={roles}
-            puedeRegistrar={permisos.puedeRegistrar}
-          />
-        </div>
+        {!esModoEmergencia && (
+          <div className="print:hidden">
+            <NotasImportantes
+              episodeId={episode.id}
+              alertas={episode.importantAlerts}
+              nombres={nombres}
+              roles={roles}
+              puedeRegistrar={permisos.puedeRegistrar}
+            />
+          </div>
+        )}
 
         {/* 2. BLOQUE CLÍNICO DE ESPECIALIDAD (MEDICINA INTERNA, CIRUGÍA O NEFROLOGÍA) */}
         <div className="print:hidden">
@@ -1481,17 +1524,58 @@ export default async function ExpedientePage({
           {/* Columna Izquierda */}
           <div className="lg:col-span-1 space-y-6 print:hidden">
             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-              <h2 className="text-lg font-bold text-slate-800 border-b pb-2 mb-4">
-                {esInterconsulta
-                  ? 'Datos de la Interconsulta'
-                  : esModoEmergencia
-                    ? 'Datos de Ingreso a Emergencia'
-                    : 'Datos del Ingreso a Sala'}
-              </h2>
+              <div className="flex items-center justify-between gap-2 border-b pb-2 mb-4">
+                <h2 className="text-lg font-bold text-slate-800">
+                  {esModoEmergencia
+                    ? esInterconsulta
+                      ? 'Datos de Sala de Emergencia Polivalente'
+                      : 'Datos de Ingreso a Emergencia'
+                    : esInterconsulta
+                      ? 'Datos de la Interconsulta'
+                      : 'Datos del Ingreso a Sala'}
+                </h2>
+                {esModoEmergencia && permisos.puedeRegistrar && (
+                  <details className="relative print:hidden">
+                    <summary className="list-none cursor-pointer text-[11px] text-blue-600 hover:underline font-semibold">
+                      ✏️ Editar
+                    </summary>
+                    <div className="absolute right-0 mt-2 w-64 bg-white p-3 rounded-xl border border-slate-300 shadow-xl z-30 text-left">
+                      <p className="text-xs font-bold text-slate-800 mb-2">Equipo que recibió:</p>
+                      <form action={actualizarEquipoIngresoEmergencia} className="space-y-2">
+                        <input type="hidden" name="episodeId" value={episode.id} />
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600">Residente</label>
+                          <input
+                            name="attendingDoctor"
+                            defaultValue={episode.attendingDoctor ?? episode.consultingResident ?? ''}
+                            placeholder="Ej. Dra. Gómez (R2)"
+                            className="w-full px-2 py-1 border rounded text-xs text-slate-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-600">MA que recibió</label>
+                          <input
+                            name="admittingDoctor"
+                            defaultValue={episode.admittingDoctor ?? ''}
+                            placeholder="Ej. Dr. Ramírez (MA)"
+                            className="w-full px-2 py-1 border rounded text-xs text-slate-900"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="w-full bg-rose-600 text-white text-xs py-1.5 rounded font-bold hover:bg-rose-700 cursor-pointer"
+                        >
+                          Guardar
+                        </button>
+                      </form>
+                    </div>
+                  </details>
+                )}
+              </div>
               
               <div className="space-y-2 text-sm text-slate-700">
                 <p>
-                  <strong>{esInterconsulta ? 'Fecha de Solicitud:' : 'Fecha y Hora de Ingreso:'}</strong>
+                  <strong>{esInterconsulta && !esModoEmergencia ? 'Fecha de Solicitud:' : 'Fecha y Hora de Ingreso:'}</strong>
                   <span className="block text-xs font-semibold text-blue-800 mt-0.5 tabular-nums">
                     {fechaHoraCompleta(episode.admissionDate)}
                   </span>
@@ -1501,7 +1585,9 @@ export default async function ExpedientePage({
                   <span className="font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded tabular-nums">
                     Día {diasEstancia}{' '}
                     {esInterconsulta
-                      ? 'de interconsulta'
+                      ? esModoEmergencia
+                        ? 'en Sala Polivalente'
+                        : 'de interconsulta'
                       : esModoEmergencia
                         ? 'en Emergencia'
                         : 'de internamiento'}
@@ -1517,7 +1603,21 @@ export default async function ExpedientePage({
                   </p>
                 )}
 
-                {esInterconsulta ? (
+                {esModoEmergencia ? (
+                  <>
+                    <p><strong>Forma de ingreso:</strong> {episode.admissionType}</p>
+                    <p><strong>Motivo:</strong> {episode.chiefComplaint}</p>
+                    <p>
+                      <strong>Residente:</strong>{' '}
+                      {episode.attendingDoctor || episode.consultingResident || 'No especificado'}
+                    </p>
+                    <p>
+                      <strong>MA que recibió:</strong>{' '}
+                      {episode.admittingDoctor ?? 'No especificado'}
+                    </p>
+                    <p><strong>A cargo ahora:</strong> {episode.responsible?.fullName ?? 'Sin asignar'}</p>
+                  </>
+                ) : esInterconsulta ? (
                   <>
                     {episode.hospitalAdmissionDate && (
                       <p>
@@ -1699,25 +1799,29 @@ export default async function ExpedientePage({
             </div>
 
             {/* 4. REPORTES DE LABORATORIO */}
-            <div className="print:hidden">
-              <ReportesLaboratorio
-                episodeId={episode.id}
-                reportes={episode.labReports}
-                nombres={nombres}
-                roles={roles}
-                puedeRegistrar={permisos.puedeRegistrar}
-              />
-            </div>
+            {!esModoEmergencia && (
+              <div className="print:hidden">
+                <ReportesLaboratorio
+                  episodeId={episode.id}
+                  reportes={episode.labReports}
+                  nombres={nombres}
+                  roles={roles}
+                  puedeRegistrar={permisos.puedeRegistrar}
+                />
+              </div>
+            )}
 
             {/* 5. REPORTES DE ESTUDIOS */}
-            <div className="print:hidden">
-              <ReportesEstudios
-                episodeId={episode.id}
-                estudios={episode.studyReports}
-                nombres={nombres}
-                puedeRegistrar={permisos.puedeRegistrar}
-              />
-            </div>
+            {!esModoEmergencia && (
+              <div className="print:hidden">
+                <ReportesEstudios
+                  episodeId={episode.id}
+                  estudios={episode.studyReports}
+                  nombres={nombres}
+                  puedeRegistrar={permisos.puedeRegistrar}
+                />
+              </div>
+            )}
 
             {/* Tendencia */}
             <div className="print:hidden">

@@ -24,6 +24,7 @@ import type {
 } from '@/components/HemodialisisPanel'
 import {
   extraerEmergenciaGuardia,
+  extraerEmergenciaResaltados,
   type EmergenciaGuardiaAutoStats,
   type EmergenciaGuardiaData,
 } from '@/lib/emergencia-constants'
@@ -373,6 +374,9 @@ export default async function DashboardPage({
   const emergenciaGuardia: EmergenciaGuardiaData | undefined = esModoEmergencia
     ? extraerEmergenciaGuardia(residency.surgicalStatsExtra)
     : undefined
+  const emergenciaResaltados: string[] = esModoEmergencia
+    ? extraerEmergenciaResaltados(residency.surgicalStatsExtra)
+    : []
 
   let emergenciaAutoStats: EmergenciaGuardiaAutoStats | undefined
   if (esModoEmergencia) {
@@ -472,7 +476,7 @@ export default async function DashboardPage({
 
     const propiosActivosCount = episodesBase.filter((e) => (e.serviceType ?? 'propio') === 'propio').length
     emergenciaAutoStats = {
-      totalVistos: episodesBase.length + closedEmergencia24h.length,
+      totalVistos: triage + emergencias,
       triage,
       emergencias,
       ingresosTotales: propiosActivosCount,
@@ -1537,6 +1541,7 @@ export default async function DashboardPage({
             conteosDispositivosCirugia={conteosDispositivosCirugia}
             emergenciaGuardia={emergenciaGuardia}
             emergenciaAutoStats={emergenciaAutoStats}
+            emergenciaResaltados={emergenciaResaltados}
             cardiologiaGuardia={cardiologiaGuardia}
             cardiologiaAutoStats={cardiologiaAutoStats}
             cardiologiaPaseMap={cardiologiaPaseMap}

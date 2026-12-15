@@ -14,7 +14,11 @@ import {
 } from '@/lib/cirugia-constants'
 import { CATEGORIAS_DISPOSITIVOS_ORTOPEDIA } from '@/lib/ortopedia-constants'
 import { componerTituloAtb, parsearEsquemaDosis } from '@/lib/hemodialisis-atb'
-import { extraerEmergenciaGuardia } from '@/lib/emergencia-constants'
+import {
+  calcularSumaProcedimientos,
+  extraerEmergenciaGuardia,
+  extraerEmergenciaResaltados,
+} from '@/lib/emergencia-constants'
 import {
   AREAS_CARDIOLOGIA,
   extraerCardiologiaGuardia,
@@ -877,17 +881,44 @@ export async function guardarEmergenciaGuardia(formData: FormData): Promise<{
   const num = (k: string) => Math.max(0, parseInt(String(formData.get(k) ?? '0'), 10) || 0)
 
   const accion = str('accion', 'manual') // 'auto' | 'equipo' | 'manual'
+  const totalVistosManual = str('totalVistosManual') === 'true'
+  const totalProcedimientosManual = str('totalProcedimientosManual') === 'true'
   const actorNombre = ctx.user.fullName || ctx.user.email
   const actorRole = String(ctx.user.role)
   const nowIso = new Date().toISOString()
 
   const guardado = await actualizarSurgicalStatsExtraConLock(residency.id, (actualExtra) => {
     const prev = extraerEmergenciaGuardia(actualExtra)
+    const procs = {
+      procEkg: num('procEkg'),
+      procSondaPleurostomia: num('procSondaPleurostomia'),
+      procTrombolisis: num('procTrombolisis'),
+      procToracocentesis: num('procToracocentesis'),
+      procParacentesis: num('procParacentesis'),
+      procRcp: num('procRcp'),
+      procDesfibrilacion: num('procDesfibrilacion'),
+      procViaCentral: num('procViaCentral'),
+      procSondaVesical: num('procSondaVesical'),
+      procIntubacion: num('procIntubacion'),
+      procCardioversion: num('procCardioversion'),
+    }
+    const sumaProcs = calcularSumaProcedimientos(procs)
+    const triageVal = accion === 'equipo' ? prev.triage : num('triage')
+    const emergenciasVal = accion === 'equipo' ? prev.emergencias : num('emergencias')
+    const totalVistosVal =
+      accion === 'equipo'
+        ? prev.totalVistos
+        : totalVistosManual
+          ? num('totalVistos')
+          : triageVal + emergenciasVal
+    const totalVistosManualVal = accion === 'equipo' ? prev.totalVistosManual : totalVistosManual
+
     const payload =
       accion === 'auto' && !formData.has('fecha')
         ? {
             ...prev,
             mode: 'auto' as const,
+            totalVistosManual: false,
             updatedBy: actorNombre,
             updatedByRole: actorRole,
             updatedAt: nowIso,
@@ -902,12 +933,13 @@ export async function guardarEmergenciaGuardia(formData: FormData): Promise<{
             residentesMaxilofacial: str('residentesMaxilofacial'),
             residentesMedicinaInterna: str('residentesMedicinaInterna'),
             medicosAsistentes: str('medicosAsistentes'),
-            ma: str('ma'),
-            ri: str('ri'),
-            mg: str('mg'),
-            totalVistos: accion === 'equipo' ? prev.totalVistos : num('totalVistos'),
-            triage: accion === 'equipo' ? prev.triage : num('triage'),
-            emergencias: accion === 'equipo' ? prev.emergencias : num('emergencias'),
+            ma: '',
+            ri: '',
+            mg: '',
+            totalVistos: totalVistosVal,
+            totalVistosManual: totalVistosManualVal,
+            triage: triageVal,
+            emergencias: emergenciasVal,
             ingresosTotales: accion === 'equipo' ? prev.ingresosTotales : num('ingresosTotales'),
             medicinaInterna: accion === 'equipo' ? prev.medicinaInterna : num('medicinaInterna'),
             cirugiaCount: accion === 'equipo' ? prev.cirugiaCount : num('cirugiaCount'),
@@ -919,17 +951,9 @@ export async function guardarEmergenciaGuardia(formData: FormData): Promise<{
             referimientos: accion === 'equipo' ? prev.referimientos : num('referimientos'),
             fallecido: accion === 'equipo' ? prev.fallecido : num('fallecido'),
             traidoFallecido: num('traidoFallecido'),
-            procEkg: num('procEkg'),
-            procSondaPleurostomia: num('procSondaPleurostomia'),
-            procTrombolisis: num('procTrombolisis'),
-            procToracocentesis: num('procToracocentesis'),
-            procParacentesis: num('procParacentesis'),
-            procRcp: num('procRcp'),
-            procDesfibrilacion: num('procDesfibrilacion'),
-            procViaCentral: num('procViaCentral'),
-            procSondaVesical: num('procSondaVesical'),
-            procIntubacion: num('procIntubacion'),
-            procCardioversion: num('procCardioversion'),
+            ...procs,
+            totalProcedimientos: totalProcedimientosManual ? num('totalProcedimientos') : sumaProcs,
+            totalProcedimientosManual,
             pacientesIngresados: accion === 'equipo' ? prev.pacientesIngresados : num('pacientesIngresados'),
             pacientesTraumaShock: accion === 'equipo' ? prev.pacientesTraumaShock : num('pacientesTraumaShock'),
             camasDisponibles: num('camasDisponibles'),
@@ -968,6 +992,67 @@ export async function guardarEmergenciaGuardia(formData: FormData): Promise<{
 
   revalidatePath('/dashboard')
   return { ok: true }
+}
+
+export async function toggleResaltadoEmergencia(formData: FormData): Promise<{
+  ok: boolean
+  resaltado?: boolean
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  if (ctx.interfaceMode !== 'EMERGENCIA') {
+    return { ok: false, error: 'Esta acción solo corresponde a la interfaz de Emergencia.' }
+  }
+
+  const episodeId = String(formData.get('episodeId') ?? '').trim()
+  if (!episodeId) {
+    return { ok: false, error: 'Expediente inválido.' }
+  }
+
+  const episodio = await prisma.episode.findFirst({
+    where: { id: episodeId, residencyId: residency.id },
+    select: { id: true, patientId: true },
+  })
+  if (!episodio) {
+    return { ok: false, error: 'El expediente no pertenece a tu servicio.' }
+  }
+
+  const resultado = await actualizarSurgicalStatsExtraConLock(residency.id, (actualExtra) => {
+    const actuales = extraerEmergenciaResaltados(actualExtra)
+    const yaResaltado = actuales.includes(episodeId)
+    const siguientes = yaResaltado
+      ? actuales.filter((id) => id !== episodeId)
+      : [...actuales, episodeId].slice(-200)
+    return {
+      patch: { emergenciaResaltados: siguientes },
+      meta: { resaltado: !yaResaltado, previos: actuales.length, siguientes: siguientes.length },
+    }
+  })
+
+  if (!resultado?.meta) {
+    return { ok: false, error: 'No se pudo actualizar el resaltado.' }
+  }
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole: String(ctx.user.role),
+    action: 'update',
+    entity: 'emergency_profile',
+    entityId: episodeId,
+    patientId: episodio.patientId,
+    episodeId,
+    newValue: { resaltado: resultado.meta.resaltado },
+    reason: resultado.meta.resaltado
+      ? 'Resaltó paciente en Listado de Emergencia'
+      : 'Quitó resaltado de paciente en Listado de Emergencia',
+  })
+
+  revalidatePath('/dashboard')
+  return { ok: true, resaltado: resultado.meta.resaltado }
 }
 
 // ─── 7. ENTREGA DE GUARDIA Y PASE DE VISITA DE CARDIOLOGÍA ───

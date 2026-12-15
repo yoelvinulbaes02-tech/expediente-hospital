@@ -25,6 +25,7 @@ import type {
   CardiologiaPaseMeta,
 } from '@/lib/cardiologia-constants'
 import type { BiopsyRecordItem } from '@/lib/consultas-auth'
+import { renderTextoClinico } from '@/lib/texto-clinico'
 
 type TareaPendienteResumen = {
   id: string
@@ -189,6 +190,7 @@ export function ListaPacientes({
   conteosDispositivosCirugia,
   emergenciaGuardia,
   emergenciaAutoStats,
+  emergenciaResaltados = [],
   cardiologiaGuardia,
   cardiologiaAutoStats,
   cardiologiaPaseMap = {},
@@ -221,6 +223,7 @@ export function ListaPacientes({
   conteosDispositivosCirugia?: Record<string, number>
   emergenciaGuardia?: EmergenciaGuardiaData
   emergenciaAutoStats?: EmergenciaGuardiaAutoStats
+  emergenciaResaltados?: string[]
   cardiologiaGuardia?: CardiologiaGuardiaData
   cardiologiaAutoStats?: CardiologiaGuardiaAutoStats
   cardiologiaPaseMap?: Record<string, CardiologiaPaseMeta>
@@ -419,7 +422,7 @@ export function ListaPacientes({
       )}
 
       {/* PANEL DE ENTREGA DE GUARDIA DE EMERGENCIA */}
-      {esEmergencia && emergenciaGuardia && (
+      {esEmergencia && emergenciaGuardia && areaGuardia === 'propio' && (
         <EmergenciaGuardiaPanel
           data={emergenciaGuardia}
           autoStats={emergenciaAutoStats}
@@ -468,7 +471,8 @@ export function ListaPacientes({
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
-            <span>🏥</span> Propios
+            <span>🏥</span>{' '}
+            {esEmergencia ? 'Entrega de guardia / Servicio de emergencia' : 'Propios'}
             <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'propio' ? 'bg-blue-800 text-white' : 'bg-slate-200 text-slate-700'}`}>
               {totalPropios}
             </span>
@@ -483,7 +487,8 @@ export function ListaPacientes({
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
             }`}
           >
-            <span>📋</span> Interconsultas
+            <span>📋</span>{' '}
+            {esEmergencia ? 'Sala de emergencia polivalente' : 'Interconsultas'}
             <span className={`px-2 py-0.2 rounded-full text-xs font-bold ${areaGuardia === 'interconsulta' ? 'bg-purple-800 text-white' : 'bg-slate-200 text-slate-700'}`}>
               {totalInterconsultas}
             </span>
@@ -554,14 +559,14 @@ export function ListaPacientes({
               href="/dashboard/nuevo-paciente?tipo=propio"
               className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-sm whitespace-nowrap"
             >
-              + Ingresar Paciente Propio
+              + Ingresar a Servicio de Emergencia
             </Link>
             {areaGuardia === 'interconsulta' && (
               <Link
                 href="/dashboard/nuevo-paciente?tipo=interconsulta"
                 className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center text-white bg-purple-600 hover:bg-purple-700 transition-colors shadow-sm whitespace-nowrap"
               >
-                + Ingresar Interconsulta
+                + Ingresar a Sala Polivalente
               </Link>
             )}
           </div>
@@ -647,9 +652,10 @@ export function ListaPacientes({
             patient: ep.patient,
             emergencyProfile: ep.emergencyProfile ?? null,
           }))}
-          guardiaData={emergenciaGuardia}
           puedeEditar={puedeMarcarTareas}
           ahoraIso={ahoraIso}
+          resaltadosIds={emergenciaResaltados}
+          serviceType={areaGuardia === 'interconsulta' ? 'interconsulta' : 'propio'}
         />
       )}
 
@@ -678,8 +684,8 @@ export function ListaPacientes({
         <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           {esEmergencia
             ? areaGuardia === 'propio'
-              ? 'Pacientes en Área de Emergencia'
-              : 'Interconsultas en Emergencia'
+              ? 'Servicio de Emergencia'
+              : 'Sala de Emergencia Polivalente'
             : esHematologia
               ? areaGuardia === 'propio'
                 ? 'Sala de Hematología'
@@ -806,8 +812,12 @@ export function ListaPacientes({
           return (
             <div
               key={episode.id}
-              className={`bg-white dark:bg-slate-800 p-4 md:p-5 rounded-xl shadow-sm border hover:shadow-md transition-all relative ${
-                esInterconsulta ? 'border-purple-200 dark:border-purple-800' : 'border-slate-200 dark:border-slate-700'
+              className={`p-4 md:p-5 rounded-xl shadow-sm border hover:shadow-md transition-all relative ${
+                esEmergencia && emergenciaResaltados.includes(epId)
+                  ? 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-400 dark:border-amber-600'
+                  : esInterconsulta
+                    ? 'bg-white dark:bg-slate-800 border-purple-200 dark:border-purple-800'
+                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
               }`}
             >
               {entregable && (
@@ -835,7 +845,7 @@ export function ListaPacientes({
                   <div className="shrink-0 text-right">
                     {esInterconsulta ? (
                       <span className="bg-purple-100 text-purple-900 border border-purple-200 px-2 py-0.5 rounded-lg text-xs font-bold block mb-1">
-                        {episode.consultingDepartment ?? 'Interconsulta'}
+                        {episode.consultingDepartment ?? (esEmergencia ? 'Sala Polivalente' : 'Interconsulta')}
                       </span>
                     ) : null}
                     <span className="bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2.5 py-0.5 rounded-md text-xs font-bold tabular-nums">
@@ -853,10 +863,11 @@ export function ListaPacientes({
                       <>
                         <div className="flex flex-wrap items-center justify-between gap-1">
                           <span>
-                            📅 <strong>Interconsulta:</strong> {fmtFechaCorta(episode.admissionDate)}
+                            📅 <strong>{esEmergencia ? 'Sala Polivalente:' : 'Interconsulta:'}</strong>{' '}
+                            {fmtFechaCorta(episode.admissionDate)}
                           </span>
                           <span className="font-bold text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/40 px-2 py-0.5 rounded-full tabular-nums">
-                            Día {diaInterconsulta} de interconsulta
+                            Día {diaInterconsulta} {esEmergencia ? 'en Sala Polivalente' : 'de interconsulta'}
                           </span>
                         </div>
                         {episode.hospitalAdmissionDate && (
@@ -890,19 +901,49 @@ export function ListaPacientes({
                     esInterconsulta ? (
                       <>
                         <p className="font-semibold text-purple-800 dark:text-purple-300">
-                          Motivo: <span className="font-normal text-slate-700 dark:text-slate-200">{episode.chiefComplaint}</span>
+                          {esEmergencia ? 'Diagnóstico:' : 'Motivo:'}{' '}
+                          <span
+                            className={
+                              esEmergencia
+                                ? 'font-bold text-[#1D4ED8] dark:text-[#60A5FA] whitespace-pre-wrap'
+                                : 'font-normal text-slate-700 dark:text-slate-200'
+                            }
+                          >
+                            {esEmergencia
+                              ? renderTextoClinico(episode.primaryDiagnosis || episode.chiefComplaint)
+                              : episode.chiefComplaint}
+                          </span>
                         </p>
                         <p className="font-semibold text-slate-600 dark:text-slate-300">
-                          Residente a cargo: <span className="font-bold text-slate-800 dark:text-slate-100">{episode.consultingResident ?? 'No especificado'}</span>
+                          {esEmergencia ? 'Residente:' : 'Residente a cargo:'}{' '}
+                          <span className="font-bold text-slate-800 dark:text-slate-100">
+                            {episode.attendingDoctor || episode.consultingResident || 'No especificado'}
+                          </span>
                         </p>
                       </>
                     ) : (
                       <>
                         <p className="font-semibold text-slate-600 dark:text-slate-300">
-                          Diagnóstico: <span className="font-bold text-slate-800 dark:text-slate-100">{episode.primaryDiagnosis || episode.chiefComplaint}</span>
+                          Diagnóstico:{' '}
+                          <span
+                            className={
+                              esEmergencia
+                                ? 'font-bold text-[#1D4ED8] dark:text-[#60A5FA] whitespace-pre-wrap'
+                                : 'font-bold text-slate-800 dark:text-slate-100'
+                            }
+                          >
+                            {esEmergencia
+                              ? renderTextoClinico(episode.primaryDiagnosis || episode.chiefComplaint)
+                              : episode.primaryDiagnosis || episode.chiefComplaint}
+                          </span>
                         </p>
                         <p className="font-semibold text-slate-600 dark:text-slate-300">
-                          A cargo: <span className="font-normal">{episode.responsible?.fullName ?? 'Sin asignar'}</span>
+                          {esEmergencia ? 'Residente:' : 'A cargo:'}{' '}
+                          <span className="font-normal">
+                            {esEmergencia
+                              ? episode.attendingDoctor || episode.responsible?.fullName || 'Sin asignar'
+                              : episode.responsible?.fullName ?? 'Sin asignar'}
+                          </span>
                         </p>
                       </>
                     )
@@ -1084,7 +1125,7 @@ export function ListaPacientes({
                       esInterconsulta ? 'text-purple-600 hover:text-purple-800' : 'text-blue-600 hover:text-blue-800'
                     }`}
                   >
-                    Ver Expediente {esInterconsulta ? 'de Interconsulta' : ''} →
+                    Ver Expediente {esInterconsulta && !esEmergencia ? 'de Interconsulta' : ''} →
                   </Link>
                 </div>
               </div>
@@ -1095,8 +1136,24 @@ export function ListaPacientes({
         {filtrados.length === 0 && (
           <div className="col-span-full text-center py-12 text-slate-400 bg-white dark:bg-slate-800 rounded-xl border">
             {soloPendientes
-              ? `No hay pacientes con pendientes activos en ${areaGuardia === 'interconsulta' ? 'Interconsultas' : 'Sala'}.`
-              : `No hay ${areaGuardia === 'interconsulta' ? 'interconsultas registradas' : 'pacientes de sala'} en este momento.`}
+              ? `No hay pacientes con pendientes activos en ${
+                  areaGuardia === 'interconsulta'
+                    ? esEmergencia
+                      ? 'Sala de emergencia polivalente'
+                      : 'Interconsultas'
+                    : esEmergencia
+                      ? 'Servicio de emergencia'
+                      : 'Sala'
+                }.`
+              : `No hay ${
+                  areaGuardia === 'interconsulta'
+                    ? esEmergencia
+                      ? 'pacientes en sala de emergencia polivalente'
+                      : 'interconsultas registradas'
+                    : esEmergencia
+                      ? 'pacientes en servicio de emergencia'
+                      : 'pacientes de sala'
+                } en este momento.`}
           </div>
         )}
       </div>

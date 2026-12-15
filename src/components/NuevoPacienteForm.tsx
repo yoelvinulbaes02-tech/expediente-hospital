@@ -190,7 +190,7 @@ export function NuevoPacienteForm({
             }`}
           >
             {esEmergencia
-              ? 'Paciente Propio (Emergencia)'
+              ? 'Entrega de guardia / Servicio de emergencia'
               : esHematologia
                 ? 'Paciente en Hematología'
                 : esCardiologia
@@ -206,7 +206,7 @@ export function NuevoPacienteForm({
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
-            Interconsulta
+            {esEmergencia ? 'Sala de emergencia polivalente' : 'Interconsulta'}
           </button>
         </div>
 
@@ -455,7 +455,9 @@ export function NuevoPacienteForm({
                     : esCardiologia
                       ? '2. Datos del Ingreso a Cardiología'
                       : '2. Datos del Ingreso a Sala'
-                : '2. Datos de la Interconsulta'}
+                : esEmergencia
+                  ? '2. Datos de Sala de Emergencia Polivalente'
+                  : '2. Datos de la Interconsulta'}
             </h2>
 
             <div className="mb-4">
@@ -591,7 +593,9 @@ export function NuevoPacienteForm({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">MA que lo ingresó *</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    {esEmergencia ? 'MA que recibió *' : 'MA que lo ingresó *'}
+                  </label>
                   <input
                     name="admittingDoctor"
                     required
@@ -602,7 +606,7 @@ export function NuevoPacienteForm({
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     {esEmergencia
-                      ? 'Residente de Emergencia / Tratante *'
+                      ? 'Residente *'
                       : 'Médico tratante (residente que ingresó) *'}
                   </label>
                   <input
@@ -782,17 +786,32 @@ export function NuevoPacienteForm({
             <h2 className="text-lg font-semibold text-slate-700 mb-4 border-b pb-2 mt-6">3. Diagnósticos</h2>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Diagnóstico Principal *</label>
-                <input
-                  name="primaryDiagnosis"
-                  required
-                  className="w-full px-3 py-2 border rounded-lg text-slate-900 font-medium placeholder:text-slate-400"
-                  placeholder={
-                    esHematologia
-                      ? 'Ej. Anemia de células falciformes en crisis vasooclusiva'
-                      : 'Diagnóstico principal de ingreso...'
-                  }
-                />
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Diagnóstico Principal *
+                  {esEmergencia && (
+                    <span className="text-xs font-normal text-slate-400 ml-1">(Enter baja de línea)</span>
+                  )}
+                </label>
+                {esEmergencia ? (
+                  <textarea
+                    name="primaryDiagnosis"
+                    required
+                    rows={2}
+                    className="w-full px-3 py-2 border rounded-lg text-[#1D4ED8] font-bold placeholder:text-slate-400"
+                    placeholder="Diagnóstico principal de ingreso..."
+                  />
+                ) : (
+                  <input
+                    name="primaryDiagnosis"
+                    required
+                    className="w-full px-3 py-2 border rounded-lg text-slate-900 font-medium placeholder:text-slate-400"
+                    placeholder={
+                      esHematologia
+                        ? 'Ej. Anemia de células falciformes en crisis vasooclusiva'
+                        : 'Diagnóstico principal de ingreso...'
+                    }
+                  />
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Diagnósticos Secundarios (Opcional)</label>
@@ -843,9 +862,11 @@ export function NuevoPacienteForm({
                 : pacienteDetectado
                   ? 'Registrar Reingreso'
                   : tipoGuardia === 'interconsulta'
-                    ? 'Guardar Interconsulta'
+                    ? esEmergencia
+                      ? 'Guardar en Sala Polivalente'
+                      : 'Guardar Interconsulta'
                     : esEmergencia
-                      ? 'Guardar Paciente Propio'
+                      ? 'Guardar en Servicio de Emergencia'
                       : esHematologia
                         ? 'Guardar Paciente en Hematología'
                         : esCardiologia

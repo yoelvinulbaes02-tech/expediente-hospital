@@ -34,6 +34,7 @@ export type EmergenciaGuardiaData = {
   mg: string
   // Totales
   totalVistos: number
+  totalVistosManual: boolean
   triage: number
   emergencias: number
   ingresosTotales: number
@@ -61,6 +62,8 @@ export type EmergenciaGuardiaData = {
   procSondaVesical: number
   procIntubacion: number
   procCardioversion: number
+  totalProcedimientos: number
+  totalProcedimientosManual: boolean
   // Estado del área
   pacientesIngresados: number
   pacientesTraumaShock: number
@@ -87,6 +90,7 @@ export const DEFAULT_EMERGENCIA_GUARDIA: EmergenciaGuardiaData = {
   ri: '',
   mg: '',
   totalVistos: 0,
+  totalVistosManual: false,
   triage: 0,
   emergencias: 0,
   ingresosTotales: 0,
@@ -111,6 +115,8 @@ export const DEFAULT_EMERGENCIA_GUARDIA: EmergenciaGuardiaData = {
   procSondaVesical: 0,
   procIntubacion: 0,
   procCardioversion: 0,
+  totalProcedimientos: 0,
+  totalProcedimientosManual: false,
   pacientesIngresados: 0,
   pacientesTraumaShock: 0,
   camasDisponibles: 0,
@@ -119,6 +125,34 @@ export const DEFAULT_EMERGENCIA_GUARDIA: EmergenciaGuardiaData = {
   updatedBy: null,
   updatedByRole: null,
   updatedAt: null,
+}
+
+export function calcularSumaProcedimientos(g: {
+  procEkg: number
+  procSondaPleurostomia: number
+  procTrombolisis: number
+  procToracocentesis: number
+  procParacentesis: number
+  procRcp: number
+  procDesfibrilacion: number
+  procViaCentral: number
+  procSondaVesical: number
+  procIntubacion: number
+  procCardioversion: number
+}): number {
+  return (
+    g.procEkg +
+    g.procSondaPleurostomia +
+    g.procTrombolisis +
+    g.procToracocentesis +
+    g.procParacentesis +
+    g.procRcp +
+    g.procDesfibrilacion +
+    g.procViaCentral +
+    g.procSondaVesical +
+    g.procIntubacion +
+    g.procCardioversion
+  )
 }
 
 function asStr(v: unknown, fallback = ''): string {
@@ -144,6 +178,25 @@ export function extraerEmergenciaGuardia(extra: unknown): EmergenciaGuardiaData 
     return { ...DEFAULT_EMERGENCIA_GUARDIA }
   }
   const raw = g as Record<string, unknown>
+  const procs = {
+    procEkg: asInt(raw.procEkg),
+    procSondaPleurostomia: asInt(raw.procSondaPleurostomia),
+    procTrombolisis: asInt(raw.procTrombolisis),
+    procToracocentesis: asInt(raw.procToracocentesis),
+    procParacentesis: asInt(raw.procParacentesis),
+    procRcp: asInt(raw.procRcp),
+    procDesfibrilacion: asInt(raw.procDesfibrilacion),
+    procViaCentral: asInt(raw.procViaCentral),
+    procSondaVesical: asInt(raw.procSondaVesical),
+    procIntubacion: asInt(raw.procIntubacion),
+    procCardioversion: asInt(raw.procCardioversion),
+  }
+  const sumaProcs = calcularSumaProcedimientos(procs)
+  const totalProcedimientosManual = Boolean(raw.totalProcedimientosManual)
+  const totalVistosManual = Boolean(raw.totalVistosManual)
+  const triage = asInt(raw.triage)
+  const emergencias = asInt(raw.emergencias)
+
   return {
     mode: raw.mode === 'manual' ? 'manual' : 'auto',
     fecha: asStr(raw.fecha),
@@ -157,9 +210,10 @@ export function extraerEmergenciaGuardia(extra: unknown): EmergenciaGuardiaData 
     ma: asStr(raw.ma),
     ri: asStr(raw.ri),
     mg: asStr(raw.mg),
-    totalVistos: asInt(raw.totalVistos),
-    triage: asInt(raw.triage),
-    emergencias: asInt(raw.emergencias),
+    totalVistos: totalVistosManual ? asInt(raw.totalVistos) : triage + emergencias,
+    totalVistosManual,
+    triage,
+    emergencias,
     ingresosTotales: asInt(raw.ingresosTotales),
     medicinaInterna: asInt(raw.medicinaInterna),
     cirugiaCount: asInt(raw.cirugiaCount),
@@ -171,17 +225,9 @@ export function extraerEmergenciaGuardia(extra: unknown): EmergenciaGuardiaData 
     referimientos: asInt(raw.referimientos),
     fallecido: asInt(raw.fallecido),
     traidoFallecido: asInt(raw.traidoFallecido),
-    procEkg: asInt(raw.procEkg),
-    procSondaPleurostomia: asInt(raw.procSondaPleurostomia),
-    procTrombolisis: asInt(raw.procTrombolisis),
-    procToracocentesis: asInt(raw.procToracocentesis),
-    procParacentesis: asInt(raw.procParacentesis),
-    procRcp: asInt(raw.procRcp),
-    procDesfibrilacion: asInt(raw.procDesfibrilacion),
-    procViaCentral: asInt(raw.procViaCentral),
-    procSondaVesical: asInt(raw.procSondaVesical),
-    procIntubacion: asInt(raw.procIntubacion),
-    procCardioversion: asInt(raw.procCardioversion),
+    ...procs,
+    totalProcedimientos: totalProcedimientosManual ? asInt(raw.totalProcedimientos) : sumaProcs,
+    totalProcedimientosManual,
     pacientesIngresados: asInt(raw.pacientesIngresados),
     pacientesTraumaShock: asInt(raw.pacientesTraumaShock),
     camasDisponibles: asInt(raw.camasDisponibles),
@@ -191,6 +237,15 @@ export function extraerEmergenciaGuardia(extra: unknown): EmergenciaGuardiaData 
     updatedByRole: typeof raw.updatedByRole === 'string' ? raw.updatedByRole : null,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
   }
+}
+
+export function extraerEmergenciaResaltados(extra: unknown): string[] {
+  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) return []
+  const obj = extra as Record<string, unknown>
+  if (!Array.isArray(obj.emergenciaResaltados)) return []
+  return Array.from(
+    new Set(obj.emergenciaResaltados.filter((x): x is string => typeof x === 'string' && x.trim().length > 0))
+  )
 }
 
 export const NIVELES_TRIAJE_EMERGENCIA = [
