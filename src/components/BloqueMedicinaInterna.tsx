@@ -73,7 +73,6 @@ export function BloqueMedicinaInterna({
   puedeRegistrar: boolean
 }) {
   const oxigeno = perfil?.oxygenSupport ?? 'Aire ambiente'
-  const dieta = perfil?.dietType ?? 'Dieta corriente'
   const esViralNegativo = !virales || virales.status === 'negativo'
   const esViralPendiente = virales?.status === 'pendiente'
 
@@ -288,117 +287,6 @@ export function BloqueMedicinaInterna({
                 </select>
                 <button className="w-full bg-slate-800 text-white text-xs py-1.5 rounded font-medium hover:bg-slate-900 cursor-pointer">
                   Guardar Oxígeno
-                </button>
-              </form>
-            </details>
-          )}
-        </div>
-
-        {/* 5. DIETA / NUTRICIÓN (INDIVIDUAL) */}
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
-          <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-              Dieta / Nutrición
-            </span>
-            <p className="text-sm font-bold text-slate-800 mt-1">🍽️ {dieta}</p>
-          </div>
-
-          {puedeRegistrar && (
-            <details className="mt-2 pt-2 border-t border-slate-200">
-              <summary className="text-xs font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
-                Actualizar
-              </summary>
-              <form action={actualizarCampoMedicinaInterna} className="space-y-2 mt-2">
-                <input type="hidden" name="episodeId" value={episodeId} />
-                <input type="hidden" name="field" value="dietType" />
-                <select
-                  name="value"
-                  defaultValue={dieta}
-                  className="w-full px-2 py-1.5 border rounded text-xs bg-white text-slate-900"
-                >
-                  <option value="Dieta corriente">Dieta corriente</option>
-                  <option value="Hiposódica / Cardioprotectora">Hiposódica / Cardioprotectora</option>
-                  <option value="Diabética">Diabética</option>
-                  <option value="Renal">Renal</option>
-                  <option value="Blanda / Licuada">Blanda / Licuada</option>
-                  <option value="NPO (Nada vía oral)">NPO (Nada vía oral)</option>
-                  <option value="Nutrición enteral (SNG)">Nutrición enteral (SNG)</option>
-                  <option value="Nutrición parenteral (NPT)">Nutrición parenteral (NPT)</option>
-                </select>
-                <button className="w-full bg-slate-800 text-white text-xs py-1.5 rounded font-medium hover:bg-slate-900 cursor-pointer">
-                  Guardar Dieta
-                </button>
-              </form>
-            </details>
-          )}
-        </div>
-
-        {/* 6. BALANCE HÍDRICO 24H (INDIVIDUAL) */}
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
-          <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-              Balance Hídrico 24h
-            </span>
-            {perfil?.fluidBalance24h ? (
-              <p className="text-sm font-bold text-sky-900 mt-1">💧 {perfil.fluidBalance24h}</p>
-            ) : (
-              <p className="text-xs text-slate-400 italic mt-1">Sin balance registrado.</p>
-            )}
-          </div>
-
-          {puedeRegistrar && (
-            <details className="mt-2 pt-2 border-t border-slate-200">
-              <summary className="text-xs font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
-                {perfil?.fluidBalance24h ? 'Actualizar' : '+ Registrar balance'}
-              </summary>
-              <form action={actualizarCampoMedicinaInterna} className="space-y-2 mt-2">
-                <input type="hidden" name="episodeId" value={episodeId} />
-                <input type="hidden" name="field" value="fluidBalance24h" />
-                <input
-                  name="value"
-                  defaultValue={perfil?.fluidBalance24h ?? ''}
-                  placeholder="Ej. +450 mL, Neutro, -300 mL"
-                  className="w-full px-2 py-1.5 border rounded text-xs bg-white text-slate-900"
-                />
-                <button className="w-full bg-slate-800 text-white text-xs py-1.5 rounded font-medium hover:bg-slate-900 cursor-pointer">
-                  Guardar Balance
-                </button>
-              </form>
-            </details>
-          )}
-        </div>
-
-        {/* 7. META CLÍNICA / CRITERIO DE EGRESO (INDIVIDUAL) */}
-        <div className="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
-          <div>
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-              Meta Clínica / Criterio de Egreso
-            </span>
-            {perfil?.dischargeGoal ? (
-              <p className="text-sm font-semibold text-emerald-900 bg-white border border-emerald-200/80 rounded p-2 mt-1">
-                🎯 {perfil.dischargeGoal}
-              </p>
-            ) : (
-              <p className="text-xs text-slate-400 italic mt-1">Sin meta clínica definida.</p>
-            )}
-          </div>
-
-          {puedeRegistrar && (
-            <details className="mt-2 pt-2 border-t border-slate-200">
-              <summary className="text-xs font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
-                {perfil?.dischargeGoal ? 'Actualizar' : '+ Registrar meta'}
-              </summary>
-              <form action={actualizarCampoMedicinaInterna} className="space-y-2 mt-2">
-                <input type="hidden" name="episodeId" value={episodeId} />
-                <input type="hidden" name="field" value="dischargeGoal" />
-                <input
-                  name="value"
-                  defaultValue={perfil?.dischargeGoal ?? ''}
-                  placeholder="Ej. Completar 48h sin fiebre, destetar O2, pasar a VO..."
-                  className="w-full px-2 py-1.5 border rounded text-xs bg-white text-slate-900"
-                />
-                <button className="w-full bg-slate-800 text-white text-xs py-1.5 rounded font-medium hover:bg-slate-900 cursor-pointer">
-                  Guardar Meta
                 </button>
               </form>
             </details>
