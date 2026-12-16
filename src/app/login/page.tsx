@@ -1,5 +1,7 @@
 import { obtenerSesionSegura, signIn } from '@/auth'
+import { cookies } from 'next/headers'
 import { prisma } from '@/lib/prisma'
+import { MODELO_DEMO_COOKIE_NAME } from '@/lib/modelo-demo-bootstrap'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { AuthError } from 'next-auth'
 import Link from 'next/link'
@@ -37,6 +39,12 @@ export default async function LoginPage({
 
   async function loginAction(formData: FormData) {
     'use server'
+    try {
+      const cookieStore = await cookies()
+      cookieStore.delete(MODELO_DEMO_COOKIE_NAME)
+    } catch {
+      // Ignorar si no hay cookies modificables
+    }
     try {
       await signIn('credentials', {
         email: formData.get('email'),

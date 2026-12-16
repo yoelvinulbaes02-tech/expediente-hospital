@@ -1363,14 +1363,7 @@ export function SuperAdminThemeStudio({
   initialTheme: PlatformThemeConfig
 }) {
   const router = useRouter()
-  const tienePersonalizaciones =
-    initialTheme.enabled ||
-    Boolean(initialTheme.psychiatristHighlight?.enabled) ||
-    Object.values(initialTheme.interfaceOverrides ?? {}).some(
-      (ov) => ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0
-    )
-
-  const [abierto, setAbierto] = useState(tienePersonalizaciones)
+  const [abierto, setAbierto] = useState(false)
   const [savedTheme, setSavedTheme] = useState<PlatformThemeConfig>(initialTheme)
   const [draft, setDraft] = useState<PlatformThemeConfig>(initialTheme)
   const [scope, setScope] = useState<StudioScope>('GLOBAL')
@@ -1743,10 +1736,10 @@ export function SuperAdminThemeStudio({
             onClick={() => setAbierto((v) => !v)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
           >
-            {abierto ? 'Ocultar estudio' : 'Configurar colores'}
             <ChevronDown
-              className={`w-4 h-4 transition-transform ${abierto ? 'rotate-180' : ''}`}
+              className={`w-4 h-4 transition-transform ${abierto ? 'rotate-0' : '-rotate-90'}`}
             />
+            {abierto ? 'Contraer' : 'Expandir'}
           </button>
         </div>
       </div>

@@ -1,14 +1,21 @@
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { obtenerSesionSegura, signOut } from '@/auth'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { ListaPacientes } from '@/components/ListaPacientes'
 import { ConsultasDashboard } from '@/components/ConsultasDashboard'
 import { HemodialisisConsultaPanel } from '@/components/HemodialisisConsultaPanel'
-import { ChevronDown, History } from 'lucide-react'
+import { ModeloDemoHub } from '@/components/ModeloDemoHub'
+import { ArrowLeftRight, ChevronDown, History } from 'lucide-react'
 import { ROLES_CLINICOS } from '@/lib/permisos'
 import { obtenerContextoResidencia } from '@/lib/tenant'
 import { registrarCierreSesionNonce } from '@/lib/session-control'
+import {
+  MODELO_DEMO_COOKIE_NAME,
+  asegurarModeloPresentacionDemo,
+  listarResidenciasModeloDemo,
+} from '@/lib/modelo-demo-bootstrap'
 import {
   CATEGORIAS_DISPOSITIVOS_CIRUGIA,
   resolverTeamAutomatico,
@@ -56,7 +63,7 @@ function hace24Horas(): Date {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ doc?: string; vista?: string; cerrada?: string; sede?: string }>
+  searchParams: Promise<{ doc?: string; vista?: string; cerrada?: string; sede?: string; modelos?: string }>
 }) {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
@@ -77,7 +84,106 @@ export default async function DashboardPage({
   const suscripcion = ctx.suscripcion
   const suscripcionBloqueada = suscripcion?.bloqueada ?? false
 
-  const { doc, vista, cerrada, sede } = await searchParams
+  const { doc, vista, cerrada, sede, modelos } = await searchParams
+  const mostrarSelectorModelo = Boolean(
+    ctx.esModeloDemo && (!ctx.modeloCookieSeleccionada || modelos === '1')
+  )
+
+  async function cerrarSesion() {
+    'use server'
+    try {
+      const cookieStore = await cookies()
+      cookieStore.delete(MODELO_DEMO_COOKIE_NAME)
+    } catch {
+      // Ignorar si no hay cookies modificables
+    }
+    const sesionActual = await obtenerSesionSegura()
+    if (sesionActual?.user?.id && sesionActual.sessionNonce) {
+      await registrarCierreSesionNonce({
+        actorId: sesionActual.user.id,
+        actorRole: String(sesionActual.user.role ?? 'READONLY'),
+        sessionNonce: sesionActual.sessionNonce,
+      })
+    }
+    await signOut({ redirectTo: '/login' })
+  }
+
+  if (mostrarSelectorModelo) {
+    let modeloInterfaces = await listarResidenciasModeloDemo()
+    if (modeloInterfaces.length === 0) {
+      await asegurarModeloPresentacionDemo()
+      modeloInterfaces = await listarResidenciasModeloDemo()
+    }
+    const nombreUsuario = ctx.user.fullName || 'Presentación Comercial NEXO'
+
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300 flex flex-col">
+        <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-2.5 flex justify-between items-center gap-4 shadow-sm sticky top-0 z-10 transition-colors duration-300">
+          <Link href="/dashboard?modelos=1" className="nexo-brand-locked flex items-center gap-2.5 min-w-0 hover:opacity-95 transition-opacity">
+            <img
+              src="/Logo.png"
+              alt="Logo Nexo Medical Team Workflow"
+              className="h-10 md:h-11 w-auto object-contain shrink-0 dark:hidden"
+            />
+            <img
+              src="/Logo-dark.png"
+              alt="Logo Nexo Medical Team Workflow"
+              className="hidden h-10 md:h-11 w-auto object-contain shrink-0 dark:block"
+            />
+            <div className="flex flex-col min-w-0 justify-center">
+              <h1 className="sr-only">NEXO Medical Team Workflow</h1>
+              <img
+                src="/nexo-wordmark.png"
+                alt="NEXO Medical Team Workflow"
+                className="h-9 md:h-10 w-auto object-contain object-left dark:hidden"
+              />
+              <img
+                src="/nexo-wordmark-dark.png"
+                alt="NEXO Medical Team Workflow"
+                className="hidden h-9 md:h-10 w-auto object-contain object-left dark:block"
+              />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-1 font-medium pl-1">
+                Modelo Único de Presentación · Selecciona una especialidad
+              </p>
+            </div>
+          </Link>
+
+          <div className="flex items-center gap-2 md:gap-3 shrink-0">
+            <ThemeToggle />
+            <div className="hidden md:block text-right">
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{nombreUsuario}</p>
+              <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">Modo Presentación</p>
+            </div>
+            <Link
+              href="/dashboard/perfil"
+              className="hidden md:inline-block text-sm text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+            >
+              ⚙️ Mi Perfil
+            </Link>
+            <form action={cerrarSesion}>
+              <button className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium px-3 py-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/30 transition-colors cursor-pointer whitespace-nowrap">
+                Salir
+              </button>
+            </form>
+          </div>
+        </header>
+
+        <main className="p-4 md:p-8 max-w-5xl mx-auto w-full flex-1 flex flex-col">
+          <div className="flex-1">
+            <ModeloDemoHub
+              interfaces={modeloInterfaces}
+              activeResidencyId={ctx.modeloCookieSeleccionada ? residency.id : null}
+            />
+          </div>
+
+          <div className="mt-10 pt-4 border-t border-slate-200/80 dark:border-slate-800">
+            <LegalFooter compact />
+          </div>
+        </main>
+      </div>
+    )
+  }
+
   const filtroDoc = doc || ''
   const esModoConsultas = ctx.interfaceMode === 'CONSULTAS'
   const esModoPsiquiatria = ctx.interfaceMode === 'PSIQUIATRIA'
@@ -1240,19 +1346,6 @@ export default async function DashboardPage({
     }
   })
 
-  async function cerrarSesion() {
-    'use server'
-    const sesionActual = await obtenerSesionSegura()
-    if (sesionActual?.user?.id && sesionActual.sessionNonce) {
-      await registrarCierreSesionNonce({
-        actorId: sesionActual.user.id,
-        actorRole: String(sesionActual.user.role ?? 'READONLY'),
-        sessionNonce: sesionActual.sessionNonce,
-      })
-    }
-    await signOut({ redirectTo: '/login' })
-  }
-
   return (
     <div
       data-nexo-interface={ctx.interfaceMode}
@@ -1260,7 +1353,10 @@ export default async function DashboardPage({
     >
       <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-2.5 flex justify-between items-center gap-4 shadow-sm sticky top-0 z-10 transition-colors duration-300">
         {/* IDENTIDAD DE MARCA: ICONO + ORDEN EXACTO */}
-        <Link href="/dashboard" className="nexo-brand-locked flex items-center gap-2.5 min-w-0 hover:opacity-95 transition-opacity">
+        <Link
+          href={ctx.esModeloDemo ? '/dashboard?modelos=1' : '/dashboard'}
+          className="nexo-brand-locked flex items-center gap-2.5 min-w-0 hover:opacity-95 transition-opacity"
+        >
           <img
             src="/Logo.png"
             alt="Logo Nexo Medical Team Workflow"
@@ -1300,6 +1396,16 @@ export default async function DashboardPage({
         </Link>
 
         <div className="flex items-center gap-2 md:gap-3 shrink-0">
+          {ctx.esModeloDemo && (
+            <Link
+              href="/dashboard?modelos=1"
+              className="inline-flex items-center gap-1.5 bg-slate-900 dark:bg-sky-600 text-white px-3 py-2 rounded-lg text-xs md:text-sm font-semibold hover:bg-slate-800 dark:hover:bg-sky-700 transition-colors shadow-sm whitespace-nowrap shrink-0"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 md:w-4 md:h-4" />
+              <span>Modelos</span>
+            </Link>
+          )}
+
           {!esModoConsultaGeneral && !esModoHemodialisis && (
             <Link
               href="/dashboard/turnos-pendientes"
@@ -1386,6 +1492,15 @@ export default async function DashboardPage({
                   {esModoPsiquiatria ? 'Psiquiatra' : userRole}
                 </p>
               </div>
+
+              {ctx.esModeloDemo && (
+                <Link
+                  href="/dashboard?modelos=1"
+                  className="block px-3 py-3 rounded-lg text-sm font-semibold text-sky-700 dark:text-sky-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                >
+                  ⇄ Cambiar Modelo / Interfaz
+                </Link>
+              )}
 
               {puedeVerSuscripcion && (
                 <Link

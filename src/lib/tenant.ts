@@ -31,6 +31,7 @@ export type ContextoResidencia = {
   esSuperAdmin: boolean
   interfaceMode: InterfaceMode
   esModeloDemo?: boolean
+  modeloCookieSeleccionada?: boolean
 }
 
 export function evaluarPlanEstado({
@@ -414,6 +415,7 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
 
   const esModelo = esUsuarioModeloDemo(user.email)
   let residency = user.residency
+  let modeloCookieSeleccionada = false
 
   if (esModelo) {
     let cookieRaw: string | undefined
@@ -431,6 +433,7 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
         .catch(() => null)
       if (targetResidency && esResidenciaModeloDemo(targetResidency.slug)) {
         residency = targetResidency
+        modeloCookieSeleccionada = true
       }
     }
 
@@ -462,6 +465,7 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
     esSuperAdmin: false,
     interfaceMode: residency.interfaceMode,
     esModeloDemo: esModelo,
+    modeloCookieSeleccionada,
   }
 }
 
