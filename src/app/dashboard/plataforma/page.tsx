@@ -17,6 +17,7 @@ import {
 import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
 import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
 import { SuperAdminImporter } from '@/components/SuperAdminImporter'
+import { BotonEliminarResidencia } from '@/components/BotonEliminarResidencia'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
@@ -1393,6 +1394,15 @@ export default async function PlataformaPage({
                             </button>
                           </form>
                         )}
+                        <BotonEliminarResidencia
+                          residencyId={r.id}
+                          residencyName={r.name}
+                          residencySlug={r.slug}
+                          usersCount={r._count.users}
+                          patientsCount={r._count.patients}
+                          episodesCount={r._count.episodes}
+                          consultationsCount={r._count.consultations}
+                        />
                       </div>
                     </td>
                   </tr>

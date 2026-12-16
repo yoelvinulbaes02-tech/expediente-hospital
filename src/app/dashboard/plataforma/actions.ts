@@ -966,3 +966,267 @@ export async function sincronizarModeloDemoAction(): Promise<void> {
   )
 }
 
+export async function eliminarResidenciaCompletaAction(params: {
+  residencyId: string
+  superAdminPassword: string
+}): Promise<{ ok: boolean; error?: string; message?: string }> {
+  const superAdmin = await exigirSuperAdmin()
+
+  const residencyId = String(params?.residencyId ?? '').trim()
+  const password = String(params?.superAdminPassword ?? '')
+
+  if (!residencyId) {
+    return { ok: false, error: 'Residencia inválida.' }
+  }
+  if (!password) {
+    return { ok: false, error: 'Ingresa la contraseña de SuperAdmin para confirmar.' }
+  }
+
+  const adminRecord = await prisma.user.findUnique({
+    where: { id: superAdmin.id },
+    select: { id: true, email: true, passwordHash: true, isActive: true, role: true },
+  })
+
+  if (!adminRecord || !adminRecord.isActive || adminRecord.role !== 'SUPERADMIN') {
+    return { ok: false, error: 'Permisos de SuperAdmin inválidos.' }
+  }
+
+  const passwordValida = await bcrypt.compare(password, adminRecord.passwordHash)
+  if (!passwordValida) {
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'residency_delete_auth_failed',
+      entity: 'residency',
+      entityId: residencyId,
+      reason: 'Intento fallido de eliminación de residencia por contraseña incorrecta de SuperAdmin',
+    }).catch(() => null)
+    return { ok: false, error: 'La contraseña de SuperAdmin es incorrecta.' }
+  }
+
+  const target = await prisma.residency.findUnique({
+    where: { id: residencyId },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      interfaceMode: true,
+      specialty: true,
+      _count: {
+        select: {
+          users: { where: { role: { not: 'SUPERADMIN' } } },
+          patients: true,
+          episodes: true,
+          consultations: true,
+          payments: true,
+        },
+      },
+    },
+  })
+
+  if (!target) {
+    return { ok: false, error: 'La residencia ya no existe o fue eliminada.' }
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const [usersRows, patientsRows, episodesRows] = await Promise.all([
+        tx.user.findMany({
+          where: { residencyId, role: { not: 'SUPERADMIN' } },
+          select: { id: true },
+        }),
+        tx.patient.findMany({
+          where: { residencyId },
+          select: { id: true },
+        }),
+        tx.episode.findMany({
+          where: { residencyId },
+          select: { id: true },
+        }),
+      ])
+
+      const userIds = usersRows.map((u) => u.id)
+      const patientIds = patientsRows.map((p) => p.id)
+
+      // Incluir episodios que apunten a pacientes de la residencia
+      const extraEpisodes =
+        patientIds.length > 0
+          ? await tx.episode.findMany({
+              where: { patientId: { in: patientIds } },
+              select: { id: true },
+            })
+          : []
+      const episodeIds = Array.from(
+        new Set([...episodesRows.map((e) => e.id), ...extraEpisodes.map((e) => e.id)])
+      )
+
+      if (episodeIds.length > 0) {
+        await tx.episodeDrainEntry.deleteMany({
+          where: { drain: { episodeId: { in: episodeIds } } },
+        })
+        await tx.episodeDrain.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.baseDepartmentPlanEntry.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.episodeAntibiotic.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.surgicalProfile.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.internalMedicineProfile.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.hematologyProfile.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.emergencyProfile.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.importantAlert.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.gfrRecord.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.labReport.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.studyReport.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.vascularAccess.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.note.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.vitalSign.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.handoff.deleteMany({ where: { episodeId: { in: episodeIds } } })
+        await tx.task.deleteMany({ where: { episodeId: { in: episodeIds } } })
+      }
+
+      await tx.woundCareLog.deleteMany({ where: { woundCare: { residencyId } } })
+      await tx.woundCare.deleteMany({ where: { residencyId } })
+      await tx.surgicalDevice.deleteMany({
+        where: {
+          OR: [
+            { residencyId },
+            ...(episodeIds.length > 0 ? [{ episodeId: { in: episodeIds } }] : []),
+          ],
+        },
+      })
+
+      if (episodeIds.length > 0 || patientIds.length > 0) {
+        await tx.viralSerology.deleteMany({
+          where: {
+            OR: [
+              ...(episodeIds.length > 0 ? [{ episodeId: { in: episodeIds } }] : []),
+              ...(patientIds.length > 0 ? [{ patientId: { in: patientIds } }] : []),
+            ],
+          },
+        })
+        await tx.allergy.deleteMany({
+          where: {
+            OR: [
+              ...(episodeIds.length > 0 ? [{ episodeId: { in: episodeIds } }] : []),
+              ...(patientIds.length > 0 ? [{ patientId: { in: patientIds } }] : []),
+            ],
+          },
+        })
+      }
+
+      if (patientIds.length > 0) {
+        await tx.medicalHistory.deleteMany({ where: { patientId: { in: patientIds } } })
+      }
+
+      await tx.hemodialysisItem.deleteMany({ where: { residencyId } })
+      await tx.biopsyRecord.deleteMany({
+        where: {
+          OR: [
+            { residencyId },
+            ...(patientIds.length > 0 ? [{ patientId: { in: patientIds } }] : []),
+          ],
+        },
+      })
+      await tx.outpatientHemodialysis.deleteMany({
+        where: {
+          OR: [
+            { residencyId },
+            ...(patientIds.length > 0 ? [{ patientId: { in: patientIds } }] : []),
+          ],
+        },
+      })
+      await tx.consultation.deleteMany({
+        where: {
+          OR: [
+            { residencyId },
+            ...(patientIds.length > 0 ? [{ patientId: { in: patientIds } }] : []),
+            ...(userIds.length > 0 ? [{ doctorId: { in: userIds } }] : []),
+          ],
+        },
+      })
+
+      await tx.episode.deleteMany({
+        where: {
+          OR: [
+            { residencyId },
+            ...(episodeIds.length > 0 ? [{ id: { in: episodeIds } }] : []),
+            ...(userIds.length > 0 ? [{ responsibleId: { in: userIds } }] : []),
+          ],
+        },
+      })
+
+      await tx.patient.deleteMany({
+        where: {
+          OR: [
+            { residencyId },
+            ...(patientIds.length > 0 ? [{ id: { in: patientIds } }] : []),
+          ],
+        },
+      })
+
+      await tx.subscriptionPayment.deleteMany({
+        where: {
+          OR: [
+            { residencyId },
+            ...(userIds.length > 0 ? [{ userId: { in: userIds } }] : []),
+          ],
+        },
+      })
+
+      // Limpiar logs de auditoría cuyos actores/pacientes/episodios pertenecían exclusivamente a la residencia eliminada
+      if (userIds.length > 0 || patientIds.length > 0 || episodeIds.length > 0) {
+        await tx.auditLog.deleteMany({
+          where: {
+            OR: [
+              ...(userIds.length > 0 ? [{ actorId: { in: userIds } }] : []),
+              ...(patientIds.length > 0 ? [{ patientId: { in: patientIds } }] : []),
+              ...(episodeIds.length > 0 ? [{ episodeId: { in: episodeIds } }] : []),
+            ],
+          },
+        })
+      }
+
+      // Nunca eliminar una cuenta SUPERADMIN si por alguna razón estaba ligada a la residencia
+      await tx.user.updateMany({
+        where: { residencyId, role: 'SUPERADMIN' },
+        data: { residencyId: null },
+      })
+
+      await tx.user.deleteMany({
+        where: { residencyId, role: { not: 'SUPERADMIN' } },
+      })
+
+      await tx.residency.delete({ where: { id: residencyId } })
+    })
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'delete',
+      entity: 'residency',
+      entityId: target.id,
+      oldValue: {
+        name: target.name,
+        slug: target.slug,
+        interfaceMode: target.interfaceMode,
+        specialty: target.specialty,
+        counts: target._count,
+      },
+      reason: `Eliminación completa de residencia "${target.name}" (${target.slug}) confirmada con contraseña de SuperAdmin`,
+    })
+
+    revalidatePath('/dashboard/plataforma')
+    revalidatePath('/dashboard')
+
+    return {
+      ok: true,
+      message: `Residencia "${target.name}" eliminada completamente (${target._count.users} usuario(s), ${target._count.patients} paciente(s) y ${target._count.episodes + target._count.consultations} registro(s) clínicos).`,
+    }
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[eliminarResidenciaCompletaAction]', err)
+    return {
+      ok: false,
+      error: 'Ocurrió un error al eliminar la residencia completa. Intenta nuevamente.',
+    }
+  }
+}
+
