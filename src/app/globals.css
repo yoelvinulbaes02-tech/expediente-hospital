@@ -10,3 +10,15 @@
 body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
+
+.nexo-psiquiatria-highlight {
+  background-color: #fef3c7;
+  color: #78350f;
+  border-color: #fcd34d;
+}
+
+html.dark .nexo-psiquiatria-highlight {
+  background-color: #451a03;
+  color: #fde68a;
+  border-color: #b45309;
+}

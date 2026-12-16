@@ -159,7 +159,10 @@ export default async function HomePage() {
   ]
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+    <div
+      data-nexo-interface="PUBLIC_LANDING"
+      className="min-h-screen bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+    >
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}

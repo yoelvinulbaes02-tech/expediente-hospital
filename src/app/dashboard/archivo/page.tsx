@@ -32,7 +32,10 @@ export default async function ArchivoPage() {
   }))
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
+    <div
+      data-nexo-interface={ctx.interfaceMode}
+      className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300"
+    >
       <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-6 py-4 flex justify-between items-center shadow-sm sticky top-0 z-10">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-slate-600 rounded-lg flex items-center justify-center text-white font-bold text-xl">H</div>

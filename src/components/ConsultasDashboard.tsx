@@ -36,6 +36,7 @@ import {
   cambiarTipoConsulta,
   crearConsulta,
   guardarNombreSedePsiquiatria,
+  moverConsultaSedePsiquiatria,
 } from '@/app/dashboard/consultas/actions'
 
 type ConsultaItem = {
@@ -314,7 +315,11 @@ export function ConsultasDashboard({
   const [abrirAlCrear, setAbrirAlCrear] = useState(true)
   const [enviando, setEnviando] = useState(false)
   const [actualizandoId, setActualizandoId] = useState<string | null>(null)
-  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(
+  const [mensaje, setMensaje] = useState<{
+    tipo: 'ok' | 'error'
+    texto: string
+    irASede?: PsiquiatriaSedeKey
+  } | null>(
     consultaRecienCerrada
       ? {
           tipo: 'ok',
@@ -752,6 +757,33 @@ export function ConsultasDashboard({
     }
   }
 
+  const handleMoverSede = async (
+    consultationId: string,
+    targetSede: PsiquiatriaSedeKey,
+    moverTodas: boolean
+  ) => {
+    if (!esPsiquiatria || targetSede === sedeActiva) return
+    setActualizandoId(consultationId)
+    setMensaje(null)
+    try {
+      const res = await moverConsultaSedePsiquiatria(consultationId, targetSede, moverTodas)
+      if (!res.ok) {
+        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo mover de clínica.' })
+        return
+      }
+      setMensaje({
+        tipo: 'ok',
+        texto: moverTodas
+          ? `Paciente movido completo (${res.movedCount ?? 1} expediente${(res.movedCount ?? 1) === 1 ? '' : 's'}) a ${sedesNombres[targetSede]}.`
+          : `Expediente movido a ${sedesNombres[targetSede]}.`,
+        irASede: targetSede,
+      })
+      router.refresh()
+    } finally {
+      setActualizandoId(null)
+    }
+  }
+
   const handleCrearConsulta = async (formData: FormData) => {
     setEnviando(true)
     setMensaje(null)
@@ -1033,13 +1065,28 @@ export function ConsultasDashboard({
 
       {mensaje && (
         <div
-          className={`px-4 py-3 rounded-lg border text-sm flex justify-between items-center gap-3 ${
+          className={`px-4 py-3 rounded-lg border text-sm flex flex-wrap justify-between items-center gap-3 ${
             mensaje.tipo === 'ok'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800 dark:text-emerald-300'
               : 'bg-red-50 border-red-200 text-red-800 dark:bg-red-950/30 dark:border-red-800 dark:text-red-300'
           }`}
         >
-          <p className="font-medium">{mensaje.texto}</p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <p className="font-medium">{mensaje.texto}</p>
+            {mensaje.irASede && (
+              <button
+                type="button"
+                onClick={() => {
+                  const dest = mensaje.irASede!
+                  cambiarSedePsiquiatria(dest)
+                  setMensaje(null)
+                }}
+                className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+              >
+                Ir a {sedesNombres[mensaje.irASede]} →
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setMensaje(null)}
@@ -1705,6 +1752,32 @@ export function ConsultasDashboard({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {esPsiquiatria &&
+                  puedeRegistrar &&
+                  !suscripcionBloqueada &&
+                  c.status !== 'CANCELADA' && (
+                    <select
+                      aria-label="Mover expediente a otra clínica"
+                      disabled={procesando}
+                      value={sedeActiva}
+                      onChange={(e) => {
+                        const target = e.target.value as PsiquiatriaSedeKey
+                        if (target !== sedeActiva) {
+                          void handleMoverSede(c.id, target, false)
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200 cursor-pointer disabled:opacity-50"
+                    >
+                      {PSIQUIATRIA_SEDE_KEYS.map((sKey) => (
+                        <option key={sKey} value={sKey}>
+                          {sKey === sedeActiva
+                            ? `Clínica: ${sedesNombres[sKey]}`
+                            : `Mover a: ${sedesNombres[sKey]}`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
                 {!esPsiquiatria &&
                   puedeRegistrar &&
                   !suscripcionBloqueada &&
@@ -1883,14 +1956,38 @@ export function ConsultasDashboard({
                     </button>
 
                     {puedeRegistrar && !suscripcionBloqueada && masReciente && (
-                      <button
-                        type="button"
-                        onClick={() => abrirNuevaVisitaConCopia(patient.id, masReciente)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 text-[11px] font-bold cursor-pointer shrink-0 self-start"
-                      >
-                        <PlusCircle className="w-3.5 h-3.5" />
-                        <span>+ Nueva visita</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+                        {esPsiquiatria && (
+                          <select
+                            aria-label={`Mover paciente ${patient.firstName} ${patient.lastName} a otra clínica`}
+                            disabled={actualizandoId === masReciente.id}
+                            value={sedeActiva}
+                            onChange={(e) => {
+                              const target = e.target.value as PsiquiatriaSedeKey
+                              if (target !== sedeActiva) {
+                                void handleMoverSede(masReciente.id, target, true)
+                              }
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-indigo-200 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200 cursor-pointer disabled:opacity-50"
+                          >
+                            {PSIQUIATRIA_SEDE_KEYS.map((sKey) => (
+                              <option key={sKey} value={sKey}>
+                                {sKey === sedeActiva
+                                  ? `Clínica: ${sedesNombres[sKey]}`
+                                  : `Mover paciente → ${sedesNombres[sKey]}`}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => abrirNuevaVisitaConCopia(patient.id, masReciente)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 text-[11px] font-bold cursor-pointer shrink-0"
+                        >
+                          <PlusCircle className="w-3.5 h-3.5" />
+                          <span>+ Nueva visita</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1962,6 +2059,31 @@ export function ConsultasDashboard({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {esPsiquiatria &&
+                                puedeRegistrar &&
+                                !suscripcionBloqueada &&
+                                c.status !== 'CANCELADA' && (
+                                  <select
+                                    aria-label="Mover este expediente a otra clínica"
+                                    disabled={actualizandoId === c.id}
+                                    value={sedeActiva}
+                                    onChange={(e) => {
+                                      const target = e.target.value as PsiquiatriaSedeKey
+                                      if (target !== sedeActiva) {
+                                        void handleMoverSede(c.id, target, false)
+                                      }
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200 cursor-pointer disabled:opacity-50"
+                                  >
+                                    {PSIQUIATRIA_SEDE_KEYS.map((sKey) => (
+                                      <option key={sKey} value={sKey}>
+                                        {sKey === sedeActiva
+                                          ? `En: ${sedesNombres[sKey]}`
+                                          : `Mover expediente → ${sedesNombres[sKey]}`}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
                               {!esPsiquiatria &&
                                 puedeRegistrar &&
                                 !suscripcionBloqueada &&

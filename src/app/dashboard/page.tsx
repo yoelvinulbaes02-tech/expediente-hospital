@@ -1253,7 +1253,10 @@ export default async function DashboardPage({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
+    <div
+      data-nexo-interface={ctx.interfaceMode}
+      className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300"
+    >
       <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-2.5 flex justify-between items-center gap-4 shadow-sm sticky top-0 z-10 transition-colors duration-300">
         {/* IDENTIDAD DE MARCA: ICONO + ORDEN EXACTO */}
         <Link href="/dashboard" className="nexo-brand-locked flex items-center gap-2.5 min-w-0 hover:opacity-95 transition-opacity">
@@ -1281,11 +1284,17 @@ export default async function DashboardPage({
               className="hidden h-9 md:h-10 w-auto object-contain object-left dark:block"
             />
 
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-1 font-medium pl-1">
-              {esModoPsiquiatria
-                ? `${nombreMedico} · Psiquiatra`
-                : `${residency.name} · ${esAdmin ? 'Administración' : nombreMedico}`}
-            </p>
+            {esModoPsiquiatria ? (
+              <div className="mt-1 pl-0.5 min-w-0">
+                <span className="nexo-psiquiatria-highlight inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border truncate max-w-full leading-tight">
+                  {nombreMedico} · Psiquiatra
+                </span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-none mt-1 font-medium pl-1">
+                {residency.name} · {esAdmin ? 'Administración' : nombreMedico}
+              </p>
+            )}
           </div>
         </Link>
 

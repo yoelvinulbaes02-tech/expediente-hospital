@@ -5,12 +5,15 @@ import { useRouter } from 'next/navigation'
 import {
   Activity,
   ArrowRight,
+  Building2,
   Check,
   CheckCircle2,
   ChevronDown,
+  Eraser,
   Eye,
   Globe,
   Home,
+  Layers,
   LayoutGrid,
   Lock,
   LogIn,
@@ -27,27 +30,64 @@ import {
 } from 'lucide-react'
 import {
   DEFAULT_PLATFORM_THEME,
+  DEFAULT_PSYCHIATRIST_HIGHLIGHT,
+  PLATFORM_INTERFACE_KEYS,
+  PLATFORM_INTERFACE_META,
   PLATFORM_THEME_PRESETS,
   generarCssTemaPlataforma,
   isHexLight,
   mixHex,
+  resolverTemaEfectivoInterfaz,
   sanitizarTemaPlataforma,
+  type InterfaceOverrideTokenKey,
+  type InterfaceThemeOverride,
+  type PlatformInterfaceKey,
   type PlatformThemeCategory,
   type PlatformThemeConfig,
+  type PsychiatristHighlightTheme,
 } from '@/lib/platform-theme'
 import {
   guardarTemaPlataformaAction,
   restaurarTemaOriginalAction,
 } from '@/app/dashboard/plataforma/actions'
 
-type StudioTab = 'marca' | 'claro' | 'oscuro'
-type PreviewScreen = 'nefrologia' | 'landing' | 'login' | 'todas'
+type StudioScope = 'GLOBAL' | PlatformInterfaceKey
+type GlobalTab = 'marca' | 'claro' | 'oscuro'
+type InterfaceTab = 'botones' | 'encabezado' | 'claro' | 'oscuro'
+type PreviewScreen = 'auto' | 'psiquiatria' | 'nefrologia' | 'landing' | 'login' | 'todas'
 type CategoryFilter = 'Todas' | PlatformThemeCategory
 
-interface ColorFieldDescriptor {
-  key: keyof PlatformThemeConfig
+interface GlobalFieldDescriptor {
+  key:
+    | 'brandPrimary'
+    | 'brandSecondary'
+    | 'primaryAccent'
+    | 'secondaryAccent'
+    | 'tertiaryAccent'
+    | 'highlightAccent'
+    | 'successAccent'
+    | 'dangerAccent'
+    | 'lightCanvas'
+    | 'lightSurface'
+    | 'lightSurfaceAlt'
+    | 'lightBorder'
+    | 'lightText'
+    | 'lightTextMuted'
+    | 'darkCanvas'
+    | 'darkSurface'
+    | 'darkSurfaceAlt'
+    | 'darkBorder'
+    | 'darkText'
+    | 'darkTextMuted'
   label: string
   hint: string
+}
+
+interface InterfaceFieldDescriptor {
+  key: InterfaceOverrideTokenKey
+  label: string
+  hint: string
+  fallback: string
 }
 
 const CATEGORIAS_FILTRO: CategoryFilter[] = [
@@ -60,7 +100,7 @@ const CATEGORIAS_FILTRO: CategoryFilter[] = [
   'Neutros y Oscuros',
 ]
 
-const CAMPOS_MARCA_Y_BOTONES: ColorFieldDescriptor[] = [
+const CAMPOS_MARCA_Y_BOTONES: GlobalFieldDescriptor[] = [
   {
     key: 'brandPrimary',
     label: 'Color Marca Principal (UI)',
@@ -103,7 +143,7 @@ const CAMPOS_MARCA_Y_BOTONES: ColorFieldDescriptor[] = [
   },
 ]
 
-const CAMPOS_MODO_CLARO: ColorFieldDescriptor[] = [
+const CAMPOS_MODO_CLARO: GlobalFieldDescriptor[] = [
   {
     key: 'lightCanvas',
     label: 'Fondo Principal Claro',
@@ -136,7 +176,7 @@ const CAMPOS_MODO_CLARO: ColorFieldDescriptor[] = [
   },
 ]
 
-const CAMPOS_MODO_OSCURO: ColorFieldDescriptor[] = [
+const CAMPOS_MODO_OSCURO: GlobalFieldDescriptor[] = [
   {
     key: 'darkCanvas',
     label: 'Fondo Principal Oscuro',
@@ -169,6 +209,258 @@ const CAMPOS_MODO_OSCURO: ColorFieldDescriptor[] = [
   },
 ]
 
+const IFACE_CAMPOS_BOTONES: InterfaceFieldDescriptor[] = [
+  {
+    key: 'brandPrimary',
+    label: 'Marca Principal de la Interfaz',
+    hint: 'Titulares corporativos y botones oscuros propios de esta interfaz.',
+    fallback: DEFAULT_PLATFORM_THEME.brandPrimary,
+  },
+  {
+    key: 'brandSecondary',
+    label: 'Marca Secundaria de la Interfaz',
+    hint: 'Detalles e íconos destacados dentro de esta interfaz.',
+    fallback: DEFAULT_PLATFORM_THEME.brandSecondary,
+  },
+  {
+    key: 'primaryAccent',
+    label: 'Acento Primario (Azul / Índigo)',
+    hint: 'Botones principales, enlaces activos y selectores de acción.',
+    fallback: DEFAULT_PLATFORM_THEME.primaryAccent,
+  },
+  {
+    key: 'secondaryAccent',
+    label: 'Acento Secundario (Teal / Cian)',
+    hint: 'Pestañas activas, botones clínicos y etiquetas de servicio.',
+    fallback: DEFAULT_PLATFORM_THEME.secondaryAccent,
+  },
+  {
+    key: 'tertiaryAccent',
+    label: 'Acento Terciario (Seguimiento / Especialidad)',
+    hint: 'Tarjetas de seguimiento, interconsultas y etiquetas violeta/índigo.',
+    fallback: DEFAULT_PLATFORM_THEME.tertiaryAccent,
+  },
+  {
+    key: 'highlightAccent',
+    label: 'Acento Destacado (Pendientes / Ámbar)',
+    hint: 'Badges de espera, recordatorios y turnos pendientes.',
+    fallback: DEFAULT_PLATFORM_THEME.highlightAccent,
+  },
+  {
+    key: 'successAccent',
+    label: 'Acento Éxito (Confirmado / Verde)',
+    hint: 'Altas, estados completados y confirmaciones clínicas.',
+    fallback: DEFAULT_PLATFORM_THEME.successAccent,
+  },
+  {
+    key: 'dangerAccent',
+    label: 'Acento Alerta Crítica (Rojo)',
+    hint: 'Trauma shock, alergias, cancelaciones y alertas críticas.',
+    fallback: DEFAULT_PLATFORM_THEME.dangerAccent,
+  },
+  {
+    key: 'lightButtonPrimaryBg',
+    label: 'Botón Primario (Fondo · Claro)',
+    hint: 'Sobrescribe el color de fondo de los botones principales en modo claro.',
+    fallback: '#2563EB',
+  },
+  {
+    key: 'lightButtonPrimaryText',
+    label: 'Botón Primario (Texto · Claro)',
+    hint: 'Color del texto dentro de los botones principales en modo claro.',
+    fallback: '#FFFFFF',
+  },
+  {
+    key: 'darkButtonPrimaryBg',
+    label: 'Botón Primario (Fondo · Oscuro)',
+    hint: 'Sobrescribe el color de fondo de los botones principales en modo oscuro.',
+    fallback: '#2563EB',
+  },
+  {
+    key: 'darkButtonPrimaryText',
+    label: 'Botón Primario (Texto · Oscuro)',
+    hint: 'Color del texto dentro de los botones principales en modo oscuro.',
+    fallback: '#FFFFFF',
+  },
+  {
+    key: 'lightButtonSecondaryBg',
+    label: 'Botón Clínico Teal (Fondo · Claro)',
+    hint: 'Botones de consulta/registro (+ Nueva Consulta, Atender, Guardar) en modo claro.',
+    fallback: '#0D9488',
+  },
+  {
+    key: 'lightButtonSecondaryText',
+    label: 'Botón Clínico Teal (Texto · Claro)',
+    hint: 'Texto de los botones clínicos en modo claro.',
+    fallback: '#FFFFFF',
+  },
+  {
+    key: 'darkButtonSecondaryBg',
+    label: 'Botón Clínico Teal (Fondo · Oscuro)',
+    hint: 'Botones de consulta/registro en modo oscuro.',
+    fallback: '#0D9488',
+  },
+  {
+    key: 'darkButtonSecondaryText',
+    label: 'Botón Clínico Teal (Texto · Oscuro)',
+    hint: 'Texto de los botones clínicos en modo oscuro.',
+    fallback: '#FFFFFF',
+  },
+]
+
+const IFACE_CAMPOS_HEADER: InterfaceFieldDescriptor[] = [
+  {
+    key: 'lightHeaderBg',
+    label: 'Barra Superior (Fondo · Claro)',
+    hint: 'Color del encabezado superior donde aparece el logo NEXO en modo claro.',
+    fallback: DEFAULT_PLATFORM_THEME.lightHeaderBg,
+  },
+  {
+    key: 'lightHeaderText',
+    label: 'Barra Superior (Texto · Claro)',
+    hint: 'Color de textos y enlaces dentro del encabezado en modo claro.',
+    fallback: DEFAULT_PLATFORM_THEME.lightHeaderText,
+  },
+  {
+    key: 'darkHeaderBg',
+    label: 'Barra Superior (Fondo · Oscuro)',
+    hint: 'Color del encabezado superior en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkHeaderBg,
+  },
+  {
+    key: 'darkHeaderText',
+    label: 'Barra Superior (Texto · Oscuro)',
+    hint: 'Color de textos y enlaces del encabezado en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkHeaderText,
+  },
+]
+
+const IFACE_CAMPOS_CLARO: InterfaceFieldDescriptor[] = [
+  {
+    key: 'lightCanvas',
+    label: 'Fondo General de Página (Claro)',
+    hint: 'Lienzo de fondo principal de esta interfaz en modo claro.',
+    fallback: DEFAULT_PLATFORM_THEME.lightCanvas,
+  },
+  {
+    key: 'lightSurface',
+    label: 'Superficie General Blanca (Claro)',
+    hint: 'Paneles, modales y menús en modo claro.',
+    fallback: DEFAULT_PLATFORM_THEME.lightSurface,
+  },
+  {
+    key: 'lightCardBg',
+    label: 'Tarjetas de Pacientes y Bloques (Fondo · Claro)',
+    hint: 'Color específico de las tarjetas y cajas clínicas en modo claro.',
+    fallback: DEFAULT_PLATFORM_THEME.lightSurface,
+  },
+  {
+    key: 'lightCardBorder',
+    label: 'Tarjetas de Pacientes (Borde · Claro)',
+    hint: 'Contorno de tarjetas y contenedores en modo claro.',
+    fallback: DEFAULT_PLATFORM_THEME.lightBorder,
+  },
+  {
+    key: 'lightSurfaceAlt',
+    label: 'Superficie Secundaria / Fondos Suaves (Claro)',
+    hint: 'Pestañas inactivas, sub-bloques y encabezados suaves.',
+    fallback: DEFAULT_PLATFORM_THEME.lightSurfaceAlt,
+  },
+  {
+    key: 'lightInputBg',
+    label: 'Campos de Texto y Selectores (Fondo · Claro)',
+    hint: 'Inputs, selectores y áreas de notas clínicas en modo claro.',
+    fallback: '#FFFFFF',
+  },
+  {
+    key: 'lightInputBorder',
+    label: 'Campos de Texto y Selectores (Borde · Claro)',
+    hint: 'Borde de inputs, selectores y buscadores en modo claro.',
+    fallback: '#CBD5E1',
+  },
+  {
+    key: 'lightBorder',
+    label: 'Bordes y Divisores Generales (Claro)',
+    hint: 'Líneas separadoras dentro de listas y tablas.',
+    fallback: DEFAULT_PLATFORM_THEME.lightBorder,
+  },
+  {
+    key: 'lightText',
+    label: 'Texto Principal (Claro)',
+    hint: 'Títulos, nombres de pacientes y textos principales.',
+    fallback: DEFAULT_PLATFORM_THEME.lightText,
+  },
+  {
+    key: 'lightTextMuted',
+    label: 'Texto Secundario / Metadatos (Claro)',
+    hint: 'Subtítulos, fechas, números de expediente y etiquetas auxiliares.',
+    fallback: DEFAULT_PLATFORM_THEME.lightTextMuted,
+  },
+]
+
+const IFACE_CAMPOS_OSCURO: InterfaceFieldDescriptor[] = [
+  {
+    key: 'darkCanvas',
+    label: 'Fondo General de Página (Oscuro)',
+    hint: 'Lienzo nocturno principal de esta interfaz en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkCanvas,
+  },
+  {
+    key: 'darkSurface',
+    label: 'Superficie General Oscura',
+    hint: 'Paneles, modales y menús en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkSurface,
+  },
+  {
+    key: 'darkCardBg',
+    label: 'Tarjetas de Pacientes y Bloques (Fondo · Oscuro)',
+    hint: 'Color específico de las tarjetas y cajas clínicas en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkSurface,
+  },
+  {
+    key: 'darkCardBorder',
+    label: 'Tarjetas de Pacientes (Borde · Oscuro)',
+    hint: 'Contorno de tarjetas y contenedores en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkBorder,
+  },
+  {
+    key: 'darkSurfaceAlt',
+    label: 'Superficie Secundaria (Oscuro)',
+    hint: 'Pestañas inactivas, filas alternas y estados hover oscuros.',
+    fallback: DEFAULT_PLATFORM_THEME.darkSurfaceAlt,
+  },
+  {
+    key: 'darkInputBg',
+    label: 'Campos de Texto y Selectores (Fondo · Oscuro)',
+    hint: 'Inputs, selectores y áreas de notas clínicas en modo oscuro.',
+    fallback: '#0F172A',
+  },
+  {
+    key: 'darkInputBorder',
+    label: 'Campos de Texto y Selectores (Borde · Oscuro)',
+    hint: 'Borde de inputs, selectores y buscadores en modo oscuro.',
+    fallback: '#475569',
+  },
+  {
+    key: 'darkBorder',
+    label: 'Bordes y Divisores Generales (Oscuro)',
+    hint: 'Líneas separadoras dentro de listas y tablas oscuras.',
+    fallback: DEFAULT_PLATFORM_THEME.darkBorder,
+  },
+  {
+    key: 'darkText',
+    label: 'Texto Principal (Oscuro)',
+    hint: 'Títulos, nombres de pacientes y textos principales en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkText,
+  },
+  {
+    key: 'darkTextMuted',
+    label: 'Texto Secundario / Metadatos (Oscuro)',
+    hint: 'Subtítulos, fechas y etiquetas auxiliares en modo oscuro.',
+    fallback: DEFAULT_PLATFORM_THEME.darkTextMuted,
+  },
+]
+
 const HEX_PARCIAL_RE = /^#[0-9a-fA-F]{0,6}$/
 const HEX_COMPLETO_RE = /^#[0-9a-fA-F]{6}$/
 
@@ -177,24 +469,43 @@ function ColorTokenInput({
   hint,
   value,
   defaultValue,
+  isCustom = false,
+  badgeCustomLabel,
   onChange,
+  onResetCustom,
 }: {
   label: string
   hint: string
   value: string
   defaultValue: string
+  isCustom?: boolean
+  badgeCustomLabel?: string
   onChange: (nextHex: string) => void
+  onResetCustom?: () => void
 }) {
   const [editingText, setEditingText] = useState<string | null>(null)
   const displayedText = editingText ?? value
 
-  const esDistinto = value.toUpperCase() !== defaultValue.toUpperCase()
+  const esDistinto = isCustom || value.toUpperCase() !== defaultValue.toUpperCase()
 
   return (
-    <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 flex flex-col gap-2">
+    <div
+      className={`p-3 rounded-xl border flex flex-col gap-2 ${
+        isCustom
+          ? 'border-blue-300 dark:border-blue-700 bg-blue-50/40 dark:bg-blue-950/20'
+          : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50'
+      }`}
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{label}</p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">{label}</p>
+            {isCustom && badgeCustomLabel && (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">
+                {badgeCustomLabel}
+              </span>
+            )}
+          </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
             {hint}
           </p>
@@ -204,9 +515,13 @@ function ColorTokenInput({
             type="button"
             onClick={() => {
               setEditingText(null)
-              onChange(defaultValue)
+              if (onResetCustom) {
+                onResetCustom()
+              } else {
+                onChange(defaultValue)
+              }
             }}
-            title={`Restaurar a ${defaultValue}`}
+            title={onResetCustom ? 'Quitar color independiente' : `Restaurar a ${defaultValue}`}
             className="shrink-0 p-1 rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
           >
             <Undo2 className="w-3.5 h-3.5" />
@@ -253,16 +568,138 @@ function ColorTokenInput({
         />
         <span
           className="text-[10px] font-mono text-slate-400 dark:text-slate-500 ml-auto"
-          title="Color original NEXO"
+          title="Color base"
         >
-          Orig: {defaultValue}
+          Base: {defaultValue}
         </span>
       </div>
     </div>
   )
 }
 
-function getPreviewColors(mode: 'light' | 'dark', theme: PlatformThemeConfig) {
+function PsychiatristHighlightEditor({
+  highlight,
+  onChange,
+  onReset,
+}: {
+  highlight: PsychiatristHighlightTheme
+  onChange: (next: PsychiatristHighlightTheme) => void
+  onReset: () => void
+}) {
+  const def = DEFAULT_PSYCHIATRIST_HIGHLIGHT
+
+  return (
+    <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/15 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+            Resaltado del Médico en Psiquiatría (debajo del logo NEXO)
+          </h4>
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+            Personaliza el fondo, texto y borde del resaltado donde aparece el nombre (ej. Dra. María Pérez · Psiquiatra) tanto en modo claro como en modo oscuro.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onReset}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0"
+        >
+          <Undo2 className="w-3 h-3" />
+          Restaurar resaltado
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-white dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={highlight.enabled}
+            onChange={(e) => onChange({ ...highlight, enabled: e.target.checked })}
+            className="w-4 h-4 accent-amber-600 rounded cursor-pointer"
+          />
+          <span className="text-xs font-bold text-slate-900 dark:text-white">
+            Usar colores personalizados en el resaltado de Psiquiatría
+          </span>
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            style={{
+              backgroundColor: highlight.enabled ? highlight.lightBg : def.lightBg,
+              color: highlight.enabled ? highlight.lightText : def.lightText,
+              borderColor: highlight.enabled ? highlight.lightBorder : def.lightBorder,
+            }}
+            className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold border"
+          >
+            Claro: Dra. María Pérez · Psiquiatra
+          </span>
+          <span
+            style={{
+              backgroundColor: highlight.enabled ? highlight.darkBg : def.darkBg,
+              color: highlight.enabled ? highlight.darkText : def.darkText,
+              borderColor: highlight.enabled ? highlight.darkBorder : def.darkBorder,
+            }}
+            className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold border"
+          >
+            Oscuro: Dra. María Pérez · Psiquiatra
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <ColorTokenInput
+          label="Fondo Resaltado (Claro)"
+          hint="Color de fondo detrás del nombre en modo claro."
+          value={highlight.lightBg}
+          defaultValue={def.lightBg}
+          onChange={(v) => onChange({ ...highlight, enabled: true, lightBg: v })}
+        />
+        <ColorTokenInput
+          label="Texto Resaltado (Claro)"
+          hint="Color del nombre y especialidad en modo claro."
+          value={highlight.lightText}
+          defaultValue={def.lightText}
+          onChange={(v) => onChange({ ...highlight, enabled: true, lightText: v })}
+        />
+        <ColorTokenInput
+          label="Borde Resaltado (Claro)"
+          hint="Contorno del resaltado en modo claro."
+          value={highlight.lightBorder}
+          defaultValue={def.lightBorder}
+          onChange={(v) => onChange({ ...highlight, enabled: true, lightBorder: v })}
+        />
+        <ColorTokenInput
+          label="Fondo Resaltado (Oscuro)"
+          hint="Color de fondo detrás del nombre en modo oscuro."
+          value={highlight.darkBg}
+          defaultValue={def.darkBg}
+          onChange={(v) => onChange({ ...highlight, enabled: true, darkBg: v })}
+        />
+        <ColorTokenInput
+          label="Texto Resaltado (Oscuro)"
+          hint="Color del nombre y especialidad en modo oscuro."
+          value={highlight.darkText}
+          defaultValue={def.darkText}
+          onChange={(v) => onChange({ ...highlight, enabled: true, darkText: v })}
+        />
+        <ColorTokenInput
+          label="Borde Resaltado (Oscuro)"
+          hint="Contorno del resaltado en modo oscuro."
+          value={highlight.darkBorder}
+          defaultValue={def.darkBorder}
+          onChange={(v) => onChange({ ...highlight, enabled: true, darkBorder: v })}
+        />
+      </div>
+    </div>
+  )
+}
+
+function getPreviewColors(
+  mode: 'light' | 'dark',
+  theme: PlatformThemeConfig,
+  tokens?: Partial<Record<InterfaceOverrideTokenKey, string>>
+) {
   const isDark = mode === 'dark'
   const canvas = isDark ? theme.darkCanvas : theme.lightCanvas
   const surface = isDark ? theme.darkSurface : theme.lightSurface
@@ -281,8 +718,33 @@ function getPreviewColors(mode: 'light' | 'dark', theme: PlatformThemeConfig) {
       : theme.lightHeaderText
     : text
 
-  const primaryTextColor = isHexLight(theme.primaryAccent) ? '#0F172A' : '#FFFFFF'
-  const secondaryTextColor = isHexLight(theme.secondaryAccent) ? '#0F172A' : '#FFFFFF'
+  const cardBg = isDark
+    ? tokens?.darkCardBg ?? surface
+    : tokens?.lightCardBg ?? surface
+  const cardBorder = isDark
+    ? tokens?.darkCardBorder ?? border
+    : tokens?.lightCardBorder ?? border
+  const inputBg = isDark
+    ? tokens?.darkInputBg ?? surface
+    : tokens?.lightInputBg ?? '#FFFFFF'
+  const inputBorder = isDark
+    ? tokens?.darkInputBorder ?? border
+    : tokens?.lightInputBorder ?? border
+
+  const btnPrimaryBg = isDark
+    ? tokens?.darkButtonPrimaryBg ?? theme.primaryAccent
+    : tokens?.lightButtonPrimaryBg ?? theme.primaryAccent
+  const btnPrimaryText = isDark
+    ? tokens?.darkButtonPrimaryText ?? (isHexLight(btnPrimaryBg) ? '#0F172A' : '#FFFFFF')
+    : tokens?.lightButtonPrimaryText ?? (isHexLight(btnPrimaryBg) ? '#0F172A' : '#FFFFFF')
+
+  const btnSecondaryBg = isDark
+    ? tokens?.darkButtonSecondaryBg ?? theme.secondaryAccent
+    : tokens?.lightButtonSecondaryBg ?? theme.secondaryAccent
+  const btnSecondaryText = isDark
+    ? tokens?.darkButtonSecondaryText ?? (isHexLight(btnSecondaryBg) ? '#0F172A' : '#FFFFFF')
+    : tokens?.lightButtonSecondaryText ?? (isHexLight(btnSecondaryBg) ? '#0F172A' : '#FFFFFF')
+
   const brandPrimaryTextColor = isHexLight(theme.brandPrimary) ? '#0F172A' : '#FFFFFF'
   const brandTitleColor = isDark ? theme.darkText : theme.brandPrimary
 
@@ -296,21 +758,225 @@ function getPreviewColors(mode: 'light' | 'dark', theme: PlatformThemeConfig) {
     textMuted,
     headerBg,
     headerText,
-    primaryTextColor,
-    secondaryTextColor,
+    cardBg,
+    cardBorder,
+    inputBg,
+    inputBorder,
+    primaryTextColor: btnPrimaryText,
+    primaryBtnBg: btnPrimaryBg,
+    secondaryTextColor: btnSecondaryText,
+    secondaryBtnBg: btnSecondaryBg,
     brandPrimaryTextColor,
     brandTitleColor,
   }
 }
 
-function PreviewNefrologiaCard({
+function PreviewPsiquiatriaCard({
   mode,
   theme,
+  tokens,
 }: {
   mode: 'light' | 'dark'
   theme: PlatformThemeConfig
+  tokens?: Partial<Record<InterfaceOverrideTokenKey, string>>
 }) {
-  const c = getPreviewColors(mode, theme)
+  const c = getPreviewColors(mode, theme, tokens)
+  const darkBrandHeader = !isHexLight(c.headerBg)
+  const ph = theme.psychiatristHighlight ?? DEFAULT_PSYCHIATRIST_HIGHLIGHT
+  const hlBg = ph.enabled
+    ? c.isDark
+      ? ph.darkBg
+      : ph.lightBg
+    : c.isDark
+      ? DEFAULT_PSYCHIATRIST_HIGHLIGHT.darkBg
+      : DEFAULT_PSYCHIATRIST_HIGHLIGHT.lightBg
+  const hlText = ph.enabled
+    ? c.isDark
+      ? ph.darkText
+      : ph.lightText
+    : c.isDark
+      ? DEFAULT_PSYCHIATRIST_HIGHLIGHT.darkText
+      : DEFAULT_PSYCHIATRIST_HIGHLIGHT.lightText
+  const hlBorder = ph.enabled
+    ? c.isDark
+      ? ph.darkBorder
+      : ph.lightBorder
+    : c.isDark
+      ? DEFAULT_PSYCHIATRIST_HIGHLIGHT.darkBorder
+      : DEFAULT_PSYCHIATRIST_HIGHLIGHT.lightBorder
+
+  return (
+    <div
+      data-theme-preview="true"
+      style={{ backgroundColor: c.canvas, borderColor: c.border, color: c.text }}
+      className="rounded-xl border overflow-hidden shadow-sm"
+    >
+      {/* Header Psiquiatría */}
+      <div
+        style={{
+          backgroundColor: c.headerBg,
+          color: c.headerText,
+          borderBottom: `1px solid ${c.border}`,
+        }}
+        className="px-3 py-2 flex items-center justify-between gap-2"
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <img
+            src={darkBrandHeader ? '/Logo-dark.png' : '/Logo.png'}
+            alt="NEXO"
+            className="h-7 w-auto object-contain shrink-0"
+          />
+          <div className="min-w-0 flex flex-col">
+            <img
+              src={darkBrandHeader ? '/nexo-wordmark-dark.png' : '/nexo-wordmark.png'}
+              alt="NEXO Medical Team Workflow"
+              className="h-6 w-auto object-contain object-left"
+            />
+            <span
+              style={{
+                backgroundColor: hlBg,
+                color: hlText,
+                borderColor: hlBorder,
+              }}
+              className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold border mt-0.5 w-fit max-w-full truncate"
+            >
+              Dra. María Pérez · Psiquiatra
+            </span>
+          </div>
+        </div>
+        <span
+          className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-md shrink-0"
+          style={{
+            backgroundColor: c.isDark ? c.surfaceAlt : mixHex(theme.brandPrimary, '#FFFFFF', 0.9),
+            color: c.isDark ? c.text : theme.brandPrimary,
+          }}
+        >
+          {c.isDark ? <Moon className="w-3 h-3" /> : <Sun className="w-3 h-3" />}
+          {c.isDark ? 'Oscuro' : 'Claro'}
+        </span>
+      </div>
+
+      {/* Contenido Psiquiatría */}
+      <div className="p-3 space-y-2.5">
+        {/* 3 Clínicas */}
+        <div
+          style={{ backgroundColor: c.cardBg, border: `1px solid ${c.cardBorder}` }}
+          className="grid grid-cols-3 gap-1.5 p-1.5 rounded-lg"
+        >
+          <span
+            style={{ backgroundColor: c.secondaryBtnBg, color: c.secondaryTextColor }}
+            className="text-[9px] font-bold px-2 py-1 rounded text-center truncate"
+          >
+            Clínica 1 (1)
+          </span>
+          <span
+            style={{
+              backgroundColor: c.surfaceAlt,
+              color: c.textMuted,
+              border: `1px solid ${c.border}`,
+            }}
+            className="text-[9px] font-semibold px-2 py-1 rounded text-center truncate"
+          >
+            Clínica 2 (0)
+          </span>
+          <span
+            style={{
+              backgroundColor: c.surfaceAlt,
+              color: c.textMuted,
+              border: `1px solid ${c.border}`,
+            }}
+            className="text-[9px] font-semibold px-2 py-1 rounded text-center truncate"
+          >
+            Clínica 3 (0)
+          </span>
+        </div>
+
+        {/* Buscador */}
+        <div
+          style={{
+            backgroundColor: c.inputBg,
+            border: `1px solid ${c.inputBorder}`,
+            color: c.textMuted,
+          }}
+          className="px-2.5 py-1 rounded-md text-[9px]"
+        >
+          Buscar paciente, expediente, diagnóstico...
+        </div>
+
+        {/* Tarjeta Seguimiento + Activa */}
+        <div
+          style={{ backgroundColor: c.cardBg, border: `1px solid ${c.cardBorder}` }}
+          className="rounded-lg p-2.5 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-bold" style={{ color: c.text }}>
+                María González · Exp: 0004
+              </p>
+              <p className="text-[10px]" style={{ color: c.textMuted }}>
+                Control de seguimiento · Insomnio
+              </p>
+            </div>
+            <span
+              style={{
+                backgroundColor: c.isDark
+                  ? mixHex(theme.highlightAccent, c.surface, 0.72)
+                  : mixHex(theme.highlightAccent, '#FFFFFF', 0.85),
+                color: c.isDark
+                  ? mixHex(theme.highlightAccent, '#FFFFFF', 0.42)
+                  : mixHex(theme.highlightAccent, '#000000', 0.25),
+              }}
+              className="text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0"
+            >
+              En sala de espera
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              style={{ backgroundColor: c.secondaryBtnBg, color: c.secondaryTextColor }}
+              className="text-[9px] font-bold px-2 py-1 rounded-md"
+            >
+              Atender consulta →
+            </span>
+            <span
+              style={{ backgroundColor: c.primaryBtnBg, color: c.primaryTextColor }}
+              className="text-[9px] font-bold px-2 py-1 rounded-md"
+            >
+              Abrir expediente →
+            </span>
+            <span
+              style={{
+                backgroundColor: c.isDark
+                  ? mixHex(theme.dangerAccent, c.surface, 0.78)
+                  : mixHex(theme.dangerAccent, '#FFFFFF', 0.9),
+                color: c.isDark
+                  ? mixHex(theme.dangerAccent, '#FFFFFF', 0.42)
+                  : theme.dangerAccent,
+              }}
+              className="text-[9px] font-bold px-2 py-1 rounded-md ml-auto"
+            >
+              Alerta
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PreviewNefrologiaCard({
+  mode,
+  theme,
+  tokens,
+  titleLabel,
+}: {
+  mode: 'light' | 'dark'
+  theme: PlatformThemeConfig
+  tokens?: Partial<Record<InterfaceOverrideTokenKey, string>>
+  titleLabel?: string
+}) {
+  const c = getPreviewColors(mode, theme, tokens)
   const darkBrandHeader = !isHexLight(c.headerBg)
   return (
     <div
@@ -318,7 +984,7 @@ function PreviewNefrologiaCard({
       style={{ backgroundColor: c.canvas, borderColor: c.border, color: c.text }}
       className="rounded-xl border overflow-hidden shadow-sm"
     >
-      {/* Header Nefrología */}
+      {/* Header Clínico */}
       <div
         style={{
           backgroundColor: c.headerBg,
@@ -347,7 +1013,7 @@ function PreviewNefrologiaCard({
                   : c.textMuted,
               }}
             >
-              Consulta de Nefrología · Dra. Pérez
+              {titleLabel ?? 'Consulta de Nefrología · Dra. Pérez'}
             </p>
           </div>
         </div>
@@ -363,15 +1029,14 @@ function PreviewNefrologiaCard({
         </span>
       </div>
 
-      {/* Contenido Nefrología */}
+      {/* Contenido Clínico */}
       <div className="p-3 space-y-2.5">
-        {/* Tabs clínicas */}
         <div className="flex flex-wrap items-center gap-1">
           <span
-            style={{ backgroundColor: theme.secondaryAccent, color: c.secondaryTextColor }}
+            style={{ backgroundColor: c.secondaryBtnBg, color: c.secondaryTextColor }}
             className="text-[10px] font-bold px-2 py-0.5 rounded-md"
           >
-            Consulta general
+            Área Principal
           </span>
           <span
             style={{
@@ -381,17 +1046,7 @@ function PreviewNefrologiaCard({
             }}
             className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
           >
-            Glomerulopatías
-          </span>
-          <span
-            style={{
-              backgroundColor: c.surfaceAlt,
-              color: c.textMuted,
-              border: `1px solid ${c.border}`,
-            }}
-            className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
-          >
-            Biopsias
+            Interconsultas
           </span>
           <span
             style={{
@@ -408,9 +1063,21 @@ function PreviewNefrologiaCard({
           </span>
         </div>
 
-        {/* Tarjeta paciente renal */}
+        {/* Buscador */}
         <div
-          style={{ backgroundColor: c.surface, border: `1px solid ${c.border}` }}
+          style={{
+            backgroundColor: c.inputBg,
+            border: `1px solid ${c.inputBorder}`,
+            color: c.textMuted,
+          }}
+          className="px-2.5 py-1 rounded-md text-[9px]"
+        >
+          Buscar paciente, cama o diagnóstico...
+        </div>
+
+        {/* Tarjeta paciente */}
+        <div
+          style={{ backgroundColor: c.cardBg, border: `1px solid ${c.cardBorder}` }}
           className="rounded-lg p-2.5 space-y-2"
         >
           <div className="flex items-start justify-between gap-2">
@@ -419,7 +1086,7 @@ function PreviewNefrologiaCard({
                 María Rodríguez · Exp. 4021
               </p>
               <p className="text-[10px]" style={{ color: c.textMuted }}>
-                ERC Estadio 4 · Creatinina 2.4 mg/dL · Hematocrito 33%
+                Diagnóstico activo · Evolución del día
               </p>
             </div>
             <span
@@ -449,12 +1116,12 @@ function PreviewNefrologiaCard({
             }}
             className="px-2 py-1 rounded text-[9px] font-semibold"
           >
-            Alergias: Contrastes yodados · AINEs
+            Alergias / Alerta clínica crítica
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span
-              style={{ backgroundColor: theme.primaryAccent, color: c.primaryTextColor }}
+              style={{ backgroundColor: c.primaryBtnBg, color: c.primaryTextColor }}
               className="text-[10px] font-bold px-2 py-1 rounded-md"
             >
               Guardar evolución
@@ -482,11 +1149,13 @@ function PreviewNefrologiaCard({
 function PreviewLandingCard({
   mode,
   theme,
+  tokens,
 }: {
   mode: 'light' | 'dark'
   theme: PlatformThemeConfig
+  tokens?: Partial<Record<InterfaceOverrideTokenKey, string>>
 }) {
-  const c = getPreviewColors(mode, theme)
+  const c = getPreviewColors(mode, theme, tokens)
   const darkBrandHeader = !isHexLight(c.headerBg)
   return (
     <div
@@ -539,7 +1208,7 @@ function PreviewLandingCard({
 
       {/* Hero Landing */}
       <div
-        style={{ backgroundColor: c.surface }}
+        style={{ backgroundColor: c.cardBg }}
         className="p-3.5 text-center space-y-2.5"
       >
         <span
@@ -564,24 +1233,9 @@ function PreviewLandingCard({
           <span style={{ color: theme.primaryAccent }}>consulta médica</span>
         </h4>
 
-        {/* Línea ECG ahusada fija con colores del logo NEXO */}
-        <svg className="w-32 h-3 mx-auto" viewBox="0 0 320 28" fill="none">
-          <path
-            d="M4 14 L132 12.2 L139 14 L132 15.8 Z M188 12.2 L316 14 L188 15.8 Z"
-            fill={c.isDark ? '#94A3B8' : '#646366'}
-          />
-          <polyline
-            points="134,14 143,14 148,8 153,20 159,2 165,26 171,7 176,18 181,14 189,14"
-            stroke={c.isDark ? '#94A3B8' : '#646366'}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-
         <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
           <span
-            style={{ backgroundColor: theme.primaryAccent, color: c.primaryTextColor }}
+            style={{ backgroundColor: c.primaryBtnBg, color: c.primaryTextColor }}
             className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-lg"
           >
             Probar 15 días gratis
@@ -618,24 +1272,25 @@ function PreviewLandingCard({
 function PreviewLoginCard({
   mode,
   theme,
+  tokens,
 }: {
   mode: 'light' | 'dark'
   theme: PlatformThemeConfig
+  tokens?: Partial<Record<InterfaceOverrideTokenKey, string>>
 }) {
-  const c = getPreviewColors(mode, theme)
-  const darkBrandCard = !isHexLight(c.surface)
+  const c = getPreviewColors(mode, theme, tokens)
+  const darkBrandCard = !isHexLight(c.cardBg)
   return (
     <div
       data-theme-preview="true"
       style={{ backgroundColor: c.canvas, borderColor: c.border, color: c.text }}
       className="rounded-xl border overflow-hidden shadow-sm p-3 space-y-2.5"
     >
-      {/* Topbar Login */}
       <div className="flex items-center justify-between">
         <span
           style={{
-            backgroundColor: c.surface,
-            border: `1px solid ${c.border}`,
+            backgroundColor: c.cardBg,
+            border: `1px solid ${c.cardBorder}`,
             color: c.brandTitleColor,
           }}
           className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded-md"
@@ -652,9 +1307,8 @@ function PreviewLoginCard({
         </span>
       </div>
 
-      {/* Tarjeta Login */}
       <div
-        style={{ backgroundColor: c.surface, border: `1px solid ${c.border}` }}
+        style={{ backgroundColor: c.cardBg, border: `1px solid ${c.cardBorder}` }}
         className="rounded-xl p-3 space-y-2 max-w-[260px] mx-auto shadow-xs"
       >
         <div className="flex items-center justify-center gap-2 py-0.5">
@@ -673,8 +1327,8 @@ function PreviewLoginCard({
         <div className="space-y-1.5">
           <div
             style={{
-              backgroundColor: c.isDark ? c.canvas : c.surface,
-              border: `1px solid ${c.border}`,
+              backgroundColor: c.inputBg,
+              border: `1px solid ${c.inputBorder}`,
               color: c.textMuted,
             }}
             className="px-2 py-1 rounded-md text-[9px]"
@@ -683,8 +1337,8 @@ function PreviewLoginCard({
           </div>
           <div
             style={{
-              backgroundColor: c.isDark ? c.canvas : c.surface,
-              border: `1px solid ${c.border}`,
+              backgroundColor: c.inputBg,
+              border: `1px solid ${c.inputBorder}`,
               color: c.textMuted,
             }}
             className="px-2 py-1 rounded-md text-[9px]"
@@ -692,7 +1346,7 @@ function PreviewLoginCard({
             ••••••••••••
           </div>
           <div
-            style={{ backgroundColor: theme.primaryAccent, color: c.primaryTextColor }}
+            style={{ backgroundColor: c.primaryBtnBg, color: c.primaryTextColor }}
             className="text-center py-1.5 rounded-md text-[10px] font-bold"
           >
             Iniciar Sesión
@@ -709,13 +1363,22 @@ export function SuperAdminThemeStudio({
   initialTheme: PlatformThemeConfig
 }) {
   const router = useRouter()
-  const [abierto, setAbierto] = useState(initialTheme.enabled)
+  const tienePersonalizaciones =
+    initialTheme.enabled ||
+    Boolean(initialTheme.psychiatristHighlight?.enabled) ||
+    Object.values(initialTheme.interfaceOverrides ?? {}).some(
+      (ov) => ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0
+    )
+
+  const [abierto, setAbierto] = useState(tienePersonalizaciones)
   const [savedTheme, setSavedTheme] = useState<PlatformThemeConfig>(initialTheme)
   const [draft, setDraft] = useState<PlatformThemeConfig>(initialTheme)
-  const [tab, setTab] = useState<StudioTab>('marca')
+  const [scope, setScope] = useState<StudioScope>('GLOBAL')
+  const [tab, setTab] = useState<GlobalTab>('marca')
+  const [ifaceTab, setIfaceTab] = useState<InterfaceTab>('botones')
   const [categoriaFiltro, setCategoriaFiltro] = useState<CategoryFilter>('Todas')
   const [busquedaPaleta, setBusquedaPaleta] = useState('')
-  const [pantallaPreview, setPantallaPreview] = useState<PreviewScreen>('nefrologia')
+  const [pantallaPreview, setPantallaPreview] = useState<PreviewScreen>('auto')
   const [modoTodas, setModoTodas] = useState<'light' | 'dark'>('light')
   const [previsualizarEnPagina, setPrevisualizarEnPagina] = useState(true)
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
@@ -759,7 +1422,16 @@ export function SuperAdminThemeStudio({
     })
   }, [categoriaFiltro, busquedaPaleta])
 
-  const actualizarCampo = (key: keyof PlatformThemeConfig, value: string | boolean) => {
+  const interfacesConOverride = useMemo(
+    () =>
+      PLATFORM_INTERFACE_KEYS.filter((k) => {
+        const ov = draft.interfaceOverrides?.[k]
+        return Boolean(ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0)
+      }),
+    [draft.interfaceOverrides]
+  )
+
+  const actualizarCampoGlobal = (key: keyof PlatformThemeConfig, value: string | boolean) => {
     setMensaje(null)
     setDraft((prev) => ({
       ...prev,
@@ -775,17 +1447,148 @@ export function SuperAdminThemeStudio({
     }))
   }
 
+  const actualizarResaltadoPsiquiatria = (next: PsychiatristHighlightTheme) => {
+    setMensaje(null)
+    setDraft((prev) => ({
+      ...prev,
+      psychiatristHighlight: next,
+    }))
+  }
+
+  const actualizarToggleInterfaz = (ifaceKey: PlatformInterfaceKey, enabled: boolean) => {
+    setMensaje(null)
+    setDraft((prev) => {
+      const prevMap = { ...(prev.interfaceOverrides ?? {}) }
+      const current: InterfaceThemeOverride = prevMap[ifaceKey] ?? { enabled: false, tokens: {} }
+      prevMap[ifaceKey] = {
+        ...current,
+        enabled,
+      }
+      return {
+        ...prev,
+        interfaceOverrides: prevMap,
+      }
+    })
+  }
+
+  const actualizarTokenInterfaz = (
+    ifaceKey: PlatformInterfaceKey,
+    tokenKey: InterfaceOverrideTokenKey,
+    hex: string
+  ) => {
+    setMensaje(null)
+    setDraft((prev) => {
+      const prevMap = { ...(prev.interfaceOverrides ?? {}) }
+      const current: InterfaceThemeOverride = prevMap[ifaceKey] ?? { enabled: true, tokens: {} }
+      prevMap[ifaceKey] = {
+        enabled: true,
+        tokens: {
+          ...current.tokens,
+          [tokenKey]: hex,
+        },
+      }
+      return {
+        ...prev,
+        interfaceOverrides: prevMap,
+      }
+    })
+  }
+
+  const quitarTokenInterfaz = (
+    ifaceKey: PlatformInterfaceKey,
+    tokenKey: InterfaceOverrideTokenKey
+  ) => {
+    setMensaje(null)
+    setDraft((prev) => {
+      const prevMap = { ...(prev.interfaceOverrides ?? {}) }
+      const current = prevMap[ifaceKey]
+      if (!current) return prev
+      const nextTokens = { ...current.tokens }
+      delete nextTokens[tokenKey]
+      if (Object.keys(nextTokens).length === 0) {
+        delete prevMap[ifaceKey]
+      } else {
+        prevMap[ifaceKey] = {
+          ...current,
+          tokens: nextTokens,
+        }
+      }
+      return {
+        ...prev,
+        interfaceOverrides: prevMap,
+      }
+    })
+  }
+
+  const limpiarInterfazCompleta = (ifaceKey: PlatformInterfaceKey) => {
+    setMensaje(null)
+    setDraft((prev) => {
+      const prevMap = { ...(prev.interfaceOverrides ?? {}) }
+      delete prevMap[ifaceKey]
+      return {
+        ...prev,
+        interfaceOverrides: prevMap,
+      }
+    })
+  }
+
   const aplicarPreset = (presetId: string) => {
     const preset = PLATFORM_THEME_PRESETS.find((p) => p.id === presetId)
     if (!preset) return
     setMensaje(null)
-    setDraft((prev) => ({
-      ...prev,
-      ...preset.config,
-      enabled: presetId !== 'nexo-original',
-      presetId: preset.id,
-      presetName: preset.name,
-    }))
+
+    if (scope === 'GLOBAL') {
+      setDraft((prev) => ({
+        ...prev,
+        ...preset.config,
+        enabled: presetId !== 'nexo-original',
+        presetId: preset.id,
+        presetName: preset.name,
+      }))
+      return
+    }
+
+    const c = preset.config
+    setDraft((prev) => {
+      const prevMap = { ...(prev.interfaceOverrides ?? {}) }
+      prevMap[scope] = {
+        enabled: true,
+        tokens: {
+          brandPrimary: c.brandPrimary,
+          brandSecondary: c.brandSecondary,
+          primaryAccent: c.primaryAccent,
+          secondaryAccent: c.secondaryAccent,
+          tertiaryAccent: c.tertiaryAccent,
+          highlightAccent: c.highlightAccent,
+          successAccent: c.successAccent,
+          dangerAccent: c.dangerAccent,
+          lightCanvas: c.lightCanvas,
+          lightSurface: c.lightSurface,
+          lightSurfaceAlt: c.lightSurfaceAlt,
+          lightBorder: c.lightBorder,
+          lightText: c.lightText,
+          lightTextMuted: c.lightTextMuted,
+          darkCanvas: c.darkCanvas,
+          darkSurface: c.darkSurface,
+          darkSurfaceAlt: c.darkSurfaceAlt,
+          darkBorder: c.darkBorder,
+          darkText: c.darkText,
+          darkTextMuted: c.darkTextMuted,
+          ...(c.overrideHeaderColors
+            ? {
+                lightHeaderBg: c.lightHeaderBg,
+                lightHeaderText: c.lightHeaderText,
+                darkHeaderBg: c.darkHeaderBg,
+                darkHeaderText: c.darkHeaderText,
+              }
+            : {}),
+        },
+      }
+      return {
+        ...prev,
+        interfaceOverrides: prevMap,
+      }
+    })
   }
 
   const handleGuardar = () => {
@@ -793,16 +1596,19 @@ export function SuperAdminThemeStudio({
     startTransition(async () => {
       const res = await guardarTemaPlataformaAction(JSON.stringify(draft))
       if (!res.ok || !res.theme) {
-        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo guardar el tema global.' })
+        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo guardar la configuración.' })
         return
       }
       setSavedTheme(res.theme)
       setDraft(res.theme)
+      const countIfaces = Object.values(res.theme.interfaceOverrides ?? {}).filter(
+        (ov) => ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0
+      ).length
       setMensaje({
         tipo: 'ok',
-        texto: res.theme.enabled
-          ? `Tema "${res.theme.presetName}" guardado y aplicado a toda la aplicación.`
-          : 'Tema personalizado desactivado; toda la aplicación usa los colores originales de NEXO.',
+        texto: `Colores guardados correctamente (${res.theme.enabled ? `Global: ${res.theme.presetName}` : 'Global: Original NEXO'}${
+          countIfaces > 0 ? ` · ${countIfaces} interfaz/es independiente(s)` : ''
+        }${res.theme.psychiatristHighlight?.enabled ? ' · Resaltado Psiquiatría activo' : ''}).`,
       })
       router.refresh()
     })
@@ -826,12 +1632,48 @@ export function SuperAdminThemeStudio({
     })
   }
 
-  const camposActivos =
+  const camposGlobalesActivos =
     tab === 'marca'
       ? CAMPOS_MARCA_Y_BOTONES
       : tab === 'claro'
         ? CAMPOS_MODO_CLARO
         : CAMPOS_MODO_OSCURO
+
+  const currentOverride: InterfaceThemeOverride | undefined =
+    scope !== 'GLOBAL' ? draft.interfaceOverrides?.[scope] : undefined
+
+  const camposInterfazActivos =
+    ifaceTab === 'botones'
+      ? IFACE_CAMPOS_BOTONES
+      : ifaceTab === 'encabezado'
+        ? IFACE_CAMPOS_HEADER
+        : ifaceTab === 'claro'
+          ? IFACE_CAMPOS_CLARO
+          : IFACE_CAMPOS_OSCURO
+
+  const resolvedPreviewTheme = useMemo(
+    () => resolverTemaEfectivoInterfaz(draft, scope),
+    [draft, scope]
+  )
+
+  const resolvedPreviewTokens =
+    scope !== 'GLOBAL' && draft.interfaceOverrides?.[scope]?.enabled
+      ? draft.interfaceOverrides[scope]?.tokens
+      : undefined
+
+  const effectivePreviewMode: Exclude<PreviewScreen, 'auto'> =
+    pantallaPreview !== 'auto'
+      ? pantallaPreview
+      : scope === 'PSIQUIATRIA'
+        ? 'psiquiatria'
+        : scope === 'PUBLIC_LANDING'
+          ? 'landing'
+          : scope === 'AUTH_LOGIN'
+            ? 'login'
+            : 'nefrologia'
+
+  const psychiatristHighlightState =
+    draft.psychiatristHighlight ?? { ...DEFAULT_PSYCHIATRIST_HIGHLIGHT }
 
   return (
     <section
@@ -851,7 +1693,7 @@ export function SuperAdminThemeStudio({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold text-slate-900 dark:text-white group-hover:underline">
-                Estudio Global de Colores y Apariencia (Toda la App)
+                Estudio de Colores Global y por Interfaz Independiente
               </h2>
               <span
                 className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${
@@ -860,8 +1702,13 @@ export function SuperAdminThemeStudio({
                     : 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-700 dark:text-slate-200 dark:border-slate-600'
                 }`}
               >
-                {savedTheme.enabled ? `Activo: ${savedTheme.presetName}` : 'Original NEXO'}
+                {savedTheme.enabled ? `Global: ${savedTheme.presetName}` : 'Global: Original NEXO'}
               </span>
+              {interfacesConOverride.length > 0 && (
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800">
+                  {interfacesConOverride.length} interfaz{interfacesConOverride.length === 1 ? '' : 'ces'} personalizada{interfacesConOverride.length === 1 ? '' : 's'}
+                </span>
+              )}
               {hayCambiosSinGuardar && (
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800">
                   Previsualizando sin guardar
@@ -869,7 +1716,7 @@ export function SuperAdminThemeStudio({
               )}
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {PLATFORM_THEME_PRESETS.length} combinaciones listas y ajuste manual de marca, modo claro y modo oscuro con vista previa en vivo de Nefrología, Landing Page e Inicio de Sesión.
+              Personaliza toda la app o ajusta componentes individuales de cualquier interfaz independiente (tarjetas, botones, encabezados, inputs, fondos, textos y el resaltado del médico en Psiquiatría).
             </p>
           </div>
         </button>
@@ -919,14 +1766,14 @@ export function SuperAdminThemeStudio({
             </div>
           )}
 
-          {/* Barra superior de control */}
+          {/* Barra superior de guardado y estado global */}
           <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
             <div className="flex flex-wrap items-center gap-5">
               <label className="inline-flex items-center gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={draft.enabled}
-                  onChange={(e) => actualizarCampo('enabled', e.target.checked)}
+                  onChange={(e) => actualizarCampoGlobal('enabled', e.target.checked)}
                   className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
                 />
                 <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -971,7 +1818,7 @@ export function SuperAdminThemeStudio({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Restaurar Original NEXO
+                Restaurar Todo Original
               </button>
 
               <button
@@ -981,18 +1828,126 @@ export function SuperAdminThemeStudio({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
-                {isPending ? 'Guardando...' : 'Guardar y Aplicar a Toda la App'}
+                {isPending ? 'Guardando...' : 'Guardar y Aplicar Cambios'}
               </button>
             </div>
           </div>
 
-          {/* 54 Presets de 1 clic con buscador y categorías */}
+          {/* SELECTOR DE INTERFAZ INDEPENDIENTE O GLOBAL */}
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                    ¿Qué interfaz quieres personalizar?
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Elige Global para toda la aplicación o selecciona una interfaz específica para cambiar el color de cualquiera de sus componentes de forma independiente.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setScope('GLOBAL')
+                  setPantallaPreview('auto')
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                  scope === 'GLOBAL'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                Global (Toda la app)
+              </button>
+
+              {PLATFORM_INTERFACE_KEYS.map((ifaceKey) => {
+                const meta = PLATFORM_INTERFACE_META[ifaceKey]
+                const ov = draft.interfaceOverrides?.[ifaceKey]
+                const tieneCustom = Boolean(ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0)
+                const activo = scope === ifaceKey
+                return (
+                  <button
+                    key={ifaceKey}
+                    type="button"
+                    onClick={() => {
+                      setScope(ifaceKey)
+                      setPantallaPreview('auto')
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      activo
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : tieneCustom
+                          ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 text-indigo-900 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/50'
+                          : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <span>{meta.shortLabel}</span>
+                    {tieneCustom && (
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          activo ? 'bg-amber-300' : 'bg-indigo-600 dark:bg-indigo-400'
+                        }`}
+                        title="Tiene colores independientes"
+                      />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+
+            {scope !== 'GLOBAL' && (
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                    Interfaz seleccionada: {PLATFORM_INTERFACE_META[scope].label}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {PLATFORM_INTERFACE_META[scope].description}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(currentOverride?.enabled)}
+                      onChange={(e) => actualizarToggleInterfaz(scope, e.target.checked)}
+                      className="w-4 h-4 accent-indigo-600 rounded cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      Activar colores independientes en {PLATFORM_INTERFACE_META[scope].shortLabel}
+                    </span>
+                  </label>
+
+                  {currentOverride && Object.keys(currentOverride.tokens).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => limpiarInterfazCompleta(scope)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/30 text-[11px] font-bold text-red-700 dark:text-red-300 hover:bg-red-100 cursor-pointer"
+                    >
+                      <Eraser className="w-3 h-3" />
+                      Limpiar esta interfaz
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 54 Presets de 1 clic con buscador y categorías (aplica a Global o a la Interfaz elegida) */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                  Paletas Listas ({PLATFORM_THEME_PRESETS.length} combinaciones · 1 clic para probar sin guardar)
+                  Paletas Listas ({PLATFORM_THEME_PRESETS.length} combinaciones · 1 clic para aplicar a{' '}
+                  {scope === 'GLOBAL' ? 'Toda la App' : PLATFORM_INTERFACE_META[scope].label})
                 </h3>
               </div>
               {savedTheme.updatedAt && savedTheme.updatedBy && (
@@ -1002,7 +1957,6 @@ export function SuperAdminThemeStudio({
               )}
             </div>
 
-            {/* Buscador + filtros de categoría */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {CATEGORIAS_FILTRO.map((cat) => {
@@ -1050,15 +2004,15 @@ export function SuperAdminThemeStudio({
               </div>
             </div>
 
-            {/* Grid desplazable de tarjetas de paletas (mismo estilo de la foto) */}
             {paletasFiltradas.length === 0 ? (
               <div className="p-6 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 text-center text-xs text-slate-500 dark:text-slate-400">
                 No se encontraron combinaciones para &ldquo;{busquedaPaleta}&rdquo;.
               </div>
             ) : (
-              <div className="max-h-[360px] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="max-h-[300px] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 {paletasFiltradas.map((preset) => {
                   const seleccionado =
+                    scope === 'GLOBAL' &&
                     draft.presetId === preset.id &&
                     (preset.id === 'nexo-original' ? !draft.enabled : draft.enabled)
                   return (
@@ -1110,120 +2064,228 @@ export function SuperAdminThemeStudio({
             )}
           </div>
 
-          {/* Editor por pestañas + Previsualización en vivo de Nefrología, Landing y Login */}
+          {/* Editor por pestañas + Vista previa en vivo */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Controles detallados */}
             <div className="xl:col-span-6 space-y-4">
-              <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
-                <button
-                  type="button"
-                  onClick={() => setTab('marca')}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    tab === 'marca'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
-                  }`}
-                >
-                  1. Marca, Botones y Módulos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('claro')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    tab === 'claro'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
-                  }`}
-                >
-                  <Sun className="w-3.5 h-3.5" />
-                  2. Modo Claro (Light)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTab('oscuro')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    tab === 'oscuro'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
-                  }`}
-                >
-                  <Moon className="w-3.5 h-3.5" />
-                  3. Modo Oscuro (Dark)
-                </button>
-              </div>
+              {scope === 'GLOBAL' ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
+                    <button
+                      type="button"
+                      onClick={() => setTab('marca')}
+                      className={`px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        tab === 'marca'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      1. Marca, Botones y Módulos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('claro')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        tab === 'claro'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      <Sun className="w-3.5 h-3.5" />
+                      2. Modo Claro (Light)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('oscuro')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        tab === 'oscuro'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      <Moon className="w-3.5 h-3.5" />
+                      3. Modo Oscuro (Dark)
+                    </button>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {camposActivos.map((campo) => (
-                  <ColorTokenInput
-                    key={campo.key}
-                    label={campo.label}
-                    hint={campo.hint}
-                    value={String(draft[campo.key] ?? DEFAULT_PLATFORM_THEME[campo.key])}
-                    defaultValue={String(DEFAULT_PLATFORM_THEME[campo.key])}
-                    onChange={(nextHex) => actualizarCampo(campo.key, nextHex)}
-                  />
-                ))}
-              </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {camposGlobalesActivos.map((campo) => (
+                      <ColorTokenInput
+                        key={campo.key}
+                        label={campo.label}
+                        hint={campo.hint}
+                        value={String(draft[campo.key] ?? DEFAULT_PLATFORM_THEME[campo.key])}
+                        defaultValue={String(DEFAULT_PLATFORM_THEME[campo.key])}
+                        onChange={(nextHex) => actualizarCampoGlobal(campo.key, nextHex)}
+                      />
+                    ))}
+                  </div>
 
-              {/* Control opcional de barra superior para Claro / Oscuro */}
-              {(tab === 'claro' || tab === 'oscuro') && (
-                <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 space-y-3">
-                  <label className="inline-flex items-center gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={draft.overrideHeaderColors}
-                      onChange={(e) => actualizarCampo('overrideHeaderColors', e.target.checked)}
-                      className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                  {tab === 'marca' && (
+                    <PsychiatristHighlightEditor
+                      highlight={psychiatristHighlightState}
+                      onChange={actualizarResaltadoPsiquiatria}
+                      onReset={() =>
+                        actualizarResaltadoPsiquiatria({ ...DEFAULT_PSYCHIATRIST_HIGHLIGHT })
+                      }
                     />
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      Personalizar barra superior (Header) de forma independiente
-                    </span>
-                  </label>
+                  )}
 
-                  {draft.overrideHeaderColors && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                      {tab === 'claro' ? (
-                        <>
-                          <ColorTokenInput
-                            label="Fondo Barra Superior (Claro)"
-                            hint="Color del encabezado fijo superior en modo claro."
-                            value={draft.lightHeaderBg}
-                            defaultValue={DEFAULT_PLATFORM_THEME.lightHeaderBg}
-                            onChange={(v) => actualizarCampo('lightHeaderBg', v)}
-                          />
-                          <ColorTokenInput
-                            label="Texto Barra Superior (Claro)"
-                            hint="Color de títulos y enlaces sobre la barra superior clara."
-                            value={draft.lightHeaderText}
-                            defaultValue={DEFAULT_PLATFORM_THEME.lightHeaderText}
-                            onChange={(v) => actualizarCampo('lightHeaderText', v)}
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <ColorTokenInput
-                            label="Fondo Barra Superior (Oscuro)"
-                            hint="Color del encabezado fijo superior en modo oscuro."
-                            value={draft.darkHeaderBg}
-                            defaultValue={DEFAULT_PLATFORM_THEME.darkHeaderBg}
-                            onChange={(v) => actualizarCampo('darkHeaderBg', v)}
-                          />
-                          <ColorTokenInput
-                            label="Texto Barra Superior (Oscuro)"
-                            hint="Color de títulos y enlaces sobre la barra superior oscura."
-                            value={draft.darkHeaderText}
-                            defaultValue={DEFAULT_PLATFORM_THEME.darkHeaderText}
-                            onChange={(v) => actualizarCampo('darkHeaderText', v)}
-                          />
-                        </>
+                  {(tab === 'claro' || tab === 'oscuro') && (
+                    <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 space-y-3">
+                      <label className="inline-flex items-center gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={draft.overrideHeaderColors}
+                          onChange={(e) =>
+                            actualizarCampoGlobal('overrideHeaderColors', e.target.checked)
+                          }
+                          className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                        />
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">
+                          Personalizar barra superior (Header) de forma independiente
+                        </span>
+                      </label>
+
+                      {draft.overrideHeaderColors && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          {tab === 'claro' ? (
+                            <>
+                              <ColorTokenInput
+                                label="Fondo Barra Superior (Claro)"
+                                hint="Color del encabezado fijo superior en modo claro."
+                                value={draft.lightHeaderBg}
+                                defaultValue={DEFAULT_PLATFORM_THEME.lightHeaderBg}
+                                onChange={(v) => actualizarCampoGlobal('lightHeaderBg', v)}
+                              />
+                              <ColorTokenInput
+                                label="Texto Barra Superior (Claro)"
+                                hint="Color de títulos y enlaces sobre la barra superior clara."
+                                value={draft.lightHeaderText}
+                                defaultValue={DEFAULT_PLATFORM_THEME.lightHeaderText}
+                                onChange={(v) => actualizarCampoGlobal('lightHeaderText', v)}
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <ColorTokenInput
+                                label="Fondo Barra Superior (Oscuro)"
+                                hint="Color del encabezado fijo superior en modo oscuro."
+                                value={draft.darkHeaderBg}
+                                defaultValue={DEFAULT_PLATFORM_THEME.darkHeaderBg}
+                                onChange={(v) => actualizarCampoGlobal('darkHeaderBg', v)}
+                              />
+                              <ColorTokenInput
+                                label="Texto Barra Superior (Oscuro)"
+                                hint="Color de títulos y enlaces sobre la barra superior oscura."
+                                value={draft.darkHeaderText}
+                                defaultValue={DEFAULT_PLATFORM_THEME.darkHeaderText}
+                                onChange={(v) => actualizarCampoGlobal('darkHeaderText', v)}
+                              />
+                            </>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
-                </div>
+                </>
+              ) : (
+                <>
+                  {/* Pestañas de componentes de interfaz independiente */}
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 dark:border-slate-700 pb-3">
+                    <button
+                      type="button"
+                      onClick={() => setIfaceTab('botones')}
+                      className={`px-3 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        ifaceTab === 'botones'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      1. Botones y Módulos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIfaceTab('encabezado')}
+                      className={`px-3 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        ifaceTab === 'encabezado'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      2. Encabezado{scope === 'PSIQUIATRIA' ? ' y Resaltado Dra.' : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIfaceTab('claro')}
+                      className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        ifaceTab === 'claro'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      <Sun className="w-3.5 h-3.5" />
+                      3. Claro (Tarjetas/Inputs)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIfaceTab('oscuro')}
+                      className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        ifaceTab === 'oscuro'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
+                      }`}
+                    >
+                      <Moon className="w-3.5 h-3.5" />
+                      4. Oscuro (Tarjetas/Inputs)
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {camposInterfazActivos.map((campo) => {
+                      const overrideHex = currentOverride?.tokens?.[campo.key]
+                      const baseGlobalVal =
+                        campo.key in resolvedPreviewTheme
+                          ? String(
+                              (resolvedPreviewTheme as unknown as Record<string, unknown>)[
+                                campo.key
+                              ] ?? campo.fallback
+                            )
+                          : campo.fallback
+                      return (
+                        <ColorTokenInput
+                          key={`${scope}-${campo.key}`}
+                          label={campo.label}
+                          hint={campo.hint}
+                          value={overrideHex ?? baseGlobalVal}
+                          defaultValue={campo.fallback}
+                          isCustom={Boolean(overrideHex)}
+                          badgeCustomLabel="Independiente"
+                          onChange={(nextHex) =>
+                            actualizarTokenInterfaz(scope, campo.key, nextHex)
+                          }
+                          onResetCustom={
+                            overrideHex ? () => quitarTokenInterfaz(scope, campo.key) : undefined
+                          }
+                        />
+                      )
+                    })}
+                  </div>
+
+                  {(ifaceTab === 'encabezado' || scope === 'PSIQUIATRIA') && (
+                    <PsychiatristHighlightEditor
+                      highlight={psychiatristHighlightState}
+                      onChange={actualizarResaltadoPsiquiatria}
+                      onReset={() =>
+                        actualizarResaltadoPsiquiatria({ ...DEFAULT_PSYCHIATRIST_HIGHLIGHT })
+                      }
+                    />
+                  )}
+                </>
               )}
             </div>
 
-            {/* Vista previa en vivo sin guardar: Nefrología + Landing Page + Inicio de Sesión */}
+            {/* Vista previa en vivo sin guardar */}
             <div className="xl:col-span-6 space-y-3 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1231,11 +2293,26 @@ export function SuperAdminThemeStudio({
                     Vista Previa en Vivo (Sin Guardar)
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Paleta actual: <strong className="text-slate-800 dark:text-white">{draft.enabled ? draft.presetName : 'Original NEXO'}</strong>
+                    {scope === 'GLOBAL' ? (
+                      <>
+                        Paleta global:{' '}
+                        <strong className="text-slate-800 dark:text-white">
+                          {draft.enabled ? draft.presetName : 'Original NEXO'}
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        Interfaz:{' '}
+                        <strong className="text-slate-800 dark:text-white">
+                          {PLATFORM_INTERFACE_META[scope].label}
+                        </strong>{' '}
+                        ({currentOverride?.enabled ? 'Personalizada' : 'Heredando global'})
+                      </>
+                    )}
                   </p>
                 </div>
 
-                {pantallaPreview === 'todas' && (
+                {effectivePreviewMode === 'todas' && (
                   <div className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 p-0.5">
                     <button
                       type="button"
@@ -1265,25 +2342,42 @@ export function SuperAdminThemeStudio({
                 )}
               </div>
 
-              {/* Selector de interfaz a previsualizar */}
+              {/* Selector de pantalla a previsualizar */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={() => setPantallaPreview('psiquiatria')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    effectivePreviewMode === 'psiquiatria'
+                      ? 'bg-teal-600 text-white'
+                      : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  Psiquiatría
+                </button>
+                <button
+                  type="button"
                   onClick={() => setPantallaPreview('nefrologia')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    pantallaPreview === 'nefrologia'
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    effectivePreviewMode === 'nefrologia'
                       ? 'bg-teal-600 text-white'
                       : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
                   <Stethoscope className="w-3.5 h-3.5" />
-                  Nefrología
+                  {scope !== 'GLOBAL' &&
+                  scope !== 'PSIQUIATRIA' &&
+                  scope !== 'PUBLIC_LANDING' &&
+                  scope !== 'AUTH_LOGIN'
+                    ? PLATFORM_INTERFACE_META[scope].shortLabel
+                    : 'Clínica'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPantallaPreview('landing')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    pantallaPreview === 'landing'
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    effectivePreviewMode === 'landing'
                       ? 'bg-teal-600 text-white'
                       : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
@@ -1294,8 +2388,8 @@ export function SuperAdminThemeStudio({
                 <button
                   type="button"
                   onClick={() => setPantallaPreview('login')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    pantallaPreview === 'login'
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    effectivePreviewMode === 'login'
                       ? 'bg-teal-600 text-white'
                       : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
@@ -1306,58 +2400,141 @@ export function SuperAdminThemeStudio({
                 <button
                   type="button"
                   onClick={() => setPantallaPreview('todas')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                    pantallaPreview === 'todas'
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                    effectivePreviewMode === 'todas'
                       ? 'bg-teal-600 text-white'
                       : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
-                  Ver las 3 juntas
+                  Ver todas
                 </button>
               </div>
 
               {/* Contenido de la vista previa */}
-              {pantallaPreview === 'nefrologia' && (
+              {effectivePreviewMode === 'psiquiatria' && (
                 <div className="space-y-3">
-                  <PreviewNefrologiaCard mode="light" theme={draft} />
-                  <PreviewNefrologiaCard mode="dark" theme={draft} />
+                  <PreviewPsiquiatriaCard
+                    mode="light"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                  />
+                  <PreviewPsiquiatriaCard
+                    mode="dark"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                  />
                 </div>
               )}
 
-              {pantallaPreview === 'landing' && (
+              {effectivePreviewMode === 'nefrologia' && (
                 <div className="space-y-3">
-                  <PreviewLandingCard mode="light" theme={draft} />
-                  <PreviewLandingCard mode="dark" theme={draft} />
+                  <PreviewNefrologiaCard
+                    mode="light"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                    titleLabel={
+                      scope !== 'GLOBAL'
+                        ? `${PLATFORM_INTERFACE_META[scope].label} · Equipo Médico`
+                        : undefined
+                    }
+                  />
+                  <PreviewNefrologiaCard
+                    mode="dark"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                    titleLabel={
+                      scope !== 'GLOBAL'
+                        ? `${PLATFORM_INTERFACE_META[scope].label} · Equipo Médico`
+                        : undefined
+                    }
+                  />
                 </div>
               )}
 
-              {pantallaPreview === 'login' && (
+              {effectivePreviewMode === 'landing' && (
                 <div className="space-y-3">
-                  <PreviewLoginCard mode="light" theme={draft} />
-                  <PreviewLoginCard mode="dark" theme={draft} />
+                  <PreviewLandingCard
+                    mode="light"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                  />
+                  <PreviewLandingCard
+                    mode="dark"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                  />
                 </div>
               )}
 
-              {pantallaPreview === 'todas' && (
+              {effectivePreviewMode === 'login' && (
+                <div className="space-y-3">
+                  <PreviewLoginCard
+                    mode="light"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                  />
+                  <PreviewLoginCard
+                    mode="dark"
+                    theme={resolvedPreviewTheme}
+                    tokens={resolvedPreviewTokens}
+                  />
+                </div>
+              )}
+
+              {effectivePreviewMode === 'todas' && (
                 <div className="space-y-3">
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      1. Interfaz de Nefrología ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
+                      1. Psiquiatría ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
                     </p>
-                    <PreviewNefrologiaCard mode={modoTodas} theme={draft} />
+                    <PreviewPsiquiatriaCard
+                      mode={modoTodas}
+                      theme={resolverTemaEfectivoInterfaz(draft, 'PSIQUIATRIA')}
+                      tokens={
+                        draft.interfaceOverrides?.PSIQUIATRIA?.enabled
+                          ? draft.interfaceOverrides.PSIQUIATRIA.tokens
+                          : undefined
+                      }
+                    />
                   </div>
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      2. Landing Page ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
+                      2. Interfaz Clínica ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
                     </p>
-                    <PreviewLandingCard mode={modoTodas} theme={draft} />
+                    <PreviewNefrologiaCard
+                      mode={modoTodas}
+                      theme={resolvedPreviewTheme}
+                      tokens={resolvedPreviewTokens}
+                    />
                   </div>
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      3. Inicio de Sesión ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
+                      3. Landing Page ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
                     </p>
-                    <PreviewLoginCard mode={modoTodas} theme={draft} />
+                    <PreviewLandingCard
+                      mode={modoTodas}
+                      theme={resolverTemaEfectivoInterfaz(draft, 'PUBLIC_LANDING')}
+                      tokens={
+                        draft.interfaceOverrides?.PUBLIC_LANDING?.enabled
+                          ? draft.interfaceOverrides.PUBLIC_LANDING.tokens
+                          : undefined
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      4. Inicio de Sesión ({modoTodas === 'light' ? 'Modo Claro' : 'Modo Oscuro'})
+                    </p>
+                    <PreviewLoginCard
+                      mode={modoTodas}
+                      theme={resolverTemaEfectivoInterfaz(draft, 'AUTH_LOGIN')}
+                      tokens={
+                        draft.interfaceOverrides?.AUTH_LOGIN?.enabled
+                          ? draft.interfaceOverrides.AUTH_LOGIN.tokens
+                          : undefined
+                      }
+                    />
                   </div>
                 </div>
               )}

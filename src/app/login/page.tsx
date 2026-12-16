@@ -53,7 +53,10 @@ export default async function LoginPage({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex flex-col justify-center items-center p-4 pt-16 transition-colors duration-300 relative">
+    <div
+      data-nexo-interface="AUTH_LOGIN"
+      className="min-h-screen bg-slate-50 dark:bg-slate-900 flex flex-col justify-center items-center p-4 pt-16 transition-colors duration-300 relative"
+    >
       <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-3">
         <Link
           href="/"

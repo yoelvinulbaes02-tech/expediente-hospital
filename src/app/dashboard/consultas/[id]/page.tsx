@@ -28,7 +28,8 @@ import {
   tieneNotasClinicasEscritas,
 } from '@/lib/consultas-auth'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
-import { resolverSedePsiquiatriaDeTipo } from '@/lib/psiquiatria-sedes'
+import { extraerPsiquiatriaSedes, resolverSedePsiquiatriaDeTipo } from '@/lib/psiquiatria-sedes'
+import { SelectorSedePsiquiatria } from '@/components/SelectorSedePsiquiatria'
 
 const fmtFecha = (d: Date) =>
   d.toLocaleString('es-DO', {
@@ -391,7 +392,10 @@ export default async function ConsultaDetallePage({
       : '/dashboard'
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
+    <div
+      data-nexo-interface={esPsiquiatria ? 'PSIQUIATRIA' : ctx.interfaceMode}
+      className="min-h-screen bg-slate-50 dark:bg-slate-900"
+    >
       {/* BARRA SUPERIOR FIJA CON NOMBRE DEL PACIENTE */}
       <div className="sticky top-0 z-40 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-700 print:hidden">
         <div className="max-w-6xl mx-auto px-4 md:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -475,6 +479,14 @@ export default async function ConsultaDetallePage({
                   </div>
                 </div>
               </details>
+            )}
+            {esPsiquiatria && puedeEditar && !viendoIngresoAnterior && consulta.status !== 'CANCELADA' && (
+              <SelectorSedePsiquiatria
+                consultationId={consulta.id}
+                sedeActual={sedePsiquiatria}
+                sedesNombres={extraerPsiquiatriaSedes(consulta.residency.surgicalStatsExtra)}
+                cantidadExpedientesPaciente={consulta.patient.consultations.length}
+              />
             )}
             <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
               {esPsiquiatria && consulta.status === 'COMPLETADA'

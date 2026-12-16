@@ -19,8 +19,10 @@ import {
 import { persistirConsultaClinica } from '@/lib/consultas-persist'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import {
+  PSIQUIATRIA_CONSULTATION_TYPES,
   PSIQUIATRIA_SEDE_KEYS,
   extraerPsiquiatriaSedes,
+  resolverSedePsiquiatriaDeTipo,
   resolverTipoConsultaPsiquiatria,
   type PsiquiatriaSedeKey,
   type PsiquiatriaSedesNombres,
@@ -46,7 +48,15 @@ async function exigirAccesoConsulta(consultationId?: string) {
       select: {
         id: true,
         residencyId: true,
-        residency: { select: { interfaceMode: true, name: true, specialty: true, slug: true } },
+        residency: {
+          select: {
+            interfaceMode: true,
+            name: true,
+            specialty: true,
+            slug: true,
+            surgicalStatsExtra: true,
+          },
+        },
         patientId: true,
         status: true,
         consultationType: true,
@@ -1671,6 +1681,99 @@ export async function guardarNombreSedePsiquiatria(
     return {
       ok: false,
       error: (e as Error)?.message || 'No se pudo actualizar el nombre de la pestaña.',
+    }
+  }
+}
+
+export async function moverConsultaSedePsiquiatria(
+  consultationId: string,
+  targetSede: PsiquiatriaSedeKey,
+  moverTodasDelPaciente = false
+): Promise<{
+  ok: boolean
+  error?: string
+  targetSede?: PsiquiatriaSedeKey
+  movedCount?: number
+}> {
+  try {
+    if (!PSIQUIATRIA_SEDE_KEYS.includes(targetSede)) {
+      return { ok: false, error: 'Clínica de destino no válida.' }
+    }
+
+    const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
+    if (!consulta) return { ok: false, error: 'Expediente no encontrado.' }
+    if (!esResidenciaPsiquiatria(consulta.residency)) {
+      return { ok: false, error: 'Esta acción está disponible únicamente en Psiquiatría.' }
+    }
+    if (consulta.status === 'CANCELADA') {
+      return { ok: false, error: 'No se puede mover una consulta cancelada.' }
+    }
+
+    const sedeAnterior = resolverSedePsiquiatriaDeTipo(consulta.consultationType)
+    const tipoDestino = PSIQUIATRIA_CONSULTATION_TYPES[targetSede]
+    const sedesNombres = extraerPsiquiatriaSedes(consulta.residency.surgicalStatsExtra)
+
+    let movedCount = 0
+    if (moverTodasDelPaciente) {
+      const res = await prisma.consultation.updateMany({
+        where: {
+          residencyId: consulta.residencyId,
+          patientId: consulta.patientId,
+          status: { not: 'CANCELADA' },
+        },
+        data: {
+          consultationType: tipoDestino,
+          updatedBy: ctx.user.email,
+        },
+      })
+      movedCount = res.count
+    } else {
+      if (sedeAnterior === targetSede) {
+        return { ok: true, targetSede, movedCount: 0 }
+      }
+      await prisma.consultation.update({
+        where: { id: consultationId },
+        data: {
+          consultationType: tipoDestino,
+          updatedBy: ctx.user.email,
+        },
+      })
+      movedCount = 1
+    }
+
+    await logAudit({
+      actorId: ctx.user.id,
+      actorRole: String(ctx.user.role),
+      action: 'update',
+      entity: 'consultation',
+      entityId: consultationId,
+      patientId: consulta.patientId,
+      oldValue: {
+        sede: sedeAnterior,
+        sedeNombre: sedesNombres[sedeAnterior],
+        consultationType: consulta.consultationType,
+      },
+      newValue: {
+        sede: targetSede,
+        sedeNombre: sedesNombres[targetSede],
+        consultationType: tipoDestino,
+        moverTodasDelPaciente,
+        movedCount,
+        authorName: ctx.user.fullName,
+        authorRole: String(ctx.user.role),
+      },
+      reason: moverTodasDelPaciente
+        ? `Paciente trasladado completo en Psiquiatría (${sedesNombres[sedeAnterior]} → ${sedesNombres[targetSede]}, ${movedCount} expediente(s))`
+        : `Expediente movido en Psiquiatría (${sedesNombres[sedeAnterior]} → ${sedesNombres[targetSede]})`,
+    })
+
+    revalidatePath('/dashboard')
+    revalidatePath(`/dashboard/consultas/${consultationId}`)
+    return { ok: true, targetSede, movedCount }
+  } catch (e: unknown) {
+    return {
+      ok: false,
+      error: (e as Error)?.message || 'No se pudo mover el expediente de clínica.',
     }
   }
 }

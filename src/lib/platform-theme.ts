@@ -1,3 +1,156 @@
+export const PLATFORM_INTERFACE_KEYS = [
+  'PSIQUIATRIA',
+  'CONSULTAS',
+  'HOSPITALIZACION',
+  'MEDICINA_INTERNA',
+  'CIRUGIA',
+  'ORTOPEDIA',
+  'EMERGENCIA',
+  'HEMATOLOGIA',
+  'HEMODIALISIS',
+  'CARDIOLOGIA',
+  'PUBLIC_LANDING',
+  'AUTH_LOGIN',
+] as const
+
+export type PlatformInterfaceKey = (typeof PLATFORM_INTERFACE_KEYS)[number]
+
+export const PLATFORM_INTERFACE_META: Record<
+  PlatformInterfaceKey,
+  { label: string; shortLabel: string; description: string }
+> = {
+  PSIQUIATRIA: {
+    label: 'Psiquiatría',
+    shortLabel: 'Psiquiatría',
+    description: 'Consulta psiquiátrica, 3 clínicas, seguimiento y resaltado del médico.',
+  },
+  CONSULTAS: {
+    label: 'Consulta Externa (Nefrología)',
+    shortLabel: 'Consulta Nefro',
+    description: 'Consulta externa renal, fichas clínicas, laboratorios y estudios.',
+  },
+  HOSPITALIZACION: {
+    label: 'Hospitalización (Nefrología)',
+    shortLabel: 'Hospitalización',
+    description: 'Sala propia, interconsultas, hemodiálisis y biopsias renales.',
+  },
+  MEDICINA_INTERNA: {
+    label: 'Medicina Interna',
+    shortLabel: 'Med. Interna',
+    description: 'Pase de guardia, equipo médico, estados clínicos y evoluciones.',
+  },
+  CIRUGIA: {
+    label: 'Cirugía General',
+    shortLabel: 'Cirugía',
+    description: 'Sala quirúrgica, drenajes, curas y estadísticas operatorias.',
+  },
+  ORTOPEDIA: {
+    label: 'Ortopedia y Traumatología',
+    shortLabel: 'Ortopedia',
+    description: 'Extremidades, curas, evaluación neurovascular y plan de carga.',
+  },
+  EMERGENCIA: {
+    label: 'Emergencia',
+    shortLabel: 'Emergencia',
+    description: 'Entrega de guardia, sala polivalente, triaje y trauma shock.',
+  },
+  HEMATOLOGIA: {
+    label: 'Hematología',
+    shortLabel: 'Hematología',
+    description: 'Seguimiento hematológico, signos de alarma y hemocomponentes.',
+  },
+  HEMODIALISIS: {
+    label: 'Hemodiálisis (Consulta)',
+    shortLabel: 'Hemodiálisis',
+    description: 'Unidad ambulatoria de hemodiálisis, accesos y serología.',
+  },
+  CARDIOLOGIA: {
+    label: 'Cardiología',
+    shortLabel: 'Cardiología',
+    description: 'Pase de guardia cardiológico, UCI, planta y observación.',
+  },
+  PUBLIC_LANDING: {
+    label: 'Landing Page (Inicio)',
+    shortLabel: 'Landing',
+    description: 'Página pública de presentación, planes y contacto.',
+  },
+  AUTH_LOGIN: {
+    label: 'Inicio de Sesión (Login)',
+    shortLabel: 'Login',
+    description: 'Pantalla de acceso e inicio de sesión de usuarios.',
+  },
+}
+
+export const INTERFACE_OVERRIDE_TOKEN_KEYS = [
+  'brandPrimary',
+  'brandSecondary',
+  'primaryAccent',
+  'secondaryAccent',
+  'tertiaryAccent',
+  'highlightAccent',
+  'successAccent',
+  'dangerAccent',
+  'lightCanvas',
+  'lightSurface',
+  'lightSurfaceAlt',
+  'lightBorder',
+  'lightText',
+  'lightTextMuted',
+  'darkCanvas',
+  'darkSurface',
+  'darkSurfaceAlt',
+  'darkBorder',
+  'darkText',
+  'darkTextMuted',
+  'lightHeaderBg',
+  'lightHeaderText',
+  'darkHeaderBg',
+  'darkHeaderText',
+  'lightCardBg',
+  'lightCardBorder',
+  'darkCardBg',
+  'darkCardBorder',
+  'lightButtonPrimaryBg',
+  'lightButtonPrimaryText',
+  'darkButtonPrimaryBg',
+  'darkButtonPrimaryText',
+  'lightButtonSecondaryBg',
+  'lightButtonSecondaryText',
+  'darkButtonSecondaryBg',
+  'darkButtonSecondaryText',
+  'lightInputBg',
+  'lightInputBorder',
+  'darkInputBg',
+  'darkInputBorder',
+] as const
+
+export type InterfaceOverrideTokenKey = (typeof INTERFACE_OVERRIDE_TOKEN_KEYS)[number]
+
+export interface InterfaceThemeOverride {
+  enabled: boolean
+  tokens: Partial<Record<InterfaceOverrideTokenKey, string>>
+}
+
+export interface PsychiatristHighlightTheme {
+  enabled: boolean
+  lightBg: string
+  lightText: string
+  lightBorder: string
+  darkBg: string
+  darkText: string
+  darkBorder: string
+}
+
+export const DEFAULT_PSYCHIATRIST_HIGHLIGHT: PsychiatristHighlightTheme = {
+  enabled: false,
+  lightBg: '#FEF3C7',
+  lightText: '#78350F',
+  lightBorder: '#FCD34D',
+  darkBg: '#451A03',
+  darkText: '#FDE68A',
+  darkBorder: '#B45309',
+}
+
 export interface PlatformThemeConfig {
   enabled: boolean
   presetId: string
@@ -32,6 +185,10 @@ export interface PlatformThemeConfig {
   lightHeaderText: string
   darkHeaderBg: string
   darkHeaderText: string
+  // Resaltado del médico en Psiquiatría
+  psychiatristHighlight?: PsychiatristHighlightTheme
+  // Personalización independiente por interfaz y componente
+  interfaceOverrides?: Partial<Record<PlatformInterfaceKey, InterfaceThemeOverride>>
   updatedAt?: string
   updatedBy?: string
 }
@@ -49,7 +206,16 @@ export interface PlatformThemePreset {
   name: string
   description: string
   category: PlatformThemeCategory
-  config: Omit<PlatformThemeConfig, 'enabled' | 'presetId' | 'presetName' | 'updatedAt' | 'updatedBy'>
+  config: Omit<
+    PlatformThemeConfig,
+    | 'enabled'
+    | 'presetId'
+    | 'presetName'
+    | 'psychiatristHighlight'
+    | 'interfaceOverrides'
+    | 'updatedAt'
+    | 'updatedBy'
+  >
 }
 
 export const DEFAULT_PLATFORM_THEME: PlatformThemeConfig = {
@@ -81,6 +247,8 @@ export const DEFAULT_PLATFORM_THEME: PlatformThemeConfig = {
   lightHeaderText: '#0F172A',
   darkHeaderBg: '#1E293B',
   darkHeaderText: '#F8FAFC',
+  psychiatristHighlight: { ...DEFAULT_PSYCHIATRIST_HIGHLIGHT },
+  interfaceOverrides: {},
 }
 
 interface PresetSeed {
@@ -1761,6 +1929,57 @@ export function sanitizarTextoCorto(val: unknown, fallback: string, maxLen = 64)
   return clean.slice(0, maxLen)
 }
 
+export function sanitizarPsychiatristHighlight(input: unknown): PsychiatristHighlightTheme {
+  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const def = DEFAULT_PSYCHIATRIST_HIGHLIGHT
+  return {
+    enabled: Boolean(raw.enabled),
+    lightBg: sanitizarHexColor(raw.lightBg, def.lightBg),
+    lightText: sanitizarHexColor(raw.lightText, def.lightText),
+    lightBorder: sanitizarHexColor(raw.lightBorder, def.lightBorder),
+    darkBg: sanitizarHexColor(raw.darkBg, def.darkBg),
+    darkText: sanitizarHexColor(raw.darkText, def.darkText),
+    darkBorder: sanitizarHexColor(raw.darkBorder, def.darkBorder),
+  }
+}
+
+export function sanitizarInterfaceOverrides(
+  input: unknown
+): Partial<Record<PlatformInterfaceKey, InterfaceThemeOverride>> {
+  const raw = (input && typeof input === 'object' && !Array.isArray(input)
+    ? input
+    : {}) as Record<string, unknown>
+  const out: Partial<Record<PlatformInterfaceKey, InterfaceThemeOverride>> = {}
+
+  for (const ifaceKey of PLATFORM_INTERFACE_KEYS) {
+    const entryRaw = raw[ifaceKey]
+    if (!entryRaw || typeof entryRaw !== 'object' || Array.isArray(entryRaw)) continue
+    const entryObj = entryRaw as Record<string, unknown>
+    const tokensRaw =
+      entryObj.tokens && typeof entryObj.tokens === 'object' && !Array.isArray(entryObj.tokens)
+        ? (entryObj.tokens as Record<string, unknown>)
+        : {}
+
+    const cleanTokens: Partial<Record<InterfaceOverrideTokenKey, string>> = {}
+    for (const tokenKey of INTERFACE_OVERRIDE_TOKEN_KEYS) {
+      const val = tokensRaw[tokenKey]
+      if (typeof val === 'string' && HEX_COLOR_RE.test(val.trim())) {
+        cleanTokens[tokenKey] = val.trim().toUpperCase()
+      }
+    }
+
+    const enabled = Boolean(entryObj.enabled)
+    if (enabled || Object.keys(cleanTokens).length > 0) {
+      out[ifaceKey] = {
+        enabled,
+        tokens: cleanTokens,
+      }
+    }
+  }
+
+  return out
+}
+
 export function sanitizarTemaPlataforma(input: unknown): PlatformThemeConfig {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const def = DEFAULT_PLATFORM_THEME
@@ -1794,6 +2013,8 @@ export function sanitizarTemaPlataforma(input: unknown): PlatformThemeConfig {
     lightHeaderText: sanitizarHexColor(raw.lightHeaderText, def.lightHeaderText),
     darkHeaderBg: sanitizarHexColor(raw.darkHeaderBg, def.darkHeaderBg),
     darkHeaderText: sanitizarHexColor(raw.darkHeaderText, def.darkHeaderText),
+    psychiatristHighlight: sanitizarPsychiatristHighlight(raw.psychiatristHighlight),
+    interfaceOverrides: sanitizarInterfaceOverrides(raw.interfaceOverrides),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt.slice(0, 48) : undefined,
     updatedBy: typeof raw.updatedBy === 'string' ? sanitizarTextoCorto(raw.updatedBy, '', 80) : undefined,
   }
@@ -1871,32 +2092,365 @@ function emitirVariablesEscala(prefijo: string, scale: HexShadeScale): string {
   return SHADE_KEYS.map((k) => `--color-${prefijo}-${k}: ${scale[k]};`).join('\n  ')
 }
 
+function generarCssInterfazIndependiente(
+  ifaceKey: PlatformInterfaceKey,
+  override: InterfaceThemeOverride
+): string {
+  if (!override.enabled) return ''
+  const tk = override.tokens
+  const keys = Object.keys(tk) as InterfaceOverrideTokenKey[]
+  if (keys.length === 0) return ''
+
+  const scope = `[data-nexo-interface="${ifaceKey}"]`
+  const varsRoot: string[] = []
+  const varsLight: string[] = []
+  const varsDark: string[] = []
+  const extraRules: string[] = []
+
+  if (tk.brandPrimary) {
+    varsRoot.push(`--nexo-brand-primary: ${tk.brandPrimary};`)
+    extraRules.push(
+      `${scope} [class*="bg-[#0D2344]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) { background-color: ${tk.brandPrimary}; }`,
+      `${scope} [class*="border-[#0D2344]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) { border-color: ${tk.brandPrimary}; }`,
+      `html:not(.dark) ${scope} [class*="text-[#0D2344]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) { color: ${tk.brandPrimary}; }`
+    )
+  }
+
+  if (tk.brandSecondary) {
+    const bright = mixHex(tk.brandSecondary, '#FFFFFF', 0.18)
+    varsRoot.push(`--nexo-brand-secondary: ${tk.brandSecondary};`, `--nexo-brand-accent: ${bright};`)
+    extraRules.push(
+      `${scope} [class*="bg-[#00A8B5]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) { background-color: ${tk.brandSecondary}; }`,
+      `${scope} [class*="text-[#00A8B5]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) { color: ${tk.brandSecondary}; }`,
+      `${scope} [class*="text-[#00C4D6]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) { color: ${bright}; }`,
+      `${scope} [class*="border-[#00A8B5]"]:not([data-theme-preview] *):not(.nexo-brand-locked):not(.nexo-brand-locked *) { border-color: ${tk.brandSecondary}; }`
+    )
+  }
+
+  if (tk.primaryAccent) {
+    varsRoot.push(emitirVariablesEscala('blue', generarEscalaHex(tk.primaryAccent)))
+  }
+  if (tk.secondaryAccent) {
+    const sc = generarEscalaHex(tk.secondaryAccent)
+    varsRoot.push(
+      emitirVariablesEscala('teal', sc),
+      emitirVariablesEscala('cyan', sc),
+      emitirVariablesEscala('sky', sc)
+    )
+  }
+  if (tk.tertiaryAccent) {
+    const tc = generarEscalaHex(tk.tertiaryAccent)
+    varsRoot.push(
+      emitirVariablesEscala('purple', tc),
+      emitirVariablesEscala('violet', tc),
+      emitirVariablesEscala('indigo', tc)
+    )
+  }
+  if (tk.highlightAccent) {
+    varsRoot.push(emitirVariablesEscala('amber', generarEscalaHex(tk.highlightAccent)))
+  }
+  if (tk.successAccent) {
+    const suc = generarEscalaHex(tk.successAccent)
+    varsRoot.push(emitirVariablesEscala('emerald', suc), emitirVariablesEscala('green', suc))
+  }
+  if (tk.dangerAccent) {
+    const dan = generarEscalaHex(tk.dangerAccent)
+    varsRoot.push(emitirVariablesEscala('red', dan), emitirVariablesEscala('rose', dan))
+  }
+
+  // Modo Claro de la interfaz
+  if (tk.lightCanvas) {
+    varsLight.push(`--color-slate-50: ${tk.lightCanvas};`)
+    extraRules.push(
+      `html:not(.dark) ${scope}.bg-slate-50, html:not(.dark) ${scope} .bg-slate-50:not([data-theme-preview] *) { background-color: ${tk.lightCanvas}; }`
+    )
+  }
+  if (tk.lightSurface) {
+    extraRules.push(
+      `html:not(.dark) ${scope} .bg-white:not([data-theme-preview] *):not([data-theme-preview]) { background-color: ${tk.lightSurface}; }`,
+      `html:not(.dark) ${scope} [class*="bg-white/"]:not([data-theme-preview] *):not([data-theme-preview]) { background-color: color-mix(in srgb, ${tk.lightSurface} 92%, transparent); }`
+    )
+  }
+  if (tk.lightSurfaceAlt) {
+    varsLight.push(`--color-slate-100: ${tk.lightSurfaceAlt};`)
+    extraRules.push(
+      `html:not(.dark) ${scope} .bg-slate-100:not([data-theme-preview] *) { background-color: ${tk.lightSurfaceAlt}; }`
+    )
+  }
+  if (tk.lightBorder) {
+    const strong = mixHex(tk.lightBorder, tk.lightTextMuted ?? '#64748B', 0.28)
+    varsLight.push(`--color-slate-200: ${tk.lightBorder};`, `--color-slate-300: ${strong};`)
+    extraRules.push(
+      `html:not(.dark) ${scope} .border-slate-200:not([data-theme-preview] *) { border-color: ${tk.lightBorder}; }`,
+      `html:not(.dark) ${scope} .border-slate-300:not([data-theme-preview] *) { border-color: ${strong}; }`
+    )
+  }
+  if (tk.lightText) {
+    const soft = mixHex(tk.lightText, tk.lightSurface ?? '#FFFFFF', 0.16)
+    varsLight.push(
+      `--color-slate-700: ${soft};`,
+      `--color-slate-800: ${tk.lightText};`,
+      `--color-slate-900: ${tk.lightText};`,
+      `--color-slate-950: ${tk.lightText};`
+    )
+    extraRules.push(`html:not(.dark) ${scope} { color: ${tk.lightText}; }`)
+  }
+  if (tk.lightTextMuted) {
+    const dim = mixHex(tk.lightTextMuted, tk.lightSurface ?? '#FFFFFF', 0.35)
+    varsLight.push(
+      `--color-slate-400: ${dim};`,
+      `--color-slate-500: ${tk.lightTextMuted};`,
+      `--color-slate-600: ${tk.lightTextMuted};`
+    )
+  }
+
+  // Modo Oscuro de la interfaz
+  if (tk.darkCanvas) {
+    varsDark.push(
+      `--color-slate-900: ${tk.darkCanvas};`,
+      `--color-slate-950: ${mixHex(tk.darkCanvas, '#000000', 0.25)};`
+    )
+    extraRules.push(
+      `html.dark ${scope}.dark\\:bg-slate-900, html.dark ${scope} .dark\\:bg-slate-900:not([data-theme-preview] *) { background-color: ${tk.darkCanvas}; }`
+    )
+  }
+  if (tk.darkSurface) {
+    varsDark.push(`--color-slate-800: ${tk.darkSurface};`)
+    extraRules.push(
+      `html.dark ${scope} .dark\\:bg-slate-800:not([data-theme-preview] *) { background-color: ${tk.darkSurface}; }`
+    )
+  }
+  if (tk.darkSurfaceAlt) {
+    varsDark.push(`--color-slate-700: ${tk.darkSurfaceAlt};`)
+    extraRules.push(
+      `html.dark ${scope} .dark\\:bg-slate-700:not([data-theme-preview] *) { background-color: ${tk.darkSurfaceAlt}; }`
+    )
+  }
+  if (tk.darkBorder) {
+    const strong = mixHex(tk.darkBorder, tk.darkTextMuted ?? '#94A3B8', 0.24)
+    varsDark.push(`--color-slate-600: ${strong};`, `--color-slate-700: ${tk.darkBorder};`)
+    extraRules.push(
+      `html.dark ${scope} .dark\\:border-slate-700:not([data-theme-preview] *), html.dark ${scope} .dark\\:border-slate-600:not([data-theme-preview] *) { border-color: ${tk.darkBorder}; }`
+    )
+  }
+  if (tk.darkText) {
+    const soft = mixHex(tk.darkText, tk.darkSurface ?? '#1E293B', 0.14)
+    varsDark.push(
+      `--color-slate-50: ${tk.darkText};`,
+      `--color-slate-100: ${tk.darkText};`,
+      `--color-slate-200: ${soft};`
+    )
+    extraRules.push(`html.dark ${scope} { color: ${tk.darkText}; }`)
+  }
+  if (tk.darkTextMuted) {
+    varsDark.push(
+      `--color-slate-300: ${tk.darkTextMuted};`,
+      `--color-slate-400: ${tk.darkTextMuted};`,
+      `--color-slate-500: ${tk.darkTextMuted};`
+    )
+  }
+
+  // Barra superior (Header) de la interfaz
+  if (tk.lightHeaderBg) {
+    extraRules.push(
+      `html:not(.dark) ${scope} header:not([data-theme-preview] header):not([data-theme-preview]) { background-color: ${tk.lightHeaderBg}; border-color: ${mixHex(tk.lightHeaderBg, tk.lightHeaderText ?? '#0F172A', 0.16)}; }`
+    )
+  }
+  if (tk.lightHeaderText) {
+    const bgRef = tk.lightHeaderBg ?? '#FFFFFF'
+    extraRules.push(
+      `html:not(.dark) ${scope} header:not([data-theme-preview] header):not([data-theme-preview]) { color: ${tk.lightHeaderText}; }`,
+      `html:not(.dark) ${scope} header:not([data-theme-preview] header) h1:not(.nexo-brand-locked):not(.nexo-brand-locked *), html:not(.dark) ${scope} header:not([data-theme-preview] header) h2:not(.nexo-brand-locked):not(.nexo-brand-locked *), html:not(.dark) ${scope} header:not([data-theme-preview] header) .text-slate-900:not(.nexo-brand-locked):not(.nexo-brand-locked *), html:not(.dark) ${scope} header:not([data-theme-preview] header) .text-slate-800:not(.nexo-brand-locked):not(.nexo-brand-locked *), html:not(.dark) ${scope} header:not([data-theme-preview] header) .text-slate-700:not(.nexo-brand-locked):not(.nexo-brand-locked *) { color: ${tk.lightHeaderText}; }`,
+      `html:not(.dark) ${scope} header:not([data-theme-preview] header) .text-slate-500:not(.nexo-brand-locked):not(.nexo-brand-locked *), html:not(.dark) ${scope} header:not([data-theme-preview] header) .text-slate-600:not(.nexo-brand-locked):not(.nexo-brand-locked *) { color: ${mixHex(tk.lightHeaderText, bgRef, 0.25)}; }`
+    )
+  }
+  if (tk.darkHeaderBg) {
+    extraRules.push(
+      `html.dark ${scope} header:not([data-theme-preview] header):not([data-theme-preview]) { background-color: ${tk.darkHeaderBg}; border-color: ${mixHex(tk.darkHeaderBg, tk.darkHeaderText ?? '#F8FAFC', 0.18)}; }`
+    )
+  }
+  if (tk.darkHeaderText) {
+    extraRules.push(
+      `html.dark ${scope} header:not([data-theme-preview] header):not([data-theme-preview]) { color: ${tk.darkHeaderText}; }`,
+      `html.dark ${scope} header:not([data-theme-preview] header) h1:not(.nexo-brand-locked):not(.nexo-brand-locked *), html.dark ${scope} header:not([data-theme-preview] header) h2:not(.nexo-brand-locked):not(.nexo-brand-locked *), html.dark ${scope} header:not([data-theme-preview] header) .dark\\:text-white:not(.nexo-brand-locked):not(.nexo-brand-locked *), html.dark ${scope} header:not([data-theme-preview] header) .dark\\:text-slate-100:not(.nexo-brand-locked):not(.nexo-brand-locked *), html.dark ${scope} header:not([data-theme-preview] header) .dark\\:text-slate-200:not(.nexo-brand-locked):not(.nexo-brand-locked *) { color: ${tk.darkHeaderText}; }`
+    )
+  }
+
+  // Componentes específicos: Tarjetas y Contenedores
+  if (tk.lightCardBg) {
+    extraRules.push(
+      `html:not(.dark) ${scope} .bg-white:not(header):not(header *):not(input):not(select):not(textarea):not([data-theme-preview] *) { background-color: ${tk.lightCardBg}; }`
+    )
+  }
+  if (tk.lightCardBorder) {
+    extraRules.push(
+      `html:not(.dark) ${scope} .border-slate-200:not(header):not(header *):not(input):not(select):not(textarea):not([data-theme-preview] *) { border-color: ${tk.lightCardBorder}; }`
+    )
+  }
+  if (tk.darkCardBg) {
+    extraRules.push(
+      `html.dark ${scope} .dark\\:bg-slate-800:not(header):not(header *):not(input):not(select):not(textarea):not([data-theme-preview] *) { background-color: ${tk.darkCardBg}; }`
+    )
+  }
+  if (tk.darkCardBorder) {
+    extraRules.push(
+      `html.dark ${scope} .dark\\:border-slate-700:not(header):not(header *):not(input):not(select):not(textarea):not([data-theme-preview] *) { border-color: ${tk.darkCardBorder}; }`
+    )
+  }
+
+  // Componentes específicos: Inputs y Selectores
+  if (tk.lightInputBg || tk.lightInputBorder) {
+    const props: string[] = []
+    if (tk.lightInputBg) props.push(`background-color: ${tk.lightInputBg};`)
+    if (tk.lightInputBorder) props.push(`border-color: ${tk.lightInputBorder};`)
+    extraRules.push(
+      `html:not(.dark) ${scope} input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-theme-preview] *), html:not(.dark) ${scope} select:not([data-theme-preview] *), html:not(.dark) ${scope} textarea:not([data-theme-preview] *) { ${props.join(' ')} }`
+    )
+  }
+  if (tk.darkInputBg || tk.darkInputBorder) {
+    const props: string[] = []
+    if (tk.darkInputBg) props.push(`background-color: ${tk.darkInputBg};`)
+    if (tk.darkInputBorder) props.push(`border-color: ${tk.darkInputBorder};`)
+    extraRules.push(
+      `html.dark ${scope} input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-theme-preview] *), html.dark ${scope} select:not([data-theme-preview] *), html.dark ${scope} textarea:not([data-theme-preview] *) { ${props.join(' ')} }`
+    )
+  }
+
+  // Componentes específicos: Botones Principales y Clínicos
+  if (tk.lightButtonPrimaryBg || tk.lightButtonPrimaryText) {
+    const props: string[] = []
+    if (tk.lightButtonPrimaryBg) props.push(`background-color: ${tk.lightButtonPrimaryBg};`)
+    if (tk.lightButtonPrimaryText) props.push(`color: ${tk.lightButtonPrimaryText};`)
+    extraRules.push(
+      `html:not(.dark) ${scope} button.bg-blue-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-blue-600:not([data-theme-preview] *), html:not(.dark) ${scope} button.bg-indigo-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-indigo-600:not([data-theme-preview] *) { ${props.join(' ')} }`
+    )
+  }
+  if (tk.darkButtonPrimaryBg || tk.darkButtonPrimaryText) {
+    const props: string[] = []
+    if (tk.darkButtonPrimaryBg) props.push(`background-color: ${tk.darkButtonPrimaryBg};`)
+    if (tk.darkButtonPrimaryText) props.push(`color: ${tk.darkButtonPrimaryText};`)
+    extraRules.push(
+      `html.dark ${scope} button.bg-blue-600:not([data-theme-preview] *), html.dark ${scope} a.bg-blue-600:not([data-theme-preview] *), html.dark ${scope} button.bg-indigo-600:not([data-theme-preview] *), html.dark ${scope} a.bg-indigo-600:not([data-theme-preview] *) { ${props.join(' ')} }`
+    )
+  }
+  if (tk.lightButtonSecondaryBg || tk.lightButtonSecondaryText) {
+    const props: string[] = []
+    if (tk.lightButtonSecondaryBg) props.push(`background-color: ${tk.lightButtonSecondaryBg};`)
+    if (tk.lightButtonSecondaryText) props.push(`color: ${tk.lightButtonSecondaryText};`)
+    extraRules.push(
+      `html:not(.dark) ${scope} button.bg-teal-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-teal-600:not([data-theme-preview] *), html:not(.dark) ${scope} button.bg-cyan-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-cyan-600:not([data-theme-preview] *) { ${props.join(' ')} }`
+    )
+  }
+  if (tk.darkButtonSecondaryBg || tk.darkButtonSecondaryText) {
+    const props: string[] = []
+    if (tk.darkButtonSecondaryBg) props.push(`background-color: ${tk.darkButtonSecondaryBg};`)
+    if (tk.darkButtonSecondaryText) props.push(`color: ${tk.darkButtonSecondaryText};`)
+    extraRules.push(
+      `html.dark ${scope} button.bg-teal-600:not([data-theme-preview] *), html.dark ${scope} a.bg-teal-600:not([data-theme-preview] *), html.dark ${scope} button.bg-cyan-600:not([data-theme-preview] *), html.dark ${scope} a.bg-cyan-600:not([data-theme-preview] *) { ${props.join(' ')} }`
+    )
+  }
+
+  const blocks: string[] = []
+  if (varsRoot.length > 0) {
+    blocks.push(`${scope} {\n  ${varsRoot.join('\n  ')}\n}`)
+  }
+  if (varsLight.length > 0) {
+    blocks.push(`html:not(.dark) ${scope} {\n  ${varsLight.join('\n  ')}\n}`)
+  }
+  if (varsDark.length > 0) {
+    blocks.push(`html.dark ${scope} {\n  ${varsDark.join('\n  ')}\n}`)
+  }
+  if (extraRules.length > 0) {
+    blocks.push(extraRules.join('\n'))
+  }
+
+  return blocks.join('\n')
+}
+
+export function resolverTemaEfectivoInterfaz(
+  theme: PlatformThemeConfig,
+  ifaceKey: PlatformInterfaceKey | 'GLOBAL'
+): PlatformThemeConfig {
+  const base = theme.enabled ? theme : DEFAULT_PLATFORM_THEME
+  if (ifaceKey === 'GLOBAL') return theme
+  const ov = theme.interfaceOverrides?.[ifaceKey]
+  if (!ov || !ov.enabled) return base
+  const tk = ov.tokens
+  return {
+    ...base,
+    enabled: true,
+    brandPrimary: tk.brandPrimary ?? base.brandPrimary,
+    brandSecondary: tk.brandSecondary ?? base.brandSecondary,
+    primaryAccent: tk.primaryAccent ?? base.primaryAccent,
+    secondaryAccent: tk.secondaryAccent ?? base.secondaryAccent,
+    tertiaryAccent: tk.tertiaryAccent ?? base.tertiaryAccent,
+    highlightAccent: tk.highlightAccent ?? base.highlightAccent,
+    successAccent: tk.successAccent ?? base.successAccent,
+    dangerAccent: tk.dangerAccent ?? base.dangerAccent,
+    lightCanvas: tk.lightCanvas ?? base.lightCanvas,
+    lightSurface: tk.lightCardBg ?? tk.lightSurface ?? base.lightSurface,
+    lightSurfaceAlt: tk.lightSurfaceAlt ?? base.lightSurfaceAlt,
+    lightBorder: tk.lightCardBorder ?? tk.lightBorder ?? base.lightBorder,
+    lightText: tk.lightText ?? base.lightText,
+    lightTextMuted: tk.lightTextMuted ?? base.lightTextMuted,
+    darkCanvas: tk.darkCanvas ?? base.darkCanvas,
+    darkSurface: tk.darkCardBg ?? tk.darkSurface ?? base.darkSurface,
+    darkSurfaceAlt: tk.darkSurfaceAlt ?? base.darkSurfaceAlt,
+    darkBorder: tk.darkCardBorder ?? tk.darkBorder ?? base.darkBorder,
+    darkText: tk.darkText ?? base.darkText,
+    darkTextMuted: tk.darkTextMuted ?? base.darkTextMuted,
+    overrideHeaderColors: Boolean(
+      base.overrideHeaderColors ||
+        tk.lightHeaderBg ||
+        tk.lightHeaderText ||
+        tk.darkHeaderBg ||
+        tk.darkHeaderText
+    ),
+    lightHeaderBg: tk.lightHeaderBg ?? base.lightHeaderBg,
+    lightHeaderText: tk.lightHeaderText ?? base.lightHeaderText,
+    darkHeaderBg: tk.darkHeaderBg ?? base.darkHeaderBg,
+    darkHeaderText: tk.darkHeaderText ?? base.darkHeaderText,
+    psychiatristHighlight: theme.psychiatristHighlight,
+    interfaceOverrides: theme.interfaceOverrides,
+  }
+}
+
 export function generarCssTemaPlataforma(configInput: PlatformThemeConfig): string {
   const t = sanitizarTemaPlataforma(configInput)
-  if (!t.enabled) {
+  const overridesList = PLATFORM_INTERFACE_KEYS.map((k) => ({
+    key: k,
+    ov: t.interfaceOverrides?.[k],
+  })).filter((item): item is { key: PlatformInterfaceKey; ov: InterfaceThemeOverride } =>
+    Boolean(item.ov && item.ov.enabled && Object.keys(item.ov.tokens).length > 0)
+  )
+  const ph = t.psychiatristHighlight ?? DEFAULT_PSYCHIATRIST_HIGHLIGHT
+
+  if (!t.enabled && overridesList.length === 0 && !ph.enabled) {
     return ''
   }
 
-  const primaryScale = generarEscalaHex(t.primaryAccent)
-  const secondaryScale = generarEscalaHex(t.secondaryAccent)
-  const tertiaryScale = generarEscalaHex(t.tertiaryAccent)
-  const highlightScale = generarEscalaHex(t.highlightAccent)
-  const successScale = generarEscalaHex(t.successAccent)
-  const dangerScale = generarEscalaHex(t.dangerAccent)
+  let globalCss = ''
+  if (t.enabled) {
+    const primaryScale = generarEscalaHex(t.primaryAccent)
+    const secondaryScale = generarEscalaHex(t.secondaryAccent)
+    const tertiaryScale = generarEscalaHex(t.tertiaryAccent)
+    const highlightScale = generarEscalaHex(t.highlightAccent)
+    const successScale = generarEscalaHex(t.successAccent)
+    const dangerScale = generarEscalaHex(t.dangerAccent)
 
-  const brandSecondaryBright = mixHex(t.brandSecondary, '#FFFFFF', 0.18)
-  const brandPrimaryHover = mixHex(t.brandPrimary, '#000000', 0.16)
-  const lightBorderStrong = mixHex(t.lightBorder, t.lightTextMuted, 0.28)
-  const lightTextSoft = mixHex(t.lightText, t.lightSurface, 0.16)
-  const lightTextDim = mixHex(t.lightTextMuted, t.lightSurface, 0.35)
-  const darkBorderStrong = mixHex(t.darkBorder, t.darkTextMuted, 0.24)
-  const darkTextSoft = mixHex(t.darkText, t.darkSurface, 0.14)
+    const brandSecondaryBright = mixHex(t.brandSecondary, '#FFFFFF', 0.18)
+    const brandPrimaryHover = mixHex(t.brandPrimary, '#000000', 0.16)
+    const lightBorderStrong = mixHex(t.lightBorder, t.lightTextMuted, 0.28)
+    const lightTextSoft = mixHex(t.lightText, t.lightSurface, 0.16)
+    const lightTextDim = mixHex(t.lightTextMuted, t.lightSurface, 0.35)
+    const darkBorderStrong = mixHex(t.darkBorder, t.darkTextMuted, 0.24)
+    const darkTextSoft = mixHex(t.darkText, t.darkSurface, 0.14)
 
-  const darkBtnSolidBg = isHexLight(t.primaryAccent) ? t.darkSurfaceAlt : t.primaryAccent
-  const darkBtnSolidHover = mixHex(darkBtnSolidBg, '#FFFFFF', 0.12)
+    const darkBtnSolidBg = isHexLight(t.primaryAccent) ? t.darkSurfaceAlt : t.primaryAccent
+    const darkBtnSolidHover = mixHex(darkBtnSolidBg, '#FFFFFF', 0.12)
 
-  const headerLightCss = t.overrideHeaderColors
-    ? `
+    const headerLightCss = t.overrideHeaderColors
+      ? `
 html:not(.dark) header:not([data-theme-preview] header):not([data-theme-preview]) {
   background-color: ${t.lightHeaderBg};
   color: ${t.lightHeaderText};
@@ -1914,10 +2468,10 @@ html:not(.dark) header:not([data-theme-preview] header) .text-slate-500:not(.nex
 html:not(.dark) header:not([data-theme-preview] header) .text-slate-600:not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${mixHex(t.lightHeaderText, t.lightHeaderBg, 0.28)};
 }`
-    : ''
+      : ''
 
-  const headerDarkCss = t.overrideHeaderColors
-    ? `
+    const headerDarkCss = t.overrideHeaderColors
+      ? `
 html.dark header:not([data-theme-preview] header):not([data-theme-preview]) {
   background-color: ${t.darkHeaderBg};
   color: ${t.darkHeaderText};
@@ -1930,9 +2484,9 @@ html.dark header:not([data-theme-preview] header) .dark\\:text-slate-100:not(.ne
 html.dark header:not([data-theme-preview] header) .dark\\:text-slate-200:not(.nexo-brand-locked):not(.nexo-brand-locked *) {
   color: ${t.darkHeaderText};
 }`
-    : ''
+      : ''
 
-  return `
+    globalCss = `
 :root {
   --nexo-brand-primary: ${t.brandPrimary};
   --nexo-brand-secondary: ${t.brandSecondary};
@@ -2063,5 +2617,28 @@ html.dark button.bg-slate-900:not([class*="dark:bg-"]):not([data-theme-preview] 
   background-color: ${darkBtnSolidHover};
 }
 ${headerDarkCss}
-`.trim()
+`
+  }
+
+  const highlightCss = ph.enabled
+    ? `
+html:not(.dark) .nexo-psiquiatria-highlight:not([data-theme-preview] *) {
+  background-color: ${ph.lightBg};
+  color: ${ph.lightText};
+  border-color: ${ph.lightBorder};
+}
+html.dark .nexo-psiquiatria-highlight:not([data-theme-preview] *) {
+  background-color: ${ph.darkBg};
+  color: ${ph.darkText};
+  border-color: ${ph.darkBorder};
+}
+`
+    : ''
+
+  const interfacesCss = overridesList
+    .map(({ key, ov }) => generarCssInterfazIndependiente(key, ov))
+    .filter(Boolean)
+    .join('\n')
+
+  return [globalCss, highlightCss, interfacesCss].filter(Boolean).join('\n').trim()
 }
