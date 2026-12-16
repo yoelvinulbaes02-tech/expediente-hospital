@@ -57,6 +57,7 @@ const CATALOGO_LAB_NEFROLOGIA: Record<string, string[]> = {
     'Citoquímico de Líquido Biológico',
   ],
   'VI- QUÍMICA SANGUÍNEA': [
+    'Química',
     'Creatinina',
     'Nitrógeno Ureico (BUN)',
     'Tasa de Filtración Glomerular (TFG)',
@@ -269,6 +270,11 @@ function SearchableAnaliticaDropdown({
     return salida
   }, [catalogo, q])
 
+  const totalCoincidencias = useMemo(
+    () => gruposFiltrados.reduce((acc, g) => acc + g.items.length, 0),
+    [gruposFiltrados]
+  )
+
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -276,8 +282,11 @@ function SearchableAnaliticaDropdown({
         onClick={() => setAbierto((v) => !v)}
         className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white flex items-center justify-between gap-2 text-left cursor-pointer focus:ring-2 focus:ring-teal-500 outline-none"
       >
-        <span className={`truncate ${value ? 'font-semibold' : 'text-slate-400'}`}>
-          {labelActual}
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <Search className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+          <span className={`truncate ${value ? 'font-semibold' : 'text-slate-400'}`}>
+            {labelActual}
+          </span>
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
@@ -290,24 +299,32 @@ function SearchableAnaliticaDropdown({
         <div className="absolute left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-xl shadow-xl z-30 overflow-hidden">
           <div className="p-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 autoFocus
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar análisis mientras escribes..."
-                className="w-full pl-8 pr-7 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-teal-500"
+                placeholder="Buscar laboratorio letra por letra..."
+                className="w-full pl-8 pr-16 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-teal-500"
               />
-              {q && (
-                <button
-                  type="button"
-                  onClick={() => setQ('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                {q.trim().length > 0 && (
+                  <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 px-1.5 py-0.5 rounded tabular-nums">
+                    {totalCoincidencias}
+                  </span>
+                )}
+                {q && (
+                  <button
+                    type="button"
+                    onClick={() => setQ('')}
+                    aria-label="Limpiar búsqueda"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -988,24 +1005,32 @@ export function ConsultaLaboratoriosPanel({
           </div>
 
           {/* LUPA QUE BUSCA MIENTRAS SE ESCRIBE EN LA LISTA */}
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative w-full sm:w-72">
+            <Search className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar analítica o valor..."
-              className="w-full pl-8 pr-7 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-teal-500 outline-none"
+              placeholder="Buscar laboratorio o valor..."
+              className="w-full pl-8 pr-20 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:bg-white focus:ring-2 focus:ring-teal-500 outline-none"
             />
-            {busqueda && (
-              <button
-                type="button"
-                onClick={() => setBusqueda('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+              {hayBusqueda && (
+                <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 px-1.5 py-0.5 rounded tabular-nums">
+                  {filtrados.length}/{reports.length}
+                </span>
+              )}
+              {busqueda && (
+                <button
+                  type="button"
+                  onClick={() => setBusqueda('')}
+                  aria-label="Limpiar búsqueda"
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

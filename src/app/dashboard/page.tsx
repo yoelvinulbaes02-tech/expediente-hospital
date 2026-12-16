@@ -939,6 +939,7 @@ export default async function DashboardPage({
         admittingDoctor: ep.admittingDoctor,
         attendingDoctor: ep.attendingDoctor,
       })),
+      sinR4: esModoMedicinaInterna,
     })
 
     const emailsResolver = new Set<string>()
@@ -964,7 +965,7 @@ export default async function DashboardPage({
 
     teamData = {
       ma: residency.teamMa ?? '',
-      r4: residency.teamR4 ?? '',
+      r4: esModoMedicinaInterna ? '' : (residency.teamR4 ?? ''),
       r3: residency.teamR3 ?? '',
       r2: residency.teamR2 ?? '',
       r1: residency.teamR1 ?? '',

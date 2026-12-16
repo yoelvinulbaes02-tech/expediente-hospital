@@ -413,6 +413,7 @@ export function ListaPacientes({
           team={teamData}
           sugerenciaAuto={sugerenciaAutoTeam}
           puedeEditar={puedeEditarServicio}
+          ocultarR4={esMedicinaInterna}
           servicioLabel={
             esOrtopedia
               ? 'Ortopedia y Traumatología'

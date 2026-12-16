@@ -19,11 +19,13 @@ export function TeamServicioCard({
   sugerenciaAuto,
   puedeEditar,
   servicioLabel,
+  ocultarR4 = false,
 }: {
   team: TeamServicioData
   sugerenciaAuto: { ma: string; r4: string; r3: string; r2: string; r1: string }
   puedeEditar: boolean
   servicioLabel?: string
+  ocultarR4?: boolean
 }) {
   const router = useRouter()
   const [editando, setEditando] = useState(false)
@@ -31,11 +33,15 @@ export function TeamServicioCard({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [valores, setValores] = useState({
     ma: team.ma,
-    r4: team.r4,
+    r4: ocultarR4 ? '' : team.r4,
     r3: team.r3,
     r2: team.r2,
     r1: team.r1,
   })
+
+  const rolesVisibles = ocultarR4
+    ? ROLES_TEAM.filter((item) => item.key !== 'r4')
+    : ROLES_TEAM
 
   const activarAutomatico = () => {
     setErrorMsg(null)
@@ -50,7 +56,7 @@ export function TeamServicioCard({
       if (res.data) {
         setValores({
           ma: res.data.ma,
-          r4: res.data.r4,
+          r4: ocultarR4 ? '' : res.data.r4,
           r3: res.data.r3,
           r2: res.data.r2,
           r1: res.data.r1,
@@ -67,7 +73,7 @@ export function TeamServicioCard({
     const fd = new FormData()
     fd.set('modo', 'manual')
     fd.set('teamMa', valores.ma)
-    fd.set('teamR4', valores.r4)
+    fd.set('teamR4', ocultarR4 ? '' : valores.r4)
     fd.set('teamR3', valores.r3)
     fd.set('teamR2', valores.r2)
     fd.set('teamR1', valores.r1)
@@ -86,7 +92,7 @@ export function TeamServicioCard({
   const rellenarConSugerencia = () => {
     setValores({
       ma: sugerenciaAuto.ma || valores.ma,
-      r4: sugerenciaAuto.r4 || valores.r4,
+      r4: ocultarR4 ? '' : (sugerenciaAuto.r4 || valores.r4),
       r3: sugerenciaAuto.r3 || valores.r3,
       r2: sugerenciaAuto.r2 || valores.r2,
       r1: sugerenciaAuto.r1 || valores.r1,
@@ -94,6 +100,9 @@ export function TeamServicioCard({
   }
 
   const mostrados = team.autoMode ? sugerenciaAuto : valores
+  const gridColsClass = ocultarR4
+    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3'
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3'
 
   return (
     <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 sm:p-5 mb-6">
@@ -143,7 +152,10 @@ export function TeamServicioCard({
               disabled={isPending}
               onClick={() => {
                 if (!editando && team.autoMode) {
-                  setValores({ ...sugerenciaAuto })
+                  setValores({
+                    ...sugerenciaAuto,
+                    r4: ocultarR4 ? '' : sugerenciaAuto.r4,
+                  })
                 }
                 setEditando((v) => !v)
               }}
@@ -163,8 +175,8 @@ export function TeamServicioCard({
       )}
 
       {!editando ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {ROLES_TEAM.map((item) => {
+        <div className={gridColsClass}>
+          {rolesVisibles.map((item) => {
             const nombre = mostrados[item.key]?.trim()
             return (
               <div
@@ -191,8 +203,8 @@ export function TeamServicioCard({
         </div>
       ) : (
         <form onSubmit={guardarManual} className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {ROLES_TEAM.map((item) => (
+          <div className={gridColsClass}>
+            {rolesVisibles.map((item) => (
               <div key={item.key}>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                   {item.label}{' '}

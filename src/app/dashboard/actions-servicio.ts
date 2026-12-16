@@ -65,6 +65,7 @@ export async function guardarTeamServicio(formData: FormData): Promise<{
   const residency = ctx.residency!
 
   const modo = String(formData.get('modo') ?? 'manual').trim()
+  const sinR4 = ctx.interfaceMode === 'MEDICINA_INTERNA'
 
   if (modo === 'auto') {
     const [usuarios, episodios] = await Promise.all([
@@ -85,13 +86,13 @@ export async function guardarTeamServicio(formData: FormData): Promise<{
       }),
     ])
 
-    const sugerido = resolverTeamAutomatico({ usuarios, episodios })
+    const sugerido = resolverTeamAutomatico({ usuarios, episodios, sinR4 })
 
     await prisma.residency.update({
       where: { id: residency.id },
       data: {
         teamMa: sugerido.ma || null,
-        teamR4: sugerido.r4 || null,
+        teamR4: sinR4 ? null : (sugerido.r4 || null),
         teamR3: sugerido.r3 || null,
         teamR2: sugerido.r2 || null,
         teamR1: sugerido.r1 || null,
@@ -119,7 +120,7 @@ export async function guardarTeamServicio(formData: FormData): Promise<{
   }
 
   const ma = String(formData.get('teamMa') ?? '').trim()
-  const r4 = String(formData.get('teamR4') ?? '').trim()
+  const r4 = sinR4 ? '' : String(formData.get('teamR4') ?? '').trim()
   const r3 = String(formData.get('teamR3') ?? '').trim()
   const r2 = String(formData.get('teamR2') ?? '').trim()
   const r1 = String(formData.get('teamR1') ?? '').trim()

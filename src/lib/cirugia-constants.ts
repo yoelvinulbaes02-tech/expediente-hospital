@@ -100,13 +100,15 @@ export type TeamServicioData = {
 export function resolverTeamAutomatico({
   usuarios,
   episodios,
+  sinR4 = false,
 }: {
   usuarios: { fullName: string; role: string }[]
   episodios: { admittingDoctor: string | null; attendingDoctor: string | null }[]
+  sinR4?: boolean
 }): { ma: string; r4: string; r3: string; r2: string; r1: string } {
   const detectarNivel = (texto: string): 'MA' | 'R4' | 'R3' | 'R2' | 'R1' | null => {
     const t = texto.toUpperCase()
-    if (/\bR4\b|\(R4\)/.test(t)) return 'R4'
+    if (!sinR4 && /\bR4\b|\(R4\)/.test(t)) return 'R4'
     if (/\bR3\b|\(R3\)/.test(t)) return 'R3'
     if (/\bR2\b|\(R2\)/.test(t)) return 'R2'
     if (/\bR1\b|\(R1\)/.test(t)) return 'R1'
@@ -126,7 +128,7 @@ export function resolverTeamAutomatico({
   for (const u of usuarios) {
     const nivel = detectarNivel(u.fullName)
     if (nivel === 'MA' && !ma) ma = limpiarEtiqueta(u.fullName)
-    else if (nivel === 'R4' && !r4) r4 = limpiarEtiqueta(u.fullName)
+    else if (!sinR4 && nivel === 'R4' && !r4) r4 = limpiarEtiqueta(u.fullName)
     else if (nivel === 'R3' && !r3) r3 = limpiarEtiqueta(u.fullName)
     else if (nivel === 'R2' && !r2) r2 = limpiarEtiqueta(u.fullName)
     else if (nivel === 'R1' && !r1) r1 = limpiarEtiqueta(u.fullName)
@@ -138,7 +140,7 @@ export function resolverTeamAutomatico({
     for (const c of candidatos) {
       const nivel = detectarNivel(c)
       if (nivel === 'MA' && !ma) ma = limpiarEtiqueta(c)
-      else if (nivel === 'R4' && !r4) r4 = limpiarEtiqueta(c)
+      else if (!sinR4 && nivel === 'R4' && !r4) r4 = limpiarEtiqueta(c)
       else if (nivel === 'R3' && !r3) r3 = limpiarEtiqueta(c)
       else if (nivel === 'R2' && !r2) r2 = limpiarEtiqueta(c)
       else if (nivel === 'R1' && !r1) r1 = limpiarEtiqueta(c)
@@ -151,14 +153,14 @@ export function resolverTeamAutomatico({
     if (doc) ma = doc.fullName
   }
 
-  // 4. Si faltan residentes R4..R1, asignar residentes disponibles sin duplicar nombres
+  // 4. Si faltan residentes (R4..R1, o R3..R1 en Medicina Interna), asignar residentes disponibles sin duplicar nombres
   const usados = new Set([ma, r4, r3, r2, r1].filter(Boolean))
   const residentesDisponibles = usuarios
     .filter((u) => u.role === 'RESIDENT' && !usados.has(u.fullName))
     .map((u) => u.fullName)
 
   for (const nombre of residentesDisponibles) {
-    if (!r4) {
+    if (!sinR4 && !r4) {
       r4 = nombre
       usados.add(nombre)
     } else if (!r3) {
@@ -173,7 +175,7 @@ export function resolverTeamAutomatico({
     }
   }
 
-  return { ma, r4, r3, r2, r1 }
+  return { ma, r4: sinR4 ? '' : r4, r3, r2, r1 }
 }
 
 export type DrainageItem = {

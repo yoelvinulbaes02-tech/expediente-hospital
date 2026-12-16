@@ -1,7 +1,15 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { AlertTriangle, Highlighter } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ChevronDown,
+  Highlighter,
+  Pencil,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react'
 import {
   guardarReporteLaboratorio,
   editarReporteLaboratorio,
@@ -93,6 +101,7 @@ const CATALOGO_LAB: Record<string, string[]> = {
     'Citoquímico de Líquido Biológico',
   ],
   'VI- QUÍMICA SANGUÍNEA': [
+    'Química',
     'Creatinina',
     'Nitrógeno Ureico (BUN)',
     'Glicemia en Ayunas',
@@ -200,6 +209,186 @@ function fmtFechaHora(d: Date | string): string {
   })
 }
 
+function SearchableAnaliticaDropdown({
+  value,
+  placeholder = 'Buscar o seleccionar analítica...',
+  onSelect,
+}: {
+  value: string
+  placeholder?: string
+  onSelect: (testName: string, category: string, customInitial?: string) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [q, setQ] = useState('')
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setAbierto(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [])
+
+  const labelActual =
+    value === 'OTRO'
+      ? 'Otra analítica no listada...'
+      : value === 'OTRO_CULTIVO'
+        ? 'Otro cultivo no listado...'
+        : value || placeholder
+
+  const gruposFiltrados = useMemo(() => {
+    const tokens = normalizar(q).split(/\s+/).filter(Boolean)
+    const salida: Array<{ grupo: string; categoriaLimpia: string; items: string[] }> = []
+    for (const [grupo, items] of Object.entries(CATALOGO_LAB)) {
+      const cat = grupo.replace(/^[IVXLC]+-\s*/, '')
+      const matches = items.filter((item) => {
+        if (tokens.length === 0) return true
+        const hay = normalizar(`${item} ${cat}`)
+        return tokens.every((t) => hay.includes(t))
+      })
+      if (matches.length > 0) {
+        salida.push({ grupo, categoriaLimpia: cat, items: matches })
+      }
+    }
+    return salida
+  }, [q])
+
+  const totalCoincidencias = useMemo(
+    () => gruposFiltrados.reduce((acc, g) => acc + g.items.length, 0),
+    [gruposFiltrados]
+  )
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setAbierto((v) => !v)}
+        className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-900 flex items-center justify-between gap-2 text-left cursor-pointer focus:ring-2 focus:ring-teal-500 outline-none"
+      >
+        <span className="inline-flex items-center gap-1.5 min-w-0">
+          <Search className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+          <span className={`truncate ${value ? 'font-semibold text-slate-900' : 'text-slate-400'}`}>
+            {labelActual}
+          </span>
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+            abierto ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {abierto && (
+        <div className="absolute left-0 right-0 mt-1 bg-white border border-slate-300 rounded-xl shadow-xl z-40 overflow-hidden">
+          <div className="p-2 border-b border-slate-200 bg-slate-50">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-teal-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                autoFocus
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar laboratorio letra por letra..."
+                className="w-full pl-8 pr-16 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-900 outline-none focus:ring-2 focus:ring-teal-500"
+              />
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                {q.trim().length > 0 && (
+                  <span className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded tabular-nums">
+                    {totalCoincidencias}
+                  </span>
+                )}
+                {q && (
+                  <button
+                    type="button"
+                    onClick={() => setQ('')}
+                    aria-label="Limpiar búsqueda"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
+            {gruposFiltrados.map(({ grupo, categoriaLimpia, items }) => (
+              <div key={grupo} className="py-1">
+                <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-50">
+                  {grupo}
+                </p>
+                {items.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => {
+                      onSelect(item, categoriaLimpia)
+                      setAbierto(false)
+                      setQ('')
+                    }}
+                    className={`w-full text-left px-3 py-1.5 text-xs hover:bg-teal-50 cursor-pointer transition-colors ${
+                      value === item ? 'bg-teal-50 font-bold text-teal-800' : 'text-slate-800'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+            ))}
+
+            {gruposFiltrados.length === 0 && (
+              <p className="px-3 py-3 text-xs text-slate-400 italic text-center">
+                No hay coincidencias para &ldquo;{q}&rdquo;.
+              </p>
+            )}
+
+            <div className="p-1.5 bg-slate-50 space-y-1">
+              {q.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelect('OTRO', 'OTRAS ANALÍTICAS', q.trim())
+                    setAbierto(false)
+                    setQ('')
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-md text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 cursor-pointer"
+                >
+                  + Registrar &ldquo;{q.trim()}&rdquo; como otra analítica
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect('OTRO_CULTIVO', 'CULTIVOS Y BACTERIOLOGÍA')
+                  setAbierto(false)
+                  setQ('')
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-md text-xs font-semibold text-teal-800 hover:bg-teal-100/70 cursor-pointer"
+              >
+                + Otro cultivo no listado...
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect('OTRO', 'OTRAS ANALÍTICAS')
+                  setAbierto(false)
+                  setQ('')
+                }}
+                className="w-full text-left px-2.5 py-1.5 rounded-md text-xs font-semibold text-blue-700 hover:bg-blue-50 cursor-pointer"
+              >
+                + Otra analítica no listada...
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ReportesLaboratorio({
   episodeId,
   reportes,
@@ -222,7 +411,9 @@ export function ReportesLaboratorio({
 
   const [formAbierto, setFormAbierto] = useState(false)
   const [analiticaElegida, setAnaliticaElegida] = useState('')
+  const [customTest, setCustomTest] = useState('')
   const [categoriaElegida, setCategoriaElegida] = useState('HEMATOLOGÍA')
+  const [formError, setFormError] = useState<string | null>(null)
 
   // Estado para edición y eliminación
   const [reporteEditando, setReporteEditando] = useState<ReporteLab | null>(null)
@@ -243,24 +434,6 @@ export function ReportesLaboratorio({
     setAbiertos(nuevo)
   }
 
-  function handleSelect(e: React.ChangeEvent<HTMLSelectElement>) {
-    const val = e.target.value
-    setAnaliticaElegida(val)
-    if (val === 'OTRO_CULTIVO') {
-      setCategoriaElegida('CULTIVOS Y BACTERIOLOGÍA')
-      return
-    }
-    if (val === 'OTRO') {
-      setCategoriaElegida('OTRAS ANALÍTICAS')
-      return
-    }
-    const opt = e.target.selectedOptions[0]
-    const optgroup = opt?.parentElement as HTMLOptGroupElement | null
-    if (optgroup?.label) {
-      setCategoriaElegida(optgroup.label.replace(/^[IVXLC]+-\s*/, ''))
-    }
-  }
-
   function abrirEdicion(rep: ReporteLab) {
     const estaEnCatalogo = TODAS_LAS_ANALITICAS.includes(rep.testName)
     setReporteEditando(rep)
@@ -271,24 +444,6 @@ export function ReportesLaboratorio({
     } else {
       setEditAnalitica(normalizarCat(rep.category) === 'CULTIVOS Y BACTERIOLOGÍA' ? 'OTRO_CULTIVO' : 'OTRO')
       setEditCustomTest(rep.testName)
-    }
-  }
-
-  function handleSelectEdit(e: React.ChangeEvent<HTMLSelectElement>) {
-    const val = e.target.value
-    setEditAnalitica(val)
-    if (val === 'OTRO_CULTIVO') {
-      setEditCategoria('CULTIVOS Y BACTERIOLOGÍA')
-      return
-    }
-    if (val === 'OTRO') {
-      setEditCategoria('OTRAS ANALÍTICAS')
-      return
-    }
-    const opt = e.target.selectedOptions[0]
-    const optgroup = opt?.parentElement as HTMLOptGroupElement | null
-    if (optgroup?.label) {
-      setEditCategoria(optgroup.label.replace(/^[IVXLC]+-\s*/, ''))
     }
   }
 
@@ -382,24 +537,33 @@ export function ReportesLaboratorio({
           )}
         </div>
 
-        {/* LUPA Y BUSCADOR INSENSIBLE A TILDES Y MAYÚSCULAS */}
-        <div className="relative w-full sm:w-64">
+        {/* LUPA DINÁMICA QUE BUSCA MIENTRAS SE ESCRIBE */}
+        <div className="relative w-full sm:w-72">
+          <Search className="w-3.5 h-3.5 text-teal-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="🔍 Buscar analítica o valor..."
-            className="w-full px-3 py-1.5 pr-8 border border-slate-300 rounded-lg text-xs bg-slate-50 text-slate-900 focus:bg-white focus:ring-2 focus:ring-teal-500 outline-none"
+            placeholder="Buscar laboratorio o valor..."
+            className="w-full pl-8 pr-20 py-1.5 border border-slate-300 rounded-lg text-xs bg-slate-50 text-slate-900 focus:bg-white focus:ring-2 focus:ring-teal-500 outline-none"
           />
-          {busqueda && (
-            <button
-              type="button"
-              onClick={() => setBusqueda('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
-            >
-              ✕
-            </button>
-          )}
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+            {hayBusqueda && (
+              <span className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded tabular-nums">
+                {filtrados.length}/{reportes.length}
+              </span>
+            )}
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda('')}
+                aria-label="Limpiar búsqueda"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -551,7 +715,7 @@ export function ReportesLaboratorio({
                                   title="Editar reporte de laboratorio"
                                   className="px-1.5 py-1 rounded border border-blue-200 text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                                 >
-                                  ✏️
+                                  <Pencil className="w-3.5 h-3.5" />
                                 </button>
                                 <button
                                   type="button"
@@ -559,7 +723,7 @@ export function ReportesLaboratorio({
                                   title="Eliminar reporte de laboratorio"
                                   className="px-1.5 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                                 >
-                                  🗑️
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             )}
@@ -605,44 +769,43 @@ export function ReportesLaboratorio({
 
               <form
                 action={async (formData) => {
+                  if (!analiticaElegida.trim()) {
+                    setFormError('Selecciona una analítica del listado con el buscador.')
+                    return
+                  }
+                  setFormError(null)
                   await guardarReporteLaboratorio(formData)
                   setFormAbierto(false)
                   setAnaliticaElegida('')
+                  setCustomTest('')
                 }}
                 className="space-y-3"
               >
                 <input type="hidden" name="episodeId" value={episodeId} />
+                <input type="hidden" name="testName" value={analiticaElegida} />
                 {!esOtroNuevo && <input type="hidden" name="category" value={categoriaElegida} />}
+
+                {formError && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 font-medium">
+                    {formError}
+                  </p>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                       Seleccionar Analítica / Examen *
                     </label>
-                    <select
-                      name="testName"
-                      required
+                    <SearchableAnaliticaDropdown
                       value={analiticaElegida}
-                      onChange={handleSelect}
-                      className="w-full px-2.5 py-1.5 border rounded-lg text-xs bg-white text-slate-900 focus:ring-2 focus:ring-teal-500 outline-none"
-                    >
-                      <option value="">Seleccione un análisis...</option>
-                      {Object.entries(CATALOGO_LAB).map(([grupo, items]) => (
-                        <optgroup key={grupo} label={grupo}>
-                          {items.map((item) => (
-                            <option key={item} value={item}>
-                              {item}
-                            </option>
-                          ))}
-                          {grupo === 'III- CULTIVOS Y BACTERIOLOGÍA' && (
-                            <option value="OTRO_CULTIVO">Otro cultivo no listado...</option>
-                          )}
-                        </optgroup>
-                      ))}
-                      <optgroup label="OTRA">
-                        <option value="OTRO">Otra analítica no listada...</option>
-                      </optgroup>
-                    </select>
+                      onSelect={(name, cat, customInitial) => {
+                        setAnaliticaElegida(name)
+                        setCategoriaElegida(cat)
+                        if (customInitial !== undefined) setCustomTest(customInitial)
+                        else if (name !== 'OTRO' && name !== 'OTRO_CULTIVO') setCustomTest('')
+                        setFormError(null)
+                      }}
+                    />
                   </div>
 
                   <div>
@@ -652,7 +815,7 @@ export function ReportesLaboratorio({
                     <input
                       name="sampleDate"
                       type="date"
-                      className="w-full px-2.5 py-1.5 border rounded-lg text-xs bg-white text-slate-900"
+                      className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-900"
                     />
                   </div>
                 </div>
@@ -668,12 +831,14 @@ export function ReportesLaboratorio({
                       <input
                         name="customTest"
                         required
+                        value={customTest}
+                        onChange={(e) => setCustomTest(e.target.value)}
                         placeholder={
                           analiticaElegida === 'OTRO_CULTIVO'
                             ? 'Ej. Cultivo de punta de catéter, Líquido pleural...'
                             : 'Ej. Procalcitonina, Dímero D...'
                         }
-                        className="w-full px-2.5 py-1.5 border rounded-lg text-xs bg-white text-slate-900"
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-900"
                       />
                     </div>
                     <div>
@@ -684,7 +849,7 @@ export function ReportesLaboratorio({
                         name="category"
                         value={categoriaElegida}
                         onChange={(e) => setCategoriaElegida(e.target.value)}
-                        className="w-full px-2.5 py-1.5 border rounded-lg text-xs bg-white text-slate-900"
+                        className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-900"
                       >
                         {GRUPOS_LAB.map((g) => (
                           <option key={g.id} value={g.id}>
@@ -765,35 +930,21 @@ export function ReportesLaboratorio({
             >
               <input type="hidden" name="episodeId" value={episodeId} />
               <input type="hidden" name="reportId" value={reporteEditando.id} />
+              <input type="hidden" name="testName" value={editAnalitica} />
               {!esOtroEdit && <input type="hidden" name="category" value={editCategoria} />}
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                   Analítica / Examen *
                 </label>
-                <select
-                  name="testName"
-                  required
+                <SearchableAnaliticaDropdown
                   value={editAnalitica}
-                  onChange={handleSelectEdit}
-                  className="w-full px-2.5 py-1.5 border rounded-lg text-xs bg-white text-slate-900"
-                >
-                  {Object.entries(CATALOGO_LAB).map(([grupo, items]) => (
-                    <optgroup key={grupo} label={grupo}>
-                      {items.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                      {grupo === 'III- CULTIVOS Y BACTERIOLOGÍA' && (
-                        <option value="OTRO_CULTIVO">Otro cultivo no listado...</option>
-                      )}
-                    </optgroup>
-                  ))}
-                  <optgroup label="OTRA">
-                    <option value="OTRO">Otra analítica no listada...</option>
-                  </optgroup>
-                </select>
+                  onSelect={(name, cat, customInitial) => {
+                    setEditAnalitica(name)
+                    setEditCategoria(cat)
+                    if (customInitial !== undefined) setEditCustomTest(customInitial)
+                  }}
+                />
               </div>
 
               {esOtroEdit && (
