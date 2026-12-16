@@ -1,7 +1,6 @@
 'use server'
 
 import { prisma } from '@/lib/prisma'
-import { obtenerSesionSegura } from '@/auth'
 import { logAudit } from '@/lib/audit'
 import { calcularPermisos, ROLES_CLINICOS, ROLES_MEDICOS } from '@/lib/permisos'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
@@ -114,23 +113,14 @@ export async function entregarLote(formData: FormData): Promise<ResultadoLote> {
 export async function completarTareaDesdeDashboard(
   taskId: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const session = await obtenerSesionSegura()
-  const user = session?.user
-  if (!user?.id) {
+  const ctx = await obtenerContextoResidencia()
+  if (!ctx || !ctx.user?.id) {
     return { ok: false, error: 'Tu sesión venció. Vuelve a iniciar sesión.' }
   }
+  const usuarioDb = ctx.user
+  const user = { id: usuarioDb.id, email: usuarioDb.email }
 
-  const usuarioDb = await prisma.user.findUnique({
-    where: { id: user.id },
-    select: {
-      role: true,
-      email: true,
-      residencyId: true,
-      isActive: true,
-      mustChangePassword: true,
-    },
-  })
-  if (!usuarioDb?.isActive) {
+  if (!usuarioDb.isActive) {
     return { ok: false, error: 'Tu usuario está inactivo.' }
   }
   if (usuarioDb.mustChangePassword) {
@@ -155,18 +145,19 @@ export async function completarTareaDesdeDashboard(
     return { ok: false, error: 'La tarea no existe.' }
   }
 
+  const activeResidencyId = ctx.residency?.id ?? usuarioDb.residencyId
   if (role !== 'SUPERADMIN') {
     if (
-      !usuarioDb.residencyId ||
+      !activeResidencyId ||
       !tarea.episode.residencyId ||
-      tarea.episode.residencyId !== usuarioDb.residencyId
+      tarea.episode.residencyId !== activeResidencyId
     ) {
       return { ok: false, error: 'No tienes acceso a este expediente.' }
     }
   }
 
   const checkSuscripcion = await verificarEscrituraResidencia(
-    tarea.episode.residencyId ?? usuarioDb.residencyId
+    tarea.episode.residencyId ?? activeResidencyId
   )
   if (!checkSuscripcion.ok) {
     return { ok: false, error: checkSuscripcion.error }

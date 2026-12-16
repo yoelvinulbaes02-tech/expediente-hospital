@@ -21,6 +21,11 @@ import {
   CARDIOLOGIA_DEMO_PASSWORD,
   asegurarResidenciaCardiologiaDemo,
 } from '@/lib/cardiologia-bootstrap'
+import {
+  MODELO_DEMO_EMAIL,
+  MODELO_DEMO_PASSWORD,
+  asegurarModeloPresentacionDemo,
+} from '@/lib/modelo-demo-bootstrap'
 
 const VENTANA_BLOQUEO_MS = 15 * 60 * 1000
 const MAX_INTENTOS_POR_IP = 20
@@ -131,6 +136,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           String(credentials.password) === CARDIOLOGIA_DEMO_PASSWORD
         ) {
           const inicializado = await asegurarResidenciaCardiologiaDemo()
+          if (inicializado) {
+            user = await prisma.user.findFirst({
+              where: { email: { equals: emailInput, mode: 'insensitive' } },
+            })
+          }
+        }
+
+        if (
+          !user &&
+          emailInput === MODELO_DEMO_EMAIL &&
+          String(credentials.password) === MODELO_DEMO_PASSWORD
+        ) {
+          const inicializado = await asegurarModeloPresentacionDemo()
           if (inicializado) {
             user = await prisma.user.findFirst({
               where: { email: { equals: emailInput, mode: 'insensitive' } },

@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { auth } from '@/auth'
 import { obtenerContextoResidencia } from '@/lib/tenant'
+import { listarResidenciasModeloDemo } from '@/lib/modelo-demo-bootstrap'
+import { ModeloDemoSwitcher } from '@/components/ModeloDemoSwitcher'
 import { SessionTimeout } from '@/components/SessionTimeout'
 
 const PREFIJOS_COOKIE_SESION = [
@@ -39,9 +41,19 @@ export default async function DashboardLayout({
     redirect('/login')
   }
 
+  const modeloInterfaces = ctx.esModeloDemo
+    ? await listarResidenciasModeloDemo()
+    : []
+
   return (
     <>
       <SessionTimeout />
+      {ctx.esModeloDemo && ctx.residency && (
+        <ModeloDemoSwitcher
+          interfaces={modeloInterfaces}
+          activeResidencyId={ctx.residency.id}
+        />
+      )}
       {children}
     </>
   )

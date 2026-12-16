@@ -1,6 +1,5 @@
-import { obtenerSesionSegura } from '@/auth'
 import { prisma } from '@/lib/prisma'
-import { verificarEscrituraResidencia } from '@/lib/tenant'
+import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
 import { redirect } from 'next/navigation'
 
 // TIPADO COMO readonly string[] PARA PERMITIR VALIDACIONES DE ROLES (INCLUYENDO ADMIN Y STRINGS)
@@ -62,52 +61,41 @@ export async function exigirPermiso(
   episodeId: string,
   accion: 'registrar' | 'editar' | 'tareas' | 'alta' | 'tomar' | string
 ) {
-  const session = await obtenerSesionSegura()
-  if (!session?.user?.id) redirect('/login')
+  const ctx = await obtenerContextoResidencia()
+  if (!ctx?.user) redirect('/login')
 
-  const userId = session.user.id
-
-  const [usuarioDb, episode] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        role: true,
-        email: true,
-        fullName: true,
-        residencyId: true,
-        isActive: true,
-        mustChangePassword: true,
-      },
-    }),
-    prisma.episode.findUnique({
-      where: { id: episodeId },
-      select: {
-        id: true,
-        patientId: true,
-        status: true,
-        responsibleId: true,
-        serviceType: true,
-        residencyId: true,
-      },
-    }),
-  ])
-
-  if (!usuarioDb?.isActive) redirect('/login')
+  const usuarioDb = ctx.user
+  if (!usuarioDb.isActive) redirect('/login')
   if (usuarioDb.mustChangePassword) redirect('/dashboard/perfil?force=true')
+
+  const episode = await prisma.episode.findUnique({
+    where: { id: episodeId },
+    select: {
+      id: true,
+      patientId: true,
+      status: true,
+      responsibleId: true,
+      serviceType: true,
+      residencyId: true,
+    },
+  })
+
   if (!episode) redirect('/dashboard')
 
+  const userId = usuarioDb.id
   const role = String(usuarioDb.role)
   const email = usuarioDb.email
   const nombre = usuarioDb.fullName || email
+  const activeResidencyId = ctx.residency?.id ?? usuarioDb.residencyId
 
   if (role !== 'SUPERADMIN') {
-    if (!usuarioDb.residencyId || !episode.residencyId || episode.residencyId !== usuarioDb.residencyId) {
+    if (!activeResidencyId || !episode.residencyId || episode.residencyId !== activeResidencyId) {
       redirect('/dashboard')
     }
   }
 
   const checkSuscripcion = await verificarEscrituraResidencia(
-    episode.residencyId ?? usuarioDb.residencyId,
+    episode.residencyId ?? activeResidencyId,
     userId
   )
   if (!checkSuscripcion.ok) {

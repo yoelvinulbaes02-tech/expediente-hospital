@@ -1,6 +1,14 @@
+import { cookies } from 'next/headers'
 import { obtenerSesionSegura } from '@/auth'
 import { prisma } from '@/lib/prisma'
 import { asegurarEnumPsiquiatria, esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import {
+  MODELO_DEMO_COOKIE_NAME,
+  asegurarModeloPresentacionDemo,
+  esResidenciaModeloDemo,
+  esUsuarioModeloDemo,
+  verificarResidenciaModeloCookie,
+} from '@/lib/modelo-demo-bootstrap'
 import type { BillingMode, InterfaceMode, PlanStatus, Prisma, Residency, User } from '@/generated/prisma'
 
 const DIAS_GRACIA = 5
@@ -22,6 +30,7 @@ export type ContextoResidencia = {
   suscripcion: EstadoSuscripcion | null
   esSuperAdmin: boolean
   interfaceMode: InterfaceMode
+  esModeloDemo?: boolean
 }
 
 export function evaluarPlanEstado({
@@ -403,7 +412,39 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
     }
   }
 
+  const esModelo = esUsuarioModeloDemo(user.email)
   let residency = user.residency
+
+  if (esModelo) {
+    let cookieRaw: string | undefined
+    try {
+      const cookieStore = await cookies()
+      cookieRaw = cookieStore.get(MODELO_DEMO_COOKIE_NAME)?.value
+    } catch {
+      cookieRaw = undefined
+    }
+
+    const cookieResidencyId = verificarResidenciaModeloCookie(cookieRaw)
+    if (cookieResidencyId) {
+      const targetResidency = await prisma.residency
+        .findUnique({ where: { id: cookieResidencyId } })
+        .catch(() => null)
+      if (targetResidency && esResidenciaModeloDemo(targetResidency.slug)) {
+        residency = targetResidency
+      }
+    }
+
+    if (!residency || !esResidenciaModeloDemo(residency.slug)) {
+      await asegurarModeloPresentacionDemo()
+      const defaultModelo = await prisma.residency
+        .findUnique({ where: { slug: 'modelo-demo-nefrologia' } })
+        .catch(() => null)
+      if (defaultModelo) {
+        residency = defaultModelo
+      }
+    }
+  }
+
   if (!residency) {
     residency = await asegurarResidenciaPrincipal()
     await prisma.user.update({
@@ -420,6 +461,7 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
     suscripcion: evaluarSuscripcion(residency, user),
     esSuperAdmin: false,
     interfaceMode: residency.interfaceMode,
+    esModeloDemo: esModelo,
   }
 }
 

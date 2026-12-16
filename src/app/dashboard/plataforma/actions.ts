@@ -16,6 +16,7 @@ import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
 import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import { asegurarModeloPresentacionDemo } from '@/lib/modelo-demo-bootstrap'
 import {
   DEFAULT_PLATFORM_THEME,
   sanitizarTemaPlataforma,
@@ -936,3 +937,32 @@ export async function restaurarTemaOriginalAction(): Promise<{
     }
   }
 }
+
+export async function sincronizarModeloDemoAction(): Promise<void> {
+  const superAdmin = await exigirSuperAdmin()
+  const ok = await asegurarModeloPresentacionDemo({ forceResync: true })
+
+  await logAudit({
+    actorId: superAdmin.id,
+    actorRole: 'SUPERADMIN',
+    action: 'update',
+    entity: 'modelo_presentacion_demo',
+    entityId: 'modelo-demo-group',
+    newValue: { ok },
+    reason: 'Verificación y sincronización manual del Modelo Único de Presentación para compradores',
+  })
+
+  revalidatePath('/dashboard/plataforma')
+  revalidatePath('/dashboard')
+
+  redirect(
+    ok
+      ? '/dashboard/plataforma?ok=' +
+          encodeURIComponent(
+            'Modelo Único de Presentación verificado y sincronizado (11 interfaces listas sin alterar las cuentas protegidas).'
+          )
+      : '/dashboard/plataforma?error=' +
+          encodeURIComponent('No se pudo inicializar el Modelo de Presentación.')
+  )
+}
+

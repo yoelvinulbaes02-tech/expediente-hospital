@@ -7,19 +7,28 @@ import {
 } from '@/lib/session-control'
 import { asegurarResidenciaHemodialisisDemo } from '@/lib/hemodialisis-bootstrap'
 import { asegurarResidenciaCardiologiaDemo } from '@/lib/cardiologia-bootstrap'
+import {
+  MODELO_DEMO_EMAIL,
+  MODELO_DEMO_PASSWORD,
+  MODELO_INTERFACES,
+  asegurarModeloPresentacionDemo,
+  esResidenciaModeloDemo,
+} from '@/lib/modelo-demo-bootstrap'
 import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
 import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
+import { SuperAdminImporter } from '@/components/SuperAdminImporter'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { CheckCircle2, ChevronDown, Palette, ShieldAlert } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Layers, Palette, ShieldAlert } from 'lucide-react'
 import {
   actualizarResidencia,
   crearResidenciaConAdmin,
   extenderSuscripcion,
   procesarPagoSuscripcion,
   reiniciarPagosPrueba,
+  sincronizarModeloDemoAction,
 } from './actions'
 
 const NOMBRES_MESES = [
@@ -149,6 +158,9 @@ export default async function PlataformaPage({
       if (!tieneResidenciaCardio) await asegurarResidenciaCardiologiaDemo()
     }
   }
+
+  // Asegurar que las 11 interfaces del Modelo Único de Presentación existan (idempotente y aislado)
+  await asegurarModeloPresentacionDemo().catch(() => false)
 
   const [
     residencias,
@@ -416,6 +428,51 @@ export default async function PlataformaPage({
             </p>
           </div>
         </div>
+
+        {/* MODELO ÚNICO DE PRESENTACIÓN PARA COMPRADORES */}
+        <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <Layers className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Modelo Único de Presentación para Compradores ({MODELO_INTERFACES.length} interfaces unificadas)
+              </h2>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Acceso único con selector en vivo para cambiar entre Nefrología (Nueva), Medicina Interna, Cirugía, Ortopedia, Emergencia, Hematología, Hemodiálisis, Cardiología, Consultas y Psiquiatría sin cerrar sesión. Las cuentas protegidas (Residencia Principal, HRJPP@minterna.com, loydaparedes@psiquiatria.com) y demás demos individuales permanecen intactas.
+            </p>
+            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-700 dark:text-slate-200">
+              <span>
+                Correo único: <strong className="font-mono select-all">{MODELO_DEMO_EMAIL}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Contraseña: <strong className="font-mono select-all">{MODELO_DEMO_PASSWORD}</strong>
+              </span>
+            </div>
+          </div>
+
+          <form action={sincronizarModeloDemoAction} className="shrink-0">
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+            >
+              Verificar / Sincronizar Modelo
+            </button>
+          </form>
+        </section>
+
+        {/* IMPORTADOR CLÍNICO ONEDRIVE + ARCHIVO + MANUAL */}
+        <SuperAdminImporter
+          residencias={residencias.map((r) => ({
+            id: r.id,
+            name: r.name,
+            slug: r.slug,
+            specialty: r.specialty,
+            interfaceMode: r.interfaceMode,
+            isDemoModel: esResidenciaModeloDemo(r.slug),
+          }))}
+        />
 
         {/* ESTUDIO GLOBAL DE COLORES DE LA APP */}
         <SuperAdminThemeStudio initialTheme={temaActual} />
