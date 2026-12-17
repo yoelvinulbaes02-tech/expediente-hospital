@@ -6,6 +6,13 @@ import { useRouter } from 'next/navigation'
 import { Microscope } from 'lucide-react'
 import { BannerAlergias } from '@/components/BannerAlergias'
 import { completarTareaDesdeDashboard, entregarLote } from '@/app/dashboard/actions-lote'
+import {
+  actualizarDptoBaseDashboard,
+  agregarAreaMedicinaInterna,
+  cambiarAreaPacienteMedicinaInterna,
+  eliminarAreaMedicinaInterna,
+  renombrarAreaMedicinaInterna,
+} from '@/app/dashboard/actions-servicio'
 import { TeamServicioCard } from '@/components/TeamServicioCard'
 import { CirugiaResumenPanel, type ResumenCirugiaStats } from '@/components/CirugiaResumenPanel'
 import { CurasPanel, type CuraPacienteItem } from '@/components/CurasPanel'
@@ -24,6 +31,12 @@ import type {
   CardiologiaGuardiaData,
   CardiologiaPaseMeta,
 } from '@/lib/cardiologia-constants'
+import {
+  AREAS_MEDICINA_INTERNA_DEFAULT,
+  DEPARTAMENTOS_BASE_COMUNES,
+  normalizarTextoAreaMI,
+  resolverAreaPacienteMI,
+} from '@/lib/medicina-interna-constants'
 import type { BiopsyRecordItem } from '@/lib/consultas-auth'
 import { renderTextoClinico } from '@/lib/texto-clinico'
 
@@ -198,6 +211,9 @@ export function ListaPacientes({
   hemodialisisItems = [],
   biopsiasRecords = [],
   pacientesCatalogo = [],
+  medicinaInternaAreas = [],
+  medicinaInternaAreaMap = {},
+  areaInicialMI,
   suscripcionBloqueada = false,
   ahoraIso = '',
 }: {
@@ -239,6 +255,9 @@ export function ListaPacientes({
     sex: string
     phone: string | null
   }>
+  medicinaInternaAreas?: string[]
+  medicinaInternaAreaMap?: Record<string, string>
+  areaInicialMI?: string
   suscripcionBloqueada?: boolean
   ahoraIso?: string
 }) {
@@ -270,6 +289,43 @@ export function ListaPacientes({
   const [enviando, setEnviando] = useState(false)
   const [mensaje, setMensaje] = useState<Mensaje | null>(null)
 
+  // ─── ÁREAS DE MEDICINA INTERNA (PROPIOS) ───
+  const [areasMILista, setAreasMILista] = useState<string[]>(() =>
+    medicinaInternaAreas.length > 0 ? medicinaInternaAreas : [...AREAS_MEDICINA_INTERNA_DEFAULT]
+  )
+  const [mapaAreasMI, setMapaAreasMI] = useState<Record<string, string>>(medicinaInternaAreaMap)
+  const [areaMISeleccionada, setAreaMISeleccionada] = useState<string | null>(
+    areaInicialMI ?? null
+  )
+  const [gestionarAreasAbierto, setGestionarAreasAbierto] = useState(false)
+  const [nuevaAreaNombre, setNuevaAreaNombre] = useState('')
+  const [areaEditando, setAreaEditando] = useState<{ anterior: string; nuevo: string } | null>(null)
+  const [guardandoAreaMI, setGuardandoAreaMI] = useState(false)
+  const [cambiarAreaAbiertoId, setCambiarAreaAbiertoId] = useState<string | null>(null)
+  const [areaDestinoByEp, setAreaDestinoByEp] = useState<Record<string, string>>({})
+  const [moviendoAreaEpId, setMoviendoAreaEpId] = useState<string | null>(null)
+
+  // ─── DPTO. DE BASE DESDE VISTA PREVIA ───
+  const [dptoOverrides, setDptoOverrides] = useState<Record<string, string | null>>({})
+  const [dptoBaseEditandoId, setDptoBaseEditandoId] = useState<string | null>(null)
+  const [dptoBaseSeleccionByEp, setDptoBaseSeleccionByEp] = useState<Record<string, string>>({})
+  const [dptoBaseCustomByEp, setDptoBaseCustomByEp] = useState<Record<string, string>>({})
+  const [guardandoDptoBaseId, setGuardandoDptoBaseId] = useState<string | null>(null)
+
+  const [prevAreasProp, setPrevAreasProp] = useState(medicinaInternaAreas)
+  if (prevAreasProp !== medicinaInternaAreas) {
+    setPrevAreasProp(medicinaInternaAreas)
+    if (medicinaInternaAreas.length > 0) {
+      setAreasMILista(medicinaInternaAreas)
+    }
+  }
+
+  const [prevMapaProp, setPrevMapaProp] = useState(medicinaInternaAreaMap)
+  if (prevMapaProp !== medicinaInternaAreaMap) {
+    setPrevMapaProp(medicinaInternaAreaMap)
+    setMapaAreasMI(medicinaInternaAreaMap)
+  }
+
   const activosHemodialisis = useMemo(
     () => hemodialisisItems.filter((i) => i.isActive).length,
     [hemodialisisItems]
@@ -278,6 +334,66 @@ export function ListaPacientes({
     () => biopsiasRecords.filter((b) => b.status === 'agendada').length,
     [biopsiasRecords]
   )
+
+  const propiosMI = useMemo(
+    () =>
+      esMedicinaInterna
+        ? episodes.filter((e) => (e.serviceType ?? 'propio') === 'propio')
+        : [],
+    [episodes, esMedicinaInterna]
+  )
+
+  const conteosPorAreaMI = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const area of areasMILista) {
+      counts[area] = 0
+    }
+    let sinArea = 0
+    for (const ep of propiosMI) {
+      const areaResuelta = resolverAreaPacienteMI(String(ep.id), mapaAreasMI, areasMILista)
+      if (!areaResuelta) {
+        sinArea += 1
+      } else {
+        counts[areaResuelta] = (counts[areaResuelta] ?? 0) + 1
+      }
+    }
+    return { counts, sinArea }
+  }, [propiosMI, mapaAreasMI, areasMILista])
+
+  const areaMIActiva = useMemo(() => {
+    if (!esMedicinaInterna) return ''
+    if (areaMISeleccionada === '__sin_area__' && conteosPorAreaMI.sinArea > 0) {
+      return '__sin_area__'
+    }
+    if (
+      areaMISeleccionada &&
+      areasMILista.some((a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(areaMISeleccionada))
+    ) {
+      return (
+        areasMILista.find(
+          (a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(areaMISeleccionada)
+        ) ?? areasMILista[0] ?? ''
+      )
+    }
+    const totalConArea = Object.values(conteosPorAreaMI.counts).reduce((acc, n) => acc + n, 0)
+    if (totalConArea === 0 && conteosPorAreaMI.sinArea > 0) {
+      return '__sin_area__'
+    }
+    const primeraConPacientes = areasMILista.find((a) => (conteosPorAreaMI.counts[a] ?? 0) > 0)
+    return primeraConPacientes ?? areasMILista[0] ?? ''
+  }, [esMedicinaInterna, areaMISeleccionada, areasMILista, conteosPorAreaMI])
+
+  const seleccionarAreaMI = (nuevaArea: string) => {
+    setAreaMISeleccionada(nuevaArea)
+    setSeleccionados([])
+    setCambiarAreaAbiertoId(null)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('vista')
+      url.searchParams.set('area', nuevaArea)
+      window.history.replaceState(null, '', url.pathname + url.search)
+    }
+  }
 
   const cambiarArea = (
     nuevaArea: 'propio' | 'interconsulta' | 'curas' | 'hemodialisis' | 'biopsias'
@@ -288,14 +404,21 @@ export function ListaPacientes({
       const url = new URL(window.location.href)
       if (nuevaArea === 'interconsulta') {
         url.searchParams.set('vista', 'interconsulta')
+        url.searchParams.delete('area')
       } else if (nuevaArea === 'curas') {
         url.searchParams.set('vista', 'curas')
+        url.searchParams.delete('area')
       } else if (nuevaArea === 'hemodialisis') {
         url.searchParams.set('vista', 'hemodialisis')
+        url.searchParams.delete('area')
       } else if (nuevaArea === 'biopsias') {
         url.searchParams.set('vista', 'biopsias')
+        url.searchParams.delete('area')
       } else {
         url.searchParams.delete('vista')
+        if (esMedicinaInterna && areaMIActiva) {
+          url.searchParams.set('area', areaMIActiva)
+        }
       }
       window.history.replaceState(null, '', url.pathname + url.search)
     }
@@ -307,8 +430,17 @@ export function ListaPacientes({
 
   const episodiosDelArea = useMemo(() => {
     if (esEmergencia) return episodes
-    return episodes.filter((e) => (e.serviceType ?? 'propio') === areaGuardia)
-  }, [episodes, areaGuardia, esEmergencia])
+    const delTipo = episodes.filter((e) => (e.serviceType ?? 'propio') === areaGuardia)
+    if (esMedicinaInterna && areaGuardia === 'propio') {
+      return delTipo.filter((e) => {
+        const areaEp = resolverAreaPacienteMI(String(e.id), mapaAreasMI, areasMILista)
+        if (areaMIActiva === '__sin_area__') return !areaEp
+        if (!areaEp) return false
+        return normalizarTextoAreaMI(areaEp) === normalizarTextoAreaMI(areaMIActiva)
+      })
+    }
+    return delTipo
+  }, [episodes, areaGuardia, esEmergencia, esMedicinaInterna, mapaAreasMI, areasMILista, areaMIActiva])
 
   const totalPropios = useMemo(
     () => episodes.filter((e) => (e.serviceType ?? 'propio') === 'propio').length,
@@ -402,6 +534,186 @@ export function ListaPacientes({
       }
     } finally {
       setMarcandoTareaId(null)
+    }
+  }
+
+  const handleAgregarAreaMI = async () => {
+    const limpio = nuevaAreaNombre.replace(/\s+/g, ' ').trim()
+    if (limpio.length < 2 || guardandoAreaMI) return
+    setGuardandoAreaMI(true)
+    try {
+      const fd = new FormData()
+      fd.set('nombre', limpio)
+      const res = await agregarAreaMedicinaInterna(fd)
+      if (!res.ok) {
+        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo agregar el área.', detalles: [] })
+      } else {
+        const agregada = res.area ?? limpio
+        setAreasMILista((prev) =>
+          prev.some((a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(agregada))
+            ? prev
+            : [...prev, agregada]
+        )
+        setNuevaAreaNombre('')
+        setMensaje({ tipo: 'ok', texto: `Área "${agregada}" agregada correctamente.`, detalles: [] })
+        seleccionarAreaMI(agregada)
+        router.refresh()
+      }
+    } finally {
+      setGuardandoAreaMI(false)
+    }
+  }
+
+  const handleRenombrarAreaMI = async () => {
+    if (!areaEditando || guardandoAreaMI) return
+    const nuevo = areaEditando.nuevo.replace(/\s+/g, ' ').trim()
+    if (nuevo.length < 2) return
+    setGuardandoAreaMI(true)
+    try {
+      const fd = new FormData()
+      fd.set('nombreAnterior', areaEditando.anterior)
+      fd.set('nuevoNombre', nuevo)
+      const res = await renombrarAreaMedicinaInterna(fd)
+      if (!res.ok) {
+        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo modificar el área.', detalles: [] })
+      } else {
+        const anterior = areaEditando.anterior
+        const finalNombre = res.area ?? nuevo
+        setAreasMILista((prev) =>
+          prev.map((a) =>
+            normalizarTextoAreaMI(a) === normalizarTextoAreaMI(anterior) ? finalNombre : a
+          )
+        )
+        setMapaAreasMI((prev) => {
+          const next: Record<string, string> = {}
+          for (const [epId, areaVal] of Object.entries(prev)) {
+            next[epId] =
+              normalizarTextoAreaMI(areaVal) === normalizarTextoAreaMI(anterior)
+                ? finalNombre
+                : areaVal
+          }
+          return next
+        })
+        if (normalizarTextoAreaMI(areaMIActiva) === normalizarTextoAreaMI(anterior)) {
+          seleccionarAreaMI(finalNombre)
+        }
+        setAreaEditando(null)
+        setMensaje({
+          tipo: 'ok',
+          texto: `Área "${anterior}" actualizada a "${finalNombre}".`,
+          detalles: [],
+        })
+        router.refresh()
+      }
+    } finally {
+      setGuardandoAreaMI(false)
+    }
+  }
+
+  const handleEliminarAreaMI = async (nombreArea: string) => {
+    if (guardandoAreaMI) return
+    setGuardandoAreaMI(true)
+    try {
+      const fd = new FormData()
+      fd.set('nombre', nombreArea)
+      const res = await eliminarAreaMedicinaInterna(fd)
+      if (!res.ok) {
+        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo eliminar el área.', detalles: [] })
+      } else {
+        const restantes = areasMILista.filter(
+          (a) => normalizarTextoAreaMI(a) !== normalizarTextoAreaMI(nombreArea)
+        )
+        setAreasMILista(restantes)
+        if (
+          normalizarTextoAreaMI(areaMIActiva) === normalizarTextoAreaMI(nombreArea) &&
+          restantes[0]
+        ) {
+          seleccionarAreaMI(restantes[0])
+        }
+        setMensaje({ tipo: 'ok', texto: `Área "${nombreArea}" eliminada.`, detalles: [] })
+        router.refresh()
+      }
+    } finally {
+      setGuardandoAreaMI(false)
+    }
+  }
+
+  const handleMoverPacienteArea = async (epId: string) => {
+    const destino = areaDestinoByEp[epId] || areasMILista[0] || ''
+    if (!destino || moviendoAreaEpId) return
+    setMoviendoAreaEpId(epId)
+    try {
+      const fd = new FormData()
+      fd.set('episodeId', epId)
+      fd.set('nuevaArea', destino)
+      const res = await cambiarAreaPacienteMedicinaInterna(fd)
+      if (!res.ok) {
+        setMensaje({ tipo: 'error', texto: res.error ?? 'No se pudo cambiar el área.', detalles: [] })
+      } else {
+        const areaFinal = res.area ?? destino
+        setMapaAreasMI((prev) => ({ ...prev, [epId]: areaFinal }))
+        setCambiarAreaAbiertoId(null)
+        setMensaje({
+          tipo: 'ok',
+          texto: `Paciente movido al área "${areaFinal}".`,
+          detalles: [],
+        })
+        router.refresh()
+      }
+    } finally {
+      setMoviendoAreaEpId(null)
+    }
+  }
+
+  const abrirEditorDptoBase = (epId: string, actual?: string | null) => {
+    if (dptoBaseEditandoId === epId) {
+      setDptoBaseEditandoId(null)
+      return
+    }
+    const limpio = (actual ?? '').trim()
+    const esComun = DEPARTAMENTOS_BASE_COMUNES.some((d) => d === limpio)
+    setDptoBaseSeleccionByEp((prev) => ({
+      ...prev,
+      [epId]: limpio ? (esComun ? limpio : 'OTRO') : '',
+    }))
+    setDptoBaseCustomByEp((prev) => ({
+      ...prev,
+      [epId]: limpio && !esComun ? limpio : '',
+    }))
+    setDptoBaseEditandoId(epId)
+  }
+
+  const handleGuardarDptoBase = async (epId: string) => {
+    if (guardandoDptoBaseId) return
+    setGuardandoDptoBaseId(epId)
+    try {
+      const sel = dptoBaseSeleccionByEp[epId] ?? ''
+      const custom = dptoBaseCustomByEp[epId] ?? ''
+      const fd = new FormData()
+      fd.set('episodeId', epId)
+      fd.set('consultingDepartment', sel)
+      fd.set('customConsultingDepartment', custom)
+      const res = await actualizarDptoBaseDashboard(fd)
+      if (!res.ok) {
+        setMensaje({
+          tipo: 'error',
+          texto: res.error ?? 'No se pudo actualizar el departamento de base.',
+          detalles: [],
+        })
+      } else {
+        setDptoOverrides((prev) => ({ ...prev, [epId]: res.consultingDepartment ?? null }))
+        setDptoBaseEditandoId(null)
+        setMensaje({
+          tipo: 'ok',
+          texto: res.consultingDepartment
+            ? `Dpto. de base actualizado a "${res.consultingDepartment}".`
+            : 'Dpto. de base limpiado.',
+          detalles: [],
+        })
+        router.refresh()
+      }
+    } finally {
+      setGuardandoDptoBaseId(null)
     }
   }
 
@@ -551,7 +863,9 @@ export function ListaPacientes({
             href={
               areaGuardia === 'interconsulta'
                 ? '/dashboard/nuevo-paciente?tipo=interconsulta'
-                : '/dashboard/nuevo-paciente'
+                : esMedicinaInterna && areaMIActiva && areaMIActiva !== '__sin_area__'
+                  ? `/dashboard/nuevo-paciente?area=${encodeURIComponent(areaMIActiva)}`
+                  : '/dashboard/nuevo-paciente'
             }
             className={`w-full sm:w-auto px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center text-white transition-colors shadow-sm ${
               areaGuardia === 'interconsulta'
@@ -574,6 +888,200 @@ export function ListaPacientes({
           </Link>
         ) : null}
       </div>
+
+      {/* SELECTOR Y GESTIÓN DE ÁREAS DE MEDICINA INTERNA (SOLO PROPIOS) */}
+      {esMedicinaInterna && areaGuardia === 'propio' && (
+        <div className="mb-6 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                Áreas de ingreso · Medicina Interna (Propios)
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Selecciona un área para ver exclusivamente a los pacientes ingresados en esa área.
+              </p>
+            </div>
+            {(puedeEditarServicio || puedeMarcarTareas) && (
+              <button
+                type="button"
+                onClick={() => setGestionarAreasAbierto((v) => !v)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 hover:bg-slate-100 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+              >
+                {gestionarAreasAbierto ? '▲ Cerrar gestión de áreas' : '⚙️ Agregar o modificar áreas'}
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {areasMILista.map((areaItem) => {
+              const activa = normalizarTextoAreaMI(areaMIActiva) === normalizarTextoAreaMI(areaItem)
+              const count = conteosPorAreaMI.counts[areaItem] ?? 0
+              return (
+                <button
+                  key={areaItem}
+                  type="button"
+                  onClick={() => seleccionarAreaMI(areaItem)}
+                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all flex items-center gap-2 cursor-pointer ${
+                    activa
+                      ? 'bg-sky-600 text-white border-sky-700 shadow-sm'
+                      : 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <span>📍 {areaItem}</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                      activa
+                        ? 'bg-sky-800 text-white'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              )
+            })}
+
+            {conteosPorAreaMI.sinArea > 0 && (
+              <button
+                type="button"
+                onClick={() => seleccionarAreaMI('__sin_area__')}
+                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all flex items-center gap-2 cursor-pointer ${
+                  areaMIActiva === '__sin_area__'
+                    ? 'bg-amber-600 text-white border-amber-700 shadow-sm'
+                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <span>⚠️ Sin área asignada</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                    areaMIActiva === '__sin_area__'
+                      ? 'bg-amber-800 text-white'
+                      : 'bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100'
+                  }`}
+                >
+                  {conteosPorAreaMI.sinArea}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {gestionarAreasAbierto && (puedeEditarServicio || puedeMarcarTareas) && (
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-3 bg-slate-50/70 dark:bg-slate-900/40 p-3 rounded-xl">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={nuevaAreaNombre}
+                  onChange={(e) => setNuevaAreaNombre(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handleAgregarAreaMI()
+                    }
+                  }}
+                  placeholder="Nombre de la nueva área (ej. UCI, Aislamiento, Piso 3)..."
+                  className="flex-1 px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs sm:text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <button
+                  type="button"
+                  disabled={guardandoAreaMI || nuevaAreaNombre.trim().length < 2}
+                  onClick={handleAgregarAreaMI}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  + Agregar área
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Áreas configuradas ({areasMILista.length}) — Modificar o renombrar
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {areasMILista.map((areaItem) => {
+                    const count = conteosPorAreaMI.counts[areaItem] ?? 0
+                    const estaEditando =
+                      areaEditando &&
+                      normalizarTextoAreaMI(areaEditando.anterior) === normalizarTextoAreaMI(areaItem)
+
+                    return (
+                      <div
+                        key={areaItem}
+                        className="flex items-center justify-between gap-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2"
+                      >
+                        {estaEditando ? (
+                          <div className="flex items-center gap-1.5 flex-1">
+                            <input
+                              type="text"
+                              value={areaEditando.nuevo}
+                              onChange={(e) =>
+                                setAreaEditando({ ...areaEditando, nuevo: e.target.value })
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  handleRenombrarAreaMI()
+                                }
+                              }}
+                              className="flex-1 px-2 py-1 border border-sky-400 rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={guardandoAreaMI || areaEditando.nuevo.trim().length < 2}
+                              onClick={handleRenombrarAreaMI}
+                              className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              Guardar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAreaEditando(null)}
+                              className="px-2 py-1 rounded border border-slate-300 text-slate-600 text-[11px] font-semibold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="min-w-0 flex items-center gap-2">
+                              <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {areaItem}
+                              </span>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                ({count} pac.)
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setAreaEditando({ anterior: areaItem, nuevo: areaItem })
+                                }
+                                className="px-2 py-1 rounded border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
+                              >
+                                ✏️ Modificar
+                              </button>
+                              {areasMILista.length > 1 && count === 0 && (
+                                <button
+                                  type="button"
+                                  disabled={guardandoAreaMI}
+                                  onClick={() => handleEliminarAreaMI(areaItem)}
+                                  title="Eliminar área vacía"
+                                  className="px-2 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50 text-[11px] font-semibold cursor-pointer"
+                                >
+                                  🗑️
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* PASE DE VISITA CARDIOLOGÍA */}
       {esCardiologia && (
@@ -690,7 +1198,11 @@ export function ListaPacientes({
                       : '📋 Interconsultas a Cirugía'
                     : esMedicinaInterna
                       ? areaGuardia === 'propio'
-                        ? '🩺 Sala de Medicina Interna'
+                        ? `🩺 Medicina Interna · ${
+                            areaMIActiva === '__sin_area__'
+                              ? 'Sin área asignada'
+                              : areaMIActiva
+                          }`
                         : '📋 Interconsultas a Medicina Interna'
                       : areaGuardia === 'propio'
                         ? '🏥 Sala de Hospitalización'
@@ -798,6 +1310,15 @@ export function ListaPacientes({
               ? `/dashboard/paciente/${episode.id}?vista=interconsulta`
               : `/dashboard/paciente/${episode.id}`
 
+          const areaPacienteMI =
+            esMedicinaInterna && !esInterconsulta
+              ? resolverAreaPacienteMI(epId, mapaAreasMI, areasMILista)
+              : null
+          const dptoBaseActual =
+            epId in dptoOverrides
+              ? dptoOverrides[epId]
+              : episode.consultingDepartment ?? null
+
           return (
             <div
               key={episode.id}
@@ -831,10 +1352,10 @@ export function ListaPacientes({
                     </p>
                   </div>
 
-                  <div className="shrink-0 text-right">
+                  <div className="shrink-0 text-right flex flex-col items-end gap-1">
                     {esInterconsulta ? (
-                      <span className="bg-purple-100 text-purple-900 border border-purple-200 px-2 py-0.5 rounded-lg text-xs font-bold block mb-1">
-                        {episode.consultingDepartment ?? (esEmergencia ? 'Sala Polivalente' : 'Interconsulta')}
+                      <span className="bg-purple-100 text-purple-900 border border-purple-200 px-2 py-0.5 rounded-lg text-[11px] font-bold">
+                        {esEmergencia ? 'Sala Polivalente' : 'Interconsulta'}
                       </span>
                     ) : null}
                     <span className="bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 px-2.5 py-0.5 rounded-md text-xs font-bold tabular-nums">
@@ -842,8 +1363,81 @@ export function ListaPacientes({
                         ? `Área ${episode.room} - Cama ${episode.bed}`
                         : `Hab. ${episode.room} - Cama ${episode.bed}`}
                     </span>
+
+                    {/* OPCIÓN DPTO DE BASE DEBAJO DE HABITACIÓN Y CAMA EN VISTA PREVIA */}
+                    {puedeMarcarTareas ? (
+                      <button
+                        type="button"
+                        onClick={() => abrirEditorDptoBase(epId, dptoBaseActual)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          dptoBaseActual
+                            ? 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-slate-200'
+                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border-dashed border-slate-300 dark:border-slate-600 hover:bg-slate-100'
+                        }`}
+                        title="Cambiar departamento de base"
+                      >
+                        Dpto de base: {dptoBaseActual || 'Sin asignar'} ✏️
+                      </button>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-600">
+                        Dpto de base: {dptoBaseActual || 'Sin asignar'}
+                      </span>
+                    )}
                   </div>
                 </div>
+
+                {dptoBaseEditandoId === epId && puedeMarcarTareas && (
+                  <div className="mb-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-600 space-y-2">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Seleccionar Dpto de base
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <select
+                        value={dptoBaseSeleccionByEp[epId] ?? ''}
+                        onChange={(e) =>
+                          setDptoBaseSeleccionByEp((prev) => ({ ...prev, [epId]: e.target.value }))
+                        }
+                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                      >
+                        <option value="">Sin asignar</option>
+                        {DEPARTAMENTOS_BASE_COMUNES.map((dpto) => (
+                          <option key={dpto} value={dpto}>
+                            {dpto}
+                          </option>
+                        ))}
+                        <option value="OTRO">Otro departamento...</option>
+                      </select>
+                      {dptoBaseSeleccionByEp[epId] === 'OTRO' && (
+                        <input
+                          type="text"
+                          value={dptoBaseCustomByEp[epId] ?? ''}
+                          onChange={(e) =>
+                            setDptoBaseCustomByEp((prev) => ({ ...prev, [epId]: e.target.value }))
+                          }
+                          placeholder="Escriba el departamento..."
+                          className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDptoBaseEditandoId(null)}
+                        className="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={guardandoDptoBaseId === epId}
+                        onClick={() => handleGuardarDptoBase(epId)}
+                        className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                      >
+                        {guardandoDptoBaseId === epId ? 'Guardando...' : 'Guardar Dpto'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* DATOS DE INGRESO Y DÍAS DE INTERCONSULTA */}
                 {!soloPendientes && (
@@ -1129,6 +1723,78 @@ export function ListaPacientes({
 
                 {!soloPendientes && <BannerAlergias alergias={episode.allergies} />}
 
+                {esMedicinaInterna && !esInterconsulta && (
+                  <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800">
+                        📍 {areaPacienteMI ?? 'Sin área asignada'}
+                      </span>
+                      {puedeMarcarTareas && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (cambiarAreaAbiertoId === epId) {
+                              setCambiarAreaAbiertoId(null)
+                            } else {
+                              const alternativa =
+                                areasMILista.find(
+                                  (a) =>
+                                    normalizarTextoAreaMI(a) !==
+                                    normalizarTextoAreaMI(areaPacienteMI)
+                                ) ??
+                                areasMILista[0] ??
+                                ''
+                              setAreaDestinoByEp((prev) => ({
+                                ...prev,
+                                [epId]: prev[epId] || alternativa,
+                              }))
+                              setCambiarAreaAbiertoId(epId)
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/50 text-sky-800 dark:text-sky-200 border border-sky-300 dark:border-sky-700 text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          ⇄ Cambiar área
+                        </button>
+                      )}
+                    </div>
+
+                    {cambiarAreaAbiertoId === epId && puedeMarcarTareas && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-sky-50/70 dark:bg-sky-950/30 p-2.5 rounded-xl border border-sky-200 dark:border-sky-800">
+                        <select
+                          value={areaDestinoByEp[epId] ?? areasMILista[0] ?? ''}
+                          onChange={(e) =>
+                            setAreaDestinoByEp((prev) => ({ ...prev, [epId]: e.target.value }))
+                          }
+                          className="flex-1 px-2.5 py-1.5 border border-sky-300 dark:border-sky-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold"
+                        >
+                          {areasMILista.map((areaOpt) => (
+                            <option key={areaOpt} value={areaOpt}>
+                              {areaOpt}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={moviendoAreaEpId === epId}
+                            onClick={() => handleMoverPacienteArea(epId)}
+                            className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {moviendoAreaEpId === epId ? 'Moviendo...' : 'Mover'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCambiarAreaAbiertoId(null)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="text-right mt-2">
                   <Link
                     href={hrefExpediente}
@@ -1154,7 +1820,9 @@ export function ListaPacientes({
                       : 'Interconsultas'
                     : esEmergencia
                       ? 'Servicio de emergencia'
-                      : 'Sala'
+                      : esMedicinaInterna && areaMIActiva && areaMIActiva !== '__sin_area__'
+                        ? areaMIActiva
+                        : 'Sala'
                 }.`
               : `No hay ${
                   areaGuardia === 'interconsulta'
@@ -1163,7 +1831,9 @@ export function ListaPacientes({
                       : 'interconsultas registradas'
                     : esEmergencia
                       ? 'pacientes en servicio de emergencia'
-                      : 'pacientes de sala'
+                      : esMedicinaInterna && areaMIActiva && areaMIActiva !== '__sin_area__'
+                        ? `pacientes registrados en ${areaMIActiva}`
+                        : 'pacientes de sala'
                 } en este momento.`}
           </div>
         )}

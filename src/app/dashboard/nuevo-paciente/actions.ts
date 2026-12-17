@@ -4,9 +4,16 @@ import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import { ROLES_CLINICOS } from '@/lib/permisos'
 import {
+  actualizarSurgicalStatsExtraConLock,
   obtenerContextoResidencia,
   verificarEscrituraResidencia,
 } from '@/lib/tenant'
+import {
+  extraerAreasMedicinaInterna,
+  extraerMapaAreasPacientesMI,
+  normalizarTextoAreaMI,
+  resolverAreaCanonicaMI,
+} from '@/lib/medicina-interna-constants'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 
@@ -104,6 +111,25 @@ export async function crearPaciente(
     }
     if (!Number.isNaN(age) && (age < 0 || age > 130)) {
       return { ok: false, error: 'La edad del paciente debe estar entre 0 y 130 años.' }
+    }
+
+    let areaMedicinaInterna: string | null = null
+    if (ctx.interfaceMode === 'MEDICINA_INTERNA' && serviceType === 'propio') {
+      const areasDisponibles = extraerAreasMedicinaInterna(ctx.residency.surgicalStatsExtra)
+      const areaRaw = String(formData.get('inpatientArea') ?? '').trim()
+      const areaCanonica = resolverAreaCanonicaMI(areaRaw, areasDisponibles)
+      const esValida =
+        !!areaCanonica &&
+        areasDisponibles.some(
+          (a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(areaCanonica)
+        )
+      if (!esValida || !areaCanonica) {
+        return {
+          ok: false,
+          error: 'Selecciona el área donde estará ingresado el paciente en Medicina Interna.',
+        }
+      }
+      areaMedicinaInterna = areaCanonica
     }
 
     const selectPacienteLookup = {
@@ -440,6 +466,20 @@ export async function crearPaciente(
       })
     }
 
+    if (areaMedicinaInterna && episodeId) {
+      await actualizarSurgicalStatsExtraConLock(ctx.residency.id, (actualExtra) => {
+        const mapa = extraerMapaAreasPacientesMI(actualExtra)
+        return {
+          patch: {
+            medicinaInternaPacienteArea: {
+              ...mapa,
+              [episodeId]: areaMedicinaInterna,
+            },
+          },
+        }
+      })
+    }
+
     await logAudit({
       actorId: ctx.user.id,
       actorRole: String(ctx.user.role),
@@ -453,6 +493,7 @@ export async function crearPaciente(
         cedula,
         tipoGuardia: serviceType,
         departamento: consultingDepartment,
+        ...(areaMedicinaInterna ? { areaMedicinaInterna } : {}),
         fechaIngreso: admissionDate.toISOString(),
         pesoInicial: initialWeight ? `${initialWeight} ${initialWeightUnit}` : null,
         nombre: `${firstName} ${lastName}`,
@@ -467,7 +508,12 @@ export async function crearPaciente(
     revalidatePath('/dashboard')
     revalidatePath('/dashboard/archivo')
     revalidatePath('/dashboard/nuevo-paciente')
-    destinoRedireccion = ctx.interfaceMode === 'EMERGENCIA' ? '/dashboard?vista=interconsulta' : '/dashboard'
+    destinoRedireccion =
+      ctx.interfaceMode === 'EMERGENCIA'
+        ? '/dashboard?vista=interconsulta'
+        : areaMedicinaInterna
+          ? `/dashboard?area=${encodeURIComponent(areaMedicinaInterna)}`
+          : '/dashboard'
   } catch (err) {
     unstable_rethrow(err)
     console.error('[crearPaciente] Error inesperado al guardar ingreso:', err)

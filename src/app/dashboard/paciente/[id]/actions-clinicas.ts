@@ -9,6 +9,12 @@ import {
   verificarEscrituraResidencia,
 } from '@/lib/tenant'
 import { extraerEmergenciaResaltados } from '@/lib/emergencia-constants'
+import {
+  extraerAreasMedicinaInterna,
+  extraerMapaAreasPacientesMI,
+  normalizarTextoAreaMI,
+  resolverAreaCanonicaMI,
+} from '@/lib/medicina-interna-constants'
 import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { marcarResultadoLab, parseResultadoLab } from '@/lib/texto-clinico'
@@ -745,6 +751,152 @@ export async function modificarDiagnosticos(formData: FormData): Promise<void> {
   revalidatePath('/dashboard')
 }
 
+// ─── 11B. MODIFICAR MOTIVO DE CONSULTA ───
+export async function modificarMotivoConsulta(formData: FormData): Promise<void> {
+  const episodeId = String(formData.get('episodeId') ?? '')
+  const { userId, role, episode } = await exigirPermiso(episodeId, 'registrar')
+
+  const chiefComplaint = String(formData.get('chiefComplaint') ?? '').trim()
+  if (chiefComplaint.length < 2) {
+    volverAlExpediente(episodeId, 'Escriba el motivo de consulta o ingreso')
+  }
+
+  const previo = await prisma.episode.findUnique({
+    where: { id: episodeId },
+    select: { chiefComplaint: true },
+  })
+
+  await prisma.episode.update({
+    where: { id: episodeId },
+    data: { chiefComplaint },
+  })
+
+  await logAudit({
+    actorId: userId,
+    actorRole: role,
+    action: 'update',
+    entity: 'episode',
+    entityId: episodeId,
+    patientId: episode.patientId,
+    episodeId,
+    oldValue: { motivoConsulta: previo?.chiefComplaint ?? null },
+    newValue: { motivoConsulta: chiefComplaint },
+    reason: 'Modificación del motivo de consulta / ingreso',
+  })
+
+  revalidatePath(`/dashboard/paciente/${episodeId}`)
+  revalidatePath('/dashboard')
+}
+
+// ─── 11C. MODIFICAR DPTO. DE BASE ───
+export async function modificarDptoBase(formData: FormData): Promise<void> {
+  const episodeId = String(formData.get('episodeId') ?? '')
+  const { userId, role, episode } = await exigirPermiso(episodeId, 'registrar')
+
+  const deptoRaw = String(formData.get('consultingDepartment') ?? '').trim()
+  const customDepto = String(formData.get('customConsultingDepartment') ?? '').trim()
+  const consultingDepartment =
+    (deptoRaw === 'OTRO' ? customDepto : deptoRaw).replace(/\s+/g, ' ').trim() || null
+
+  const previo = await prisma.episode.findUnique({
+    where: { id: episodeId },
+    select: { consultingDepartment: true },
+  })
+
+  await prisma.episode.update({
+    where: { id: episodeId },
+    data: { consultingDepartment },
+  })
+
+  await logAudit({
+    actorId: userId,
+    actorRole: role,
+    action: 'update',
+    entity: 'episode',
+    entityId: episodeId,
+    patientId: episode.patientId,
+    episodeId,
+    oldValue: { dptoBase: previo?.consultingDepartment ?? null },
+    newValue: { dptoBase: consultingDepartment },
+    reason: 'Actualización de departamento de base',
+  })
+
+  revalidatePath(`/dashboard/paciente/${episodeId}`)
+  revalidatePath('/dashboard')
+}
+
+// ─── 11D. CAMBIAR ÁREA DE MEDICINA INTERNA DESDE EXPEDIENTE ───
+export async function cambiarAreaMedicinaInternaDesdeExpediente(formData: FormData): Promise<void> {
+  const episodeId = String(formData.get('episodeId') ?? '').trim()
+  const { userId, role, episode } = await exigirPermiso(episodeId, 'registrar')
+
+  const nuevaAreaInput = String(formData.get('nuevaArea') ?? '').replace(/\s+/g, ' ').trim()
+  if (!nuevaAreaInput) {
+    volverAlExpediente(episodeId, 'Seleccione el área de destino en Medicina Interna')
+  }
+
+  if ((episode.serviceType ?? 'propio') !== 'propio') {
+    volverAlExpediente(episodeId, 'Las áreas solo aplican a pacientes Propios de Medicina Interna')
+  }
+
+  if (!episode.residencyId) {
+    volverAlExpediente(episodeId, 'No se pudo identificar la residencia del episodio')
+  }
+
+  type CambiarAreaExpedienteMeta =
+    | { valida: false }
+    | { valida: true; areaPrevia: string | null; areaNueva: string }
+
+  const res = await actualizarSurgicalStatsExtraConLock<CambiarAreaExpedienteMeta>(
+    episode.residencyId,
+    (actualExtra) => {
+      const areasDisponibles = extraerAreasMedicinaInterna(actualExtra)
+    const areaCanonica = resolverAreaCanonicaMI(nuevaAreaInput, areasDisponibles)
+    const esAreaValida =
+      !!areaCanonica &&
+      areasDisponibles.some(
+        (a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(areaCanonica)
+      )
+
+    if (!esAreaValida || !areaCanonica) {
+      return { patch: {}, meta: { valida: false as const } }
+    }
+
+    const mapaActual = extraerMapaAreasPacientesMI(actualExtra)
+    const areaPrevia = mapaActual[episodeId] ?? null
+
+    return {
+      patch: {
+        medicinaInternaPacienteArea: {
+          ...mapaActual,
+          [episodeId]: areaCanonica,
+        },
+      },
+      meta: { valida: true as const, areaPrevia, areaNueva: areaCanonica },
+    }
+  })
+
+  if (!res?.meta || !res.meta.valida) {
+    volverAlExpediente(episodeId, 'El área seleccionada no es válida para esta residencia')
+  }
+
+  await logAudit({
+    actorId: userId,
+    actorRole: role,
+    action: 'update',
+    entity: 'episode',
+    entityId: episodeId,
+    patientId: episode.patientId,
+    episodeId,
+    oldValue: { areaMedicinaInterna: res.meta.areaPrevia },
+    newValue: { areaMedicinaInterna: res.meta.areaNueva },
+    reason: `Cambio de área en Medicina Interna desde expediente: ${res.meta.areaPrevia ?? 'Sin área'} → ${res.meta.areaNueva}`,
+  })
+
+  revalidatePath(`/dashboard/paciente/${episodeId}`)
+  revalidatePath('/dashboard')
+}
+
 // ─── 12. PASAR DE INTERCONSULTA A PROPIO (SALA) ───
 export async function transferirAPropio(formData: FormData): Promise<void> {
   const episodeId = String(formData.get('episodeId') ?? '')
@@ -753,12 +905,13 @@ export async function transferirAPropio(formData: FormData): Promise<void> {
   const room = String(formData.get('room') ?? '').trim()
   const bed = String(formData.get('bed') ?? '').trim()
   const attendingDoctor = String(formData.get('attendingDoctor') ?? '').trim()
+  const inpatientAreaInput = String(formData.get('inpatientArea') ?? '').trim()
 
   if (!room || !bed) volverAlExpediente(episodeId, 'Indique la habitación y cama de sala asignadas')
 
   const episodePrevio = await prisma.episode.findUnique({
     where: { id: episodeId },
-    select: { patientId: true },
+    select: { patientId: true, residencyId: true },
   })
   if (!episodePrevio) redirect('/dashboard')
 
@@ -773,10 +926,36 @@ export async function transferirAPropio(formData: FormData): Promise<void> {
     },
   })
 
+  let areaAsignada: string | null = null
+  if (inpatientAreaInput && episodePrevio.residencyId) {
+    const resArea = await actualizarSurgicalStatsExtraConLock(
+      episodePrevio.residencyId,
+      (actualExtra) => {
+        const areas = extraerAreasMedicinaInterna(actualExtra)
+        const areaCanonica = resolverAreaCanonicaMI(inpatientAreaInput, areas)
+        const valida =
+          !!areaCanonica &&
+          areas.some((a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(areaCanonica))
+        if (!valida || !areaCanonica) return { patch: {}, meta: null }
+        const mapa = extraerMapaAreasPacientesMI(actualExtra)
+        return {
+          patch: {
+            medicinaInternaPacienteArea: {
+              ...mapa,
+              [episodeId]: areaCanonica,
+            },
+          },
+          meta: areaCanonica,
+        }
+      }
+    )
+    areaAsignada = resArea?.meta ?? null
+  }
+
   await prisma.note.create({
     data: {
       episodeId,
-      content: `*** INGRESO A SALA DESDE INTERCONSULTA ***\nPaciente recibido formalmente bajo el servicio de sala en Hab. ${room} - Cama ${bed}.\nMédico tratante: ${attendingDoctor || 'Asignado a sala'}.`,
+      content: `*** INGRESO A SALA DESDE INTERCONSULTA ***\nPaciente recibido formalmente bajo el servicio de sala en Hab. ${room} - Cama ${bed}${areaAsignada ? ` (Área: ${areaAsignada})` : ''}.\nMédico tratante: ${attendingDoctor || 'Asignado a sala'}.`,
       status: 'firmada',
       createdBy: email,
     },
@@ -790,7 +969,13 @@ export async function transferirAPropio(formData: FormData): Promise<void> {
     entityId: episodeId,
     patientId: episodePrevio.patientId,
     episodeId,
-    newValue: { serviceType: 'propio', room, bed, attendingDoctor },
+    newValue: {
+      serviceType: 'propio',
+      room,
+      bed,
+      attendingDoctor,
+      ...(areaAsignada ? { areaMedicinaInterna: areaAsignada } : {}),
+    },
     reason: 'Paciente transferido de Interconsulta a Paciente Propio de Sala',
   })
 

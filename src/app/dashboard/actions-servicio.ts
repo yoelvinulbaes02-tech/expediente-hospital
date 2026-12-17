@@ -25,6 +25,12 @@ import {
   extraerCardiologiaPaseMap,
   type AreaCardiologia,
 } from '@/lib/cardiologia-constants'
+import {
+  extraerAreasMedicinaInterna,
+  extraerMapaAreasPacientesMI,
+  normalizarTextoAreaMI,
+  resolverAreaCanonicaMI,
+} from '@/lib/medicina-interna-constants'
 import { revalidatePath } from 'next/cache'
 
 async function exigirEscrituraDashboard() {
@@ -1385,5 +1391,398 @@ export async function actualizarPaseCardiologiaDashboard(formData: FormData): Pr
   revalidatePath(`/dashboard/paciente/${episode.id}`)
   return { ok: true }
 }
+
+// ─── 8. ÁREAS DE INGRESO EN MEDICINA INTERNA (PROPIOS) Y DPTO DE BASE ───
+export async function agregarAreaMedicinaInterna(formData: FormData): Promise<{
+  ok: boolean
+  area?: string
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  if (ctx.interfaceMode !== 'MEDICINA_INTERNA') {
+    return { ok: false, error: 'Esta configuración solo aplica a Medicina Interna.' }
+  }
+
+  const nombre = String(formData.get('nombre') ?? '').replace(/\s+/g, ' ').trim()
+  if (nombre.length < 2 || nombre.length > 60) {
+    return { ok: false, error: 'El nombre del área debe tener entre 2 y 60 caracteres.' }
+  }
+
+  const normNuevo = normalizarTextoAreaMI(nombre)
+
+  const res = await actualizarSurgicalStatsExtraConLock(residency.id, (actualExtra) => {
+    const actuales = extraerAreasMedicinaInterna(actualExtra)
+    const yaExiste = actuales.some((a) => normalizarTextoAreaMI(a) === normNuevo)
+    if (yaExiste) {
+      return {
+        patch: {},
+        meta: { duplicado: true, areas: actuales },
+      }
+    }
+    const siguientes = [...actuales, nombre]
+    return {
+      patch: { medicinaInternaAreas: siguientes },
+      meta: { duplicado: false, areas: siguientes },
+    }
+  })
+
+  if (!res?.meta) {
+    return { ok: false, error: 'Residencia no encontrada.' }
+  }
+  if (res.meta.duplicado) {
+    return { ok: false, error: `Ya existe un área llamada "${nombre}".` }
+  }
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole: String(ctx.user.role),
+    action: 'create',
+    entity: 'medicina_interna_areas',
+    entityId: residency.id,
+    newValue: { areaAgregada: nombre, areas: res.meta.areas },
+    reason: `Nueva área agregada en Medicina Interna: ${nombre}`,
+  })
+
+  revalidatePath('/dashboard')
+  revalidatePath('/dashboard/nuevo-paciente')
+  return { ok: true, area: nombre }
+}
+
+export async function renombrarAreaMedicinaInterna(formData: FormData): Promise<{
+  ok: boolean
+  area?: string
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  if (ctx.interfaceMode !== 'MEDICINA_INTERNA') {
+    return { ok: false, error: 'Esta configuración solo aplica a Medicina Interna.' }
+  }
+
+  const nombreAnterior = String(formData.get('nombreAnterior') ?? '').replace(/\s+/g, ' ').trim()
+  const nuevoNombre = String(formData.get('nuevoNombre') ?? '').replace(/\s+/g, ' ').trim()
+
+  if (!nombreAnterior) {
+    return { ok: false, error: 'Área original no especificada.' }
+  }
+  if (nuevoNombre.length < 2 || nuevoNombre.length > 60) {
+    return { ok: false, error: 'El nuevo nombre del área debe tener entre 2 y 60 caracteres.' }
+  }
+
+  const normAnterior = normalizarTextoAreaMI(nombreAnterior)
+  const normNuevo = normalizarTextoAreaMI(nuevoNombre)
+
+  type RenombrarAreaMeta =
+    | { estado: 'no_encontrada' }
+    | { estado: 'duplicado' }
+    | { estado: 'ok'; areaAnteriorReal: string; areas: string[]; reasignados: number }
+
+  const res = await actualizarSurgicalStatsExtraConLock<RenombrarAreaMeta>(
+    residency.id,
+    (actualExtra) => {
+      const actuales = extraerAreasMedicinaInterna(actualExtra)
+      const idx = actuales.findIndex((a) => normalizarTextoAreaMI(a) === normAnterior)
+      if (idx === -1) {
+        return { patch: {}, meta: { estado: 'no_encontrada' } }
+      }
+
+    const chocaOtro = actuales.some(
+      (a, i) => i !== idx && normalizarTextoAreaMI(a) === normNuevo
+    )
+    if (chocaOtro) {
+      return { patch: {}, meta: { estado: 'duplicado' as const } }
+    }
+
+    const areaAnteriorReal = actuales[idx]
+    const siguientes = actuales.map((a, i) => (i === idx ? nuevoNombre : a))
+
+    const mapaActual = extraerMapaAreasPacientesMI(actualExtra)
+    const mapaActualizado: Record<string, string> = {}
+    let reasignados = 0
+    for (const [epId, areaVal] of Object.entries(mapaActual)) {
+      if (normalizarTextoAreaMI(areaVal) === normAnterior) {
+        mapaActualizado[epId] = nuevoNombre
+        reasignados += 1
+      } else {
+        mapaActualizado[epId] = areaVal
+      }
+    }
+
+    return {
+      patch: {
+        medicinaInternaAreas: siguientes,
+        medicinaInternaPacienteArea: mapaActualizado,
+      },
+      meta: {
+        estado: 'ok' as const,
+        areaAnteriorReal,
+        areas: siguientes,
+        reasignados,
+      },
+    }
+  })
+
+  if (!res?.meta) {
+    return { ok: false, error: 'Residencia no encontrada.' }
+  }
+  if (res.meta.estado === 'no_encontrada') {
+    return { ok: false, error: 'No se encontró el área seleccionada.' }
+  }
+  if (res.meta.estado === 'duplicado') {
+    return { ok: false, error: `Ya existe otra área con el nombre "${nuevoNombre}".` }
+  }
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole: String(ctx.user.role),
+    action: 'update',
+    entity: 'medicina_interna_areas',
+    entityId: residency.id,
+    oldValue: { area: res.meta.areaAnteriorReal },
+    newValue: { area: nuevoNombre, pacientesActualizados: res.meta.reasignados },
+    reason: `Área de Medicina Interna modificada: "${res.meta.areaAnteriorReal}" → "${nuevoNombre}"`,
+  })
+
+  revalidatePath('/dashboard')
+  revalidatePath('/dashboard/nuevo-paciente')
+  return { ok: true, area: nuevoNombre }
+}
+
+export async function eliminarAreaMedicinaInterna(formData: FormData): Promise<{
+  ok: boolean
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  if (ctx.interfaceMode !== 'MEDICINA_INTERNA') {
+    return { ok: false, error: 'Esta configuración solo aplica a Medicina Interna.' }
+  }
+
+  const nombre = String(formData.get('nombre') ?? '').replace(/\s+/g, ' ').trim()
+  const normObjetivo = normalizarTextoAreaMI(nombre)
+  if (!normObjetivo) return { ok: false, error: 'Área no especificada.' }
+
+  const episodiosActivos = await prisma.episode.findMany({
+    where: { residencyId: residency.id, status: 'active', serviceType: 'propio' },
+    select: { id: true },
+  })
+  const activosSet = new Set(episodiosActivos.map((e) => e.id))
+
+  type EliminarAreaMeta =
+    | { estado: 'no_encontrada' }
+    | { estado: 'minimo_una' }
+    | { estado: 'con_pacientes'; cantidad: number }
+    | { estado: 'ok'; eliminada: string; areas: string[] }
+
+  const res = await actualizarSurgicalStatsExtraConLock<EliminarAreaMeta>(
+    residency.id,
+    (actualExtra) => {
+      const actuales = extraerAreasMedicinaInterna(actualExtra)
+      const objetivo = actuales.find((a) => normalizarTextoAreaMI(a) === normObjetivo)
+      if (!objetivo) {
+        return { patch: {}, meta: { estado: 'no_encontrada' } }
+      }
+    if (actuales.length <= 1) {
+      return { patch: {}, meta: { estado: 'minimo_una' as const } }
+    }
+
+    const mapaActual = extraerMapaAreasPacientesMI(actualExtra)
+    let ocupadaPorActivos = 0
+    for (const [epId, areaVal] of Object.entries(mapaActual)) {
+      if (activosSet.has(epId) && normalizarTextoAreaMI(areaVal) === normObjetivo) {
+        ocupadaPorActivos += 1
+      }
+    }
+    if (ocupadaPorActivos > 0) {
+      return { patch: {}, meta: { estado: 'con_pacientes' as const, cantidad: ocupadaPorActivos } }
+    }
+
+    const siguientes = actuales.filter((a) => normalizarTextoAreaMI(a) !== normObjetivo)
+    return {
+      patch: { medicinaInternaAreas: siguientes },
+      meta: { estado: 'ok' as const, eliminada: objetivo, areas: siguientes },
+    }
+  })
+
+  if (!res?.meta) return { ok: false, error: 'Residencia no encontrada.' }
+  if (res.meta.estado === 'no_encontrada') return { ok: false, error: 'Área no encontrada.' }
+  if (res.meta.estado === 'minimo_una') {
+    return { ok: false, error: 'Debe existir al menos un área registrada en Medicina Interna.' }
+  }
+  if (res.meta.estado === 'con_pacientes') {
+    return {
+      ok: false,
+      error: `Hay ${res.meta.cantidad} paciente(s) ingresado(s) en esa área. Cámbialos a otra área antes de eliminarla.`,
+    }
+  }
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole: String(ctx.user.role),
+    action: 'delete',
+    entity: 'medicina_interna_areas',
+    entityId: residency.id,
+    oldValue: { area: res.meta.eliminada },
+    newValue: { areas: res.meta.areas },
+    reason: `Área eliminada de Medicina Interna: ${res.meta.eliminada}`,
+  })
+
+  revalidatePath('/dashboard')
+  revalidatePath('/dashboard/nuevo-paciente')
+  return { ok: true }
+}
+
+export async function cambiarAreaPacienteMedicinaInterna(formData: FormData): Promise<{
+  ok: boolean
+  area?: string
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  if (ctx.interfaceMode !== 'MEDICINA_INTERNA') {
+    return { ok: false, error: 'Esta acción solo aplica a Medicina Interna.' }
+  }
+
+  const episodeId = String(formData.get('episodeId') ?? '').trim()
+  const nuevaAreaInput = String(formData.get('nuevaArea') ?? '').replace(/\s+/g, ' ').trim()
+  if (!episodeId || !nuevaAreaInput) {
+    return { ok: false, error: 'Indique el paciente y el área de destino.' }
+  }
+
+  const episode = await prisma.episode.findFirst({
+    where: {
+      id: episodeId,
+      residencyId: residency.id,
+      status: 'active',
+    },
+    select: { id: true, patientId: true, serviceType: true },
+  })
+  if (!episode) {
+    return { ok: false, error: 'Expediente activo no encontrado.' }
+  }
+  if ((episode.serviceType ?? 'propio') !== 'propio') {
+    return { ok: false, error: 'Las áreas solo aplican a pacientes Propios de Medicina Interna.' }
+  }
+
+  type CambiarAreaMeta =
+    | { valida: false }
+    | { valida: true; areaPrevia: string | null; areaNueva: string }
+
+  const res = await actualizarSurgicalStatsExtraConLock<CambiarAreaMeta>(
+    residency.id,
+    (actualExtra) => {
+      const areasDisponibles = extraerAreasMedicinaInterna(actualExtra)
+      const areaCanonica = resolverAreaCanonicaMI(nuevaAreaInput, areasDisponibles)
+    const esAreaValida =
+      !!areaCanonica &&
+      areasDisponibles.some(
+        (a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(areaCanonica)
+      )
+
+    if (!esAreaValida || !areaCanonica) {
+      return { patch: {}, meta: { valida: false as const } }
+    }
+
+    const mapaActual = extraerMapaAreasPacientesMI(actualExtra)
+    const areaPrevia = mapaActual[episodeId] ?? null
+
+    return {
+      patch: {
+        medicinaInternaPacienteArea: {
+          ...mapaActual,
+          [episodeId]: areaCanonica,
+        },
+      },
+      meta: { valida: true as const, areaPrevia, areaNueva: areaCanonica },
+    }
+  })
+
+  if (!res?.meta) {
+    return { ok: false, error: 'Residencia no encontrada.' }
+  }
+  if (!res.meta.valida) {
+    return { ok: false, error: 'El área seleccionada no pertenece a la lista de áreas configuradas.' }
+  }
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole: String(ctx.user.role),
+    action: 'update',
+    entity: 'episode',
+    entityId: episode.id,
+    patientId: episode.patientId,
+    episodeId: episode.id,
+    oldValue: { areaMedicinaInterna: res.meta.areaPrevia },
+    newValue: { areaMedicinaInterna: res.meta.areaNueva },
+    reason: `Cambio de área en Medicina Interna: ${res.meta.areaPrevia ?? 'Sin área'} → ${res.meta.areaNueva}`,
+  })
+
+  revalidatePath('/dashboard')
+  revalidatePath(`/dashboard/paciente/${episode.id}`)
+  return { ok: true, area: res.meta.areaNueva }
+}
+
+export async function actualizarDptoBaseDashboard(formData: FormData): Promise<{
+  ok: boolean
+  consultingDepartment?: string | null
+  error?: string
+}> {
+  const authRes = await exigirEscrituraDashboard()
+  if (!authRes.ok) return { ok: false, error: authRes.error }
+  const { ctx } = authRes
+  const residency = ctx.residency!
+
+  const episodeId = String(formData.get('episodeId') ?? '').trim()
+  if (!episodeId) return { ok: false, error: 'Expediente no especificado.' }
+
+  const deptoRaw = String(formData.get('consultingDepartment') ?? '').trim()
+  const customDepto = String(formData.get('customConsultingDepartment') ?? '').trim()
+  const consultingDepartment =
+    (deptoRaw === 'OTRO' ? customDepto : deptoRaw).replace(/\s+/g, ' ').trim() || null
+
+  const episode = await prisma.episode.findFirst({
+    where: { id: episodeId, residencyId: residency.id, status: 'active' },
+    select: { id: true, patientId: true, consultingDepartment: true },
+  })
+  if (!episode) {
+    return { ok: false, error: 'Expediente activo no encontrado.' }
+  }
+
+  await prisma.episode.update({
+    where: { id: episode.id },
+    data: { consultingDepartment },
+  })
+
+  await logAudit({
+    actorId: ctx.user.id,
+    actorRole: String(ctx.user.role),
+    action: 'update',
+    entity: 'episode',
+    entityId: episode.id,
+    patientId: episode.patientId,
+    episodeId: episode.id,
+    oldValue: { dptoBase: episode.consultingDepartment },
+    newValue: { dptoBase: consultingDepartment },
+    reason: 'Actualización de departamento de base desde vista previa',
+  })
+
+  revalidatePath('/dashboard')
+  revalidatePath(`/dashboard/paciente/${episode.id}`)
+  return { ok: true, consultingDepartment }
+}
+
 
 

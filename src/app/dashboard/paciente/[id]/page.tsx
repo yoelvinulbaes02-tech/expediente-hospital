@@ -9,13 +9,22 @@ import { guardarNota, editarNota } from './actions-notas'
 import { guardarSignosVitales, modificarSignosVitales } from './actions-vitales'
 import {
   actualizarEquipoIngresoEmergencia,
+  cambiarAreaMedicinaInternaDesdeExpediente,
   cambiarUbicacion,
   modificarDatosPaciente,
   modificarDiagnosticos,
+  modificarDptoBase,
+  modificarMotivoConsulta,
   transferirAPropio,
   finalizarInterconsulta,
   transferirAInterconsulta,
 } from './actions-clinicas'
+import {
+  DEPARTAMENTOS_BASE_COMUNES,
+  extraerAreasMedicinaInterna,
+  extraerMapaAreasPacientesMI,
+  resolverAreaPacienteMI,
+} from '@/lib/medicina-interna-constants'
 import { GraficasSignos, type RegistroVital } from '@/components/GraficasSignos'
 import { calcularPermisos } from '@/lib/permisos'
 import { describirRegistro } from '@/lib/auditoria-texto'
@@ -388,6 +397,32 @@ export default async function ExpedientePage({
     ]
   }
 
+  const extraResidenciaMI =
+    esModoMedicinaInterna && episode.residencyId
+      ? ctx.residency?.id === episode.residencyId
+        ? ctx.residency.surgicalStatsExtra
+        : (
+            await prisma.residency
+              .findUnique({
+                where: { id: episode.residencyId },
+                select: { surgicalStatsExtra: true },
+              })
+              .catch(() => null)
+          )?.surgicalStatsExtra ?? null
+      : null
+
+  const areasMedicinaInterna = esModoMedicinaInterna
+    ? extraerAreasMedicinaInterna(extraResidenciaMI)
+    : []
+  const areaActualMI =
+    esModoMedicinaInterna && !esInterconsulta
+      ? resolverAreaPacienteMI(
+          episode.id,
+          extraerMapaAreasPacientesMI(extraResidenciaMI),
+          areasMedicinaInterna
+        )
+      : null
+
   const soloDiuresisInterconsulta =
     esInterconsulta &&
     !esModoMedicinaInterna &&
@@ -398,7 +433,9 @@ export default async function ExpedientePage({
   const volverHref =
     esModoEmergencia || vista === 'interconsulta' || (!vista && esInterconsulta)
       ? '/dashboard?vista=interconsulta#lista-pacientes'
-      : '/dashboard#lista-pacientes'
+      : esModoMedicinaInterna && areaActualMI
+        ? `/dashboard?area=${encodeURIComponent(areaActualMI)}#lista-pacientes`
+        : '/dashboard#lista-pacientes'
 
   // Cálculo de estancia
   const diffTiempo = new Date().getTime() - new Date(episode.admissionDate).getTime()
@@ -1026,6 +1063,25 @@ export default async function ExpedientePage({
                   </p>
                   <form action={transferirAPropio} className="space-y-2">
                     <input type="hidden" name="episodeId" value={episode.id} />
+                    {esModoMedicinaInterna && areasMedicinaInterna.length > 0 && (
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          Área en Medicina Interna *
+                        </label>
+                        <select
+                          name="inpatientArea"
+                          required
+                          defaultValue={areasMedicinaInterna[0]}
+                          className="w-full px-2 py-1 border rounded text-xs bg-white text-slate-900"
+                        >
+                          {areasMedicinaInterna.map((area) => (
+                            <option key={area} value={area}>
+                              {area}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600">Habitación de Sala *</label>
                       <input name="room" required placeholder="Ej. 104" className="w-full px-2 py-1 border rounded text-xs text-slate-900" />
@@ -1131,8 +1187,8 @@ export default async function ExpedientePage({
               </details>
             )}
 
-            {/* UBICACIÓN */}
-            <div className="relative">
+            {/* UBICACIÓN + DPTO. DE BASE + ÁREA MI */}
+            <div className="relative flex flex-col items-end gap-1.5">
               <div className="bg-blue-100 text-blue-900 px-3.5 py-1.5 rounded-lg font-bold border border-blue-200 text-sm md:text-base flex items-center gap-2 tabular-nums">
                 <span>
                   {esInterconsulta
@@ -1166,6 +1222,87 @@ export default async function ExpedientePage({
                   </details>
                 )}
               </div>
+
+              {/* Dpto de base debajo de Habitación y Cama */}
+              <div className="bg-slate-100 text-slate-800 px-2.5 py-1 rounded-md border border-slate-200 text-xs flex items-center gap-2">
+                <span>
+                  <strong className="text-slate-600">Dpto de base:</strong>{' '}
+                  <span className={episode.consultingDepartment ? 'font-bold text-slate-900' : 'text-slate-500 italic'}>
+                    {episode.consultingDepartment || 'Sin asignar'}
+                  </span>
+                </span>
+                {permisos.puedeRegistrar && (
+                  <details className="inline-block relative">
+                    <summary className="list-none cursor-pointer text-[11px] bg-white text-blue-700 px-1.5 py-0.5 rounded border border-slate-300 hover:bg-blue-50 font-medium">
+                      ✏️ Editar
+                    </summary>
+                    <div className="absolute right-0 mt-2 w-72 bg-white p-3 rounded-xl border border-slate-300 shadow-xl z-30 text-left">
+                      <p className="text-xs font-bold text-slate-800 mb-1.5">Dpto de base del paciente:</p>
+                      <form action={modificarDptoBase} className="space-y-2">
+                        <input type="hidden" name="episodeId" value={episode.id} />
+                        <div>
+                          <input
+                            name="consultingDepartment"
+                            list="dptos-base-expediente-list"
+                            defaultValue={episode.consultingDepartment ?? ''}
+                            placeholder="Seleccionar o escribir departamento..."
+                            className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-slate-900"
+                          />
+                          <datalist id="dptos-base-expediente-list">
+                            {DEPARTAMENTOS_BASE_COMUNES.map((dpto) => (
+                              <option key={dpto} value={dpto} />
+                            ))}
+                          </datalist>
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            Deja vacío y guarda para quitar el departamento.
+                          </p>
+                        </div>
+                        <button type="submit" className="w-full bg-blue-600 text-white text-xs py-1.5 rounded-lg font-bold hover:bg-blue-700 cursor-pointer">
+                          Guardar Dpto de base
+                        </button>
+                      </form>
+                    </div>
+                  </details>
+                )}
+              </div>
+
+              {/* Área en Medicina Interna (solo Propios) */}
+              {esModoMedicinaInterna && !esInterconsulta && (
+                <div className="bg-indigo-50 text-indigo-900 px-2.5 py-1 rounded-md border border-indigo-200 text-xs flex items-center gap-2">
+                  <span>
+                    <strong className="text-indigo-700">Área MI:</strong>{' '}
+                    <span className="font-bold">{areaActualMI ?? 'Sin área asignada'}</span>
+                  </span>
+                  {permisos.puedeRegistrar && areasMedicinaInterna.length > 0 && (
+                    <details className="inline-block relative">
+                      <summary className="list-none cursor-pointer text-[11px] bg-white text-indigo-700 px-1.5 py-0.5 rounded border border-indigo-300 hover:bg-indigo-100 font-semibold">
+                        ⇄ Cambiar área
+                      </summary>
+                      <div className="absolute right-0 mt-2 w-64 bg-white p-3 rounded-xl border border-indigo-300 shadow-xl z-30 text-left">
+                        <p className="text-xs font-bold text-indigo-900 mb-2">Mover paciente de área:</p>
+                        <form action={cambiarAreaMedicinaInternaDesdeExpediente} className="space-y-2">
+                          <input type="hidden" name="episodeId" value={episode.id} />
+                          <select
+                            name="nuevaArea"
+                            required
+                            defaultValue={areaActualMI ?? areasMedicinaInterna[0]}
+                            className="w-full px-2 py-1.5 border rounded-lg text-xs bg-white text-slate-900"
+                          >
+                            {areasMedicinaInterna.map((area) => (
+                              <option key={area} value={area}>
+                                {area}
+                              </option>
+                            ))}
+                          </select>
+                          <button type="submit" className="w-full bg-indigo-600 text-white text-xs py-1.5 rounded-lg font-bold hover:bg-indigo-700 cursor-pointer">
+                            Confirmar Cambio de Área
+                          </button>
+                        </form>
+                      </div>
+                    </details>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1287,6 +1424,36 @@ export default async function ExpedientePage({
                 <strong>Secundarios:</strong> {episode.secondaryDiagnoses}
               </p>
             )}
+            <div className="pt-2 mt-2 border-t border-slate-100 flex flex-wrap items-center gap-2 text-sm text-slate-700 pl-1">
+              <span>
+                <strong>Motivo de consulta / ingreso:</strong>{' '}
+                {episode.chiefComplaint || 'Sin motivo registrado'}
+              </span>
+              {permisos.puedeRegistrar && (
+                <details className="inline-block relative print:hidden">
+                  <summary className="list-none cursor-pointer text-[11px] text-blue-600 hover:text-blue-800 font-semibold underline">
+                    ✏️ Modificar motivo
+                  </summary>
+                  <div className="absolute left-0 mt-2 w-80 bg-white p-4 rounded-xl border border-slate-300 shadow-xl z-30 text-left">
+                    <p className="text-xs font-bold text-slate-800 mb-2">Modificar motivo de consulta / ingreso:</p>
+                    <form action={modificarMotivoConsulta} className="space-y-2">
+                      <input type="hidden" name="episodeId" value={episode.id} />
+                      <textarea
+                        name="chiefComplaint"
+                        rows={3}
+                        required
+                        defaultValue={episode.chiefComplaint ?? ''}
+                        placeholder="Escriba el motivo de consulta o ingreso..."
+                        className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-slate-900"
+                      />
+                      <button type="submit" className="w-full bg-blue-600 text-white text-xs py-1.5 rounded-lg font-bold hover:bg-blue-700 cursor-pointer">
+                        Guardar Motivo
+                      </button>
+                    </form>
+                  </div>
+                </details>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1606,7 +1773,32 @@ export default async function ExpedientePage({
                 {esModoEmergencia ? (
                   <>
                     <p><strong>Forma de ingreso:</strong> {episode.admissionType}</p>
-                    <p><strong>Motivo:</strong> {episode.chiefComplaint}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span><strong>Motivo:</strong> {episode.chiefComplaint || 'Sin especificar'}</span>
+                      {permisos.puedeRegistrar && (
+                        <details className="inline-block relative">
+                          <summary className="list-none cursor-pointer text-[11px] text-blue-600 hover:underline font-semibold">
+                            ✏️ Modificar
+                          </summary>
+                          <div className="absolute left-0 mt-2 w-72 bg-white p-3 rounded-xl border border-slate-300 shadow-xl z-30 text-left">
+                            <p className="text-xs font-bold text-slate-800 mb-1.5">Modificar motivo de consulta:</p>
+                            <form action={modificarMotivoConsulta} className="space-y-2">
+                              <input type="hidden" name="episodeId" value={episode.id} />
+                              <textarea
+                                name="chiefComplaint"
+                                rows={3}
+                                required
+                                defaultValue={episode.chiefComplaint ?? ''}
+                                className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-slate-900"
+                              />
+                              <button type="submit" className="w-full bg-blue-600 text-white text-xs py-1.5 rounded-lg font-bold hover:bg-blue-700 cursor-pointer">
+                                Guardar Motivo
+                              </button>
+                            </form>
+                          </div>
+                        </details>
+                      )}
+                    </div>
                     <p>
                       <strong>Residente:</strong>{' '}
                       {episode.attendingDoctor || episode.consultingResident || 'No especificado'}
@@ -1626,12 +1818,101 @@ export default async function ExpedientePage({
                     )}
                     <p><strong>Servicio solicitante:</strong> {episode.consultingDepartment}</p>
                     <p><strong>Residente interconsultado:</strong> {episode.consultingResident}</p>
-                    <p><strong>Motivo:</strong> {episode.chiefComplaint}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span><strong>Motivo:</strong> {episode.chiefComplaint || 'Sin especificar'}</span>
+                      {permisos.puedeRegistrar && (
+                        <details className="inline-block relative">
+                          <summary className="list-none cursor-pointer text-[11px] text-blue-600 hover:underline font-semibold">
+                            ✏️ Modificar
+                          </summary>
+                          <div className="absolute left-0 mt-2 w-72 bg-white p-3 rounded-xl border border-slate-300 shadow-xl z-30 text-left">
+                            <p className="text-xs font-bold text-slate-800 mb-1.5">Modificar motivo de interconsulta:</p>
+                            <form action={modificarMotivoConsulta} className="space-y-2">
+                              <input type="hidden" name="episodeId" value={episode.id} />
+                              <textarea
+                                name="chiefComplaint"
+                                rows={3}
+                                required
+                                defaultValue={episode.chiefComplaint ?? ''}
+                                className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-slate-900"
+                              />
+                              <button type="submit" className="w-full bg-blue-600 text-white text-xs py-1.5 rounded-lg font-bold hover:bg-blue-700 cursor-pointer">
+                                Guardar Motivo
+                              </button>
+                            </form>
+                          </div>
+                        </details>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <>
                     <p><strong>Forma de ingreso:</strong> {episode.admissionType}</p>
-                    <p><strong>Motivo:</strong> {episode.chiefComplaint}</p>
+                    {esModoMedicinaInterna && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>
+                          <strong>Área de ingreso:</strong>{' '}
+                          <span className="font-semibold text-indigo-800">
+                            {areaActualMI ?? 'Sin área asignada'}
+                          </span>
+                        </span>
+                        {permisos.puedeRegistrar && areasMedicinaInterna.length > 0 && (
+                          <details className="inline-block relative">
+                            <summary className="list-none cursor-pointer text-[11px] text-indigo-600 hover:underline font-semibold">
+                              ⇄ Cambiar área
+                            </summary>
+                            <div className="absolute left-0 mt-2 w-64 bg-white p-3 rounded-xl border border-indigo-300 shadow-xl z-30 text-left">
+                              <p className="text-xs font-bold text-indigo-900 mb-1.5">Mover paciente de área:</p>
+                              <form action={cambiarAreaMedicinaInternaDesdeExpediente} className="space-y-2">
+                                <input type="hidden" name="episodeId" value={episode.id} />
+                                <select
+                                  name="nuevaArea"
+                                  required
+                                  defaultValue={areaActualMI ?? areasMedicinaInterna[0]}
+                                  className="w-full px-2 py-1.5 border rounded-lg text-xs bg-white text-slate-900"
+                                >
+                                  {areasMedicinaInterna.map((area) => (
+                                    <option key={area} value={area}>
+                                      {area}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button type="submit" className="w-full bg-indigo-600 text-white text-xs py-1.5 rounded-lg font-bold hover:bg-indigo-700 cursor-pointer">
+                                  Guardar Área
+                                </button>
+                              </form>
+                            </div>
+                          </details>
+                        )}
+                      </div>
+                    )}
+                    <p><strong>Dpto de base:</strong> {episode.consultingDepartment || 'Sin asignar'}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span><strong>Motivo:</strong> {episode.chiefComplaint || 'Sin especificar'}</span>
+                      {permisos.puedeRegistrar && (
+                        <details className="inline-block relative">
+                          <summary className="list-none cursor-pointer text-[11px] text-blue-600 hover:underline font-semibold">
+                            ✏️ Modificar
+                          </summary>
+                          <div className="absolute left-0 mt-2 w-72 bg-white p-3 rounded-xl border border-slate-300 shadow-xl z-30 text-left">
+                            <p className="text-xs font-bold text-slate-800 mb-1.5">Modificar motivo de consulta / ingreso:</p>
+                            <form action={modificarMotivoConsulta} className="space-y-2">
+                              <input type="hidden" name="episodeId" value={episode.id} />
+                              <textarea
+                                name="chiefComplaint"
+                                rows={3}
+                                required
+                                defaultValue={episode.chiefComplaint ?? ''}
+                                className="w-full px-2.5 py-1.5 border rounded-lg text-xs text-slate-900"
+                              />
+                              <button type="submit" className="w-full bg-blue-600 text-white text-xs py-1.5 rounded-lg font-bold hover:bg-blue-700 cursor-pointer">
+                                Guardar Motivo
+                              </button>
+                            </form>
+                          </div>
+                        </details>
+                      )}
+                    </div>
                     <p><strong>MA que ingresó:</strong> {episode.admittingDoctor ?? 'No especificado'}</p>
                     <p><strong>Médico tratante:</strong> {episode.attendingDoctor}</p>
                     <p><strong>A cargo ahora:</strong> {episode.responsible?.fullName ?? 'Sin asignar'}</p>

@@ -5,6 +5,7 @@ import { crearPaciente, type CrearPacienteState } from '@/app/dashboard/nuevo-pa
 import Link from 'next/link'
 import { ESPECIALIDADES_EMERGENCIA, NIVELES_TRIAJE_EMERGENCIA } from '@/lib/emergencia-constants'
 import { FRECUENCIAS_SIGNOS_HEMA } from '@/lib/hematologia-constants'
+import { DEPARTAMENTOS_BASE_COMUNES } from '@/lib/medicina-interna-constants'
 import { normalizar } from '@/lib/normalizar'
 
 export type PacientePrevioReingreso = {
@@ -64,16 +65,21 @@ export function NuevoPacienteForm({
   tipoInicial = 'propio',
   ahoraIso = '',
   pacientesPrevios = [],
+  areasMedicinaInterna = [],
+  areaInicial = '',
 }: {
   interfaceMode: string
   residencyName: string
   tipoInicial?: 'propio' | 'interconsulta'
   ahoraIso?: string
   pacientesPrevios?: PacientePrevioReingreso[]
+  areasMedicinaInterna?: string[]
+  areaInicial?: string
 }) {
   const esEmergencia = interfaceMode === 'EMERGENCIA'
   const esHematologia = interfaceMode === 'HEMATOLOGIA'
   const esCardiologia = interfaceMode === 'CARDIOLOGIA'
+  const esMedicinaInterna = interfaceMode === 'MEDICINA_INTERNA'
 
   const [state, formAction, isPending] = useActionState<CrearPacienteState, FormData>(
     crearPaciente,
@@ -82,6 +88,10 @@ export function NuevoPacienteForm({
 
   const [tipoGuardia, setTipoGuardia] = useState<'propio' | 'interconsulta'>(tipoInicial)
   const [deptoSeleccionado, setDeptoSeleccionado] = useState('')
+  const [deptoBasePropio, setDeptoBasePropio] = useState('')
+  const [areaSeleccionadaMI, setAreaSeleccionadaMI] = useState(
+    areaInicial || areasMedicinaInterna[0] || ''
+  )
   const [unidadPeso, setUnidadPeso] = useState<'kg' | 'lb'>('kg')
 
   // Campos de identificación (controlados para permitir autocompletar al reingresar)
@@ -175,7 +185,13 @@ export function NuevoPacienteForm({
             </p>
           </div>
           <Link
-            href={esEmergencia ? '/dashboard?vista=interconsulta' : '/dashboard'}
+            href={
+              esEmergencia
+                ? '/dashboard?vista=interconsulta'
+                : esMedicinaInterna && tipoGuardia === 'propio' && areaSeleccionadaMI
+                  ? `/dashboard?area=${encodeURIComponent(areaSeleccionadaMI)}`
+                  : '/dashboard'
+            }
             className="text-sm text-blue-600 hover:underline font-medium shrink-0"
           >
             ← Volver a la lista
@@ -580,6 +596,30 @@ export function NuevoPacienteForm({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {esMedicinaInterna && areasMedicinaInterna.length > 0 && (
+                  <div className="md:col-span-2 bg-sky-50/70 border border-sky-200 rounded-xl p-3.5">
+                    <label className="block text-sm font-bold text-sky-950 mb-1">
+                      Área de Ingreso en Medicina Interna *
+                    </label>
+                    <select
+                      name="inpatientArea"
+                      required
+                      value={areaSeleccionadaMI}
+                      onChange={(e) => setAreaSeleccionadaMI(e.target.value)}
+                      className="w-full px-3 py-2 border border-sky-300 rounded-lg bg-white text-slate-900 font-semibold focus:ring-2 focus:ring-sky-500 outline-none"
+                    >
+                      {areasMedicinaInterna.map((areaItem) => (
+                        <option key={areaItem} value={areaItem}>
+                          {areaItem}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-sky-800 mt-1">
+                      El paciente quedará registrado exclusivamente dentro de esta área.
+                    </p>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Forma de Ingreso *</label>
                   <select
@@ -643,13 +683,45 @@ export function NuevoPacienteForm({
                     placeholder={esEmergencia ? 'Ej. 1' : esHematologia ? 'Ej. C2' : 'Ej. A'}
                   />
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Dpto. de base (Opcional)
+                  </label>
+                  <select
+                    name="consultingDepartment"
+                    value={deptoBasePropio}
+                    onChange={(e) => setDeptoBasePropio(e.target.value)}
+                    className="w-full px-3 py-2 border rounded-lg bg-white text-slate-900"
+                  >
+                    <option value="">Sin especificar</option>
+                    {DEPARTAMENTOS_BASE_COMUNES.map((dpto) => (
+                      <option key={dpto} value={dpto}>
+                        {dpto}
+                      </option>
+                    ))}
+                    <option value="OTRO">Otro departamento (Escribir cuál)...</option>
+                  </select>
+                </div>
+                {deptoBasePropio === 'OTRO' && (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Especifique Dpto. de base *
+                    </label>
+                    <input
+                      name="customConsultingDepartment"
+                      required
+                      placeholder="Ej. Neumología, UCI..."
+                      className="w-full px-3 py-2 border rounded-lg text-slate-900"
+                    />
+                  </div>
+                )}
                 <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Motivo de Ingreso *</label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Motivo de Consulta / Ingreso *</label>
                   <input
                     name="chiefComplaint"
                     required
                     className="w-full px-3 py-2 border rounded-lg text-slate-900 placeholder:text-slate-400"
-                    placeholder="Motivo principal de ingreso..."
+                    placeholder="Motivo principal de consulta o ingreso..."
                   />
                 </div>
               </div>

@@ -53,6 +53,11 @@ import {
   normalizarSedePsiquiatriaKey,
   resolverTipoConsultaPsiquiatria,
 } from '@/lib/psiquiatria-sedes'
+import {
+  extraerAreasMedicinaInterna,
+  extraerMapaAreasPacientesMI,
+  normalizarTextoAreaMI,
+} from '@/lib/medicina-interna-constants'
 import { LegalFooter } from '@/components/LegalFooter'
 import Link from 'next/link'
 
@@ -63,7 +68,14 @@ function hace24Horas(): Date {
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ doc?: string; vista?: string; cerrada?: string; sede?: string; modelos?: string }>
+  searchParams: Promise<{
+    doc?: string
+    vista?: string
+    cerrada?: string
+    sede?: string
+    modelos?: string
+    area?: string
+  }>
 }) {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
@@ -84,7 +96,7 @@ export default async function DashboardPage({
   const suscripcion = ctx.suscripcion
   const suscripcionBloqueada = suscripcion?.bloqueada ?? false
 
-  const { doc, vista, cerrada, sede, modelos } = await searchParams
+  const { doc, vista, cerrada, sede, modelos, area } = await searchParams
   const mostrarSelectorModelo = Boolean(
     ctx.esModeloDemo && (!ctx.modeloCookieSeleccionada || modelos === '1')
   )
@@ -1304,6 +1316,20 @@ export default async function DashboardPage({
 
   const ahoraIso = new Date().toISOString()
 
+  const medicinaInternaAreas = esModoMedicinaInterna
+    ? extraerAreasMedicinaInterna(residency.surgicalStatsExtra)
+    : []
+  const medicinaInternaAreaMap = esModoMedicinaInterna
+    ? extraerMapaAreasPacientesMI(residency.surgicalStatsExtra)
+    : {}
+  const areaInicialMI = esModoMedicinaInterna && area
+    ? area === '__sin_area__'
+      ? '__sin_area__'
+      : medicinaInternaAreas.find(
+          (a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(area)
+        )
+    : undefined
+
   const episodes = episodesBase.map((ep) => ({
     ...ep,
     internalMedicineProfile: perfilesMI.get(ep.id) ?? null,
@@ -1683,6 +1709,9 @@ export default async function DashboardPage({
             hemodialisisItems={hemodialisisSerializados}
             biopsiasRecords={biopsiasSerializadas}
             pacientesCatalogo={pacientesClinica}
+            medicinaInternaAreas={medicinaInternaAreas}
+            medicinaInternaAreaMap={medicinaInternaAreaMap}
+            areaInicialMI={areaInicialMI}
             ahoraIso={ahoraIso}
           />
         )}

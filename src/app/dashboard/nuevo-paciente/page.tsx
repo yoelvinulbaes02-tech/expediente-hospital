@@ -5,19 +5,33 @@ import {
   NuevoPacienteForm,
   type PacientePrevioReingreso,
 } from '@/components/NuevoPacienteForm'
+import {
+  extraerAreasMedicinaInterna,
+  normalizarTextoAreaMI,
+} from '@/lib/medicina-interna-constants'
 
 export default async function NuevoPacientePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tipo?: string }>
+  searchParams: Promise<{ tipo?: string; area?: string }>
 }) {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
   if (!ctx.residency) redirect('/dashboard')
 
-  const { tipo } = await searchParams
+  const { tipo, area } = await searchParams
   const tipoInicial = tipo === 'interconsulta' ? 'interconsulta' : 'propio'
+  const esMedicinaInterna = ctx.interfaceMode === 'MEDICINA_INTERNA'
+  const areasMedicinaInterna = esMedicinaInterna
+    ? extraerAreasMedicinaInterna(ctx.residency.surgicalStatsExtra)
+    : []
+  const areaInicial =
+    esMedicinaInterna && area
+      ? areasMedicinaInterna.find(
+          (a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(area)
+        ) ?? areasMedicinaInterna[0] ?? ''
+      : areasMedicinaInterna[0] ?? ''
 
   const pacientesCerradosDb = await prisma.patient
     .findMany({
@@ -98,6 +112,8 @@ export default async function NuevoPacientePage({
       tipoInicial={tipoInicial}
       ahoraIso={new Date().toISOString()}
       pacientesPrevios={pacientesPrevios}
+      areasMedicinaInterna={areasMedicinaInterna}
+      areaInicial={areaInicial}
     />
   )
 }
