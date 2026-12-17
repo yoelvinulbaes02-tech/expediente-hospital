@@ -6,17 +6,18 @@ import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
 import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import type { InterfaceMode, Prisma } from '@/generated/prisma'
 
-export const MODELO_DEMO_EMAIL = (
-  process.env.NEXO_DEMO_MODEL_EMAIL || 'modelo@nexomedical.com'
-)
+export const MODELO_DEMO_EMAIL = (process.env.NEXO_DEMO_MODEL_EMAIL || '')
   .trim()
   .toLowerCase()
 
-export const MODELO_DEMO_PASSWORD =
-  process.env.NEXO_DEMO_MODEL_PASSWORD || 'NexoDemo2026!'
+export const MODELO_DEMO_PASSWORD = (
+  process.env.NEXO_DEMO_MODEL_PASSWORD || ''
+).trim()
 
 export const MODELO_DEMO_COOKIE_NAME = 'nexo_modelo_residency_id'
 export const MODELO_DEMO_SLUG_PREFIX = 'modelo-demo-'
+const MODELO_SYSTEM_ACTOR = 'sistema@modelo.local'
+const MODELO_ACTOR = MODELO_DEMO_EMAIL || MODELO_SYSTEM_ACTOR
 
 /**
  * Cuentas y residencias protegidas que NUNCA deben modificarse,
@@ -137,8 +138,12 @@ export const MODELO_INTERFACES: ModeloInterfaceDef[] = [
 
 const ALLOWED_SLUGS_SET = new Set(MODELO_INTERFACES.map((m) => m.slug))
 
-export function esUsuarioModeloDemo(email?: string | null): boolean {
-  if (!email) return false
+export function esUsuarioModeloDemo(
+  email?: string | null,
+  residencySlug?: string | null
+): boolean {
+  if (esResidenciaModeloDemo(residencySlug)) return true
+  if (!email || !MODELO_DEMO_EMAIL) return false
   return email.trim().toLowerCase() === MODELO_DEMO_EMAIL
 }
 
@@ -147,14 +152,20 @@ export function esResidenciaModeloDemo(slug?: string | null): boolean {
   return ALLOWED_SLUGS_SET.has(slug) || slug.startsWith(MODELO_DEMO_SLUG_PREFIX)
 }
 
+const globalForModeloCookie = globalThis as typeof globalThis & {
+  __nexoModeloCookieSecret?: string
+}
+
 function getCookieSecret(): string {
   const configured =
     process.env.AUTH_SECRET ||
     process.env.NEXTAUTH_SECRET ||
     process.env.MODELO_DEMO_COOKIE_SECRET
   if (configured && configured.length >= 16) return configured
-  // Fallback estable en desarrollo o cuando solo existe DATABASE_URL en entorno aislado
-  return `nexo-modelo-cookie-${process.env.DATABASE_URL ? crypto.createHash('sha256').update(process.env.DATABASE_URL).digest('hex').slice(0, 24) : 'dev-preview'}`
+  if (!globalForModeloCookie.__nexoModeloCookieSecret) {
+    globalForModeloCookie.__nexoModeloCookieSecret = crypto.randomBytes(32).toString('hex')
+  }
+  return globalForModeloCookie.__nexoModeloCookieSecret
 }
 
 export function firmarResidenciaModeloCookie(residencyId: string): string {
@@ -195,10 +206,12 @@ let bootstrapEnCurso: Promise<boolean> | null = null
 
 export async function asegurarModeloPresentacionDemo(opts?: {
   forceResync?: boolean
+  modelEmail?: string
+  modelPassword?: string
 }): Promise<boolean> {
   if (!process.env.DATABASE_URL) return false
 
-  if (bootstrapEnCurso && !opts?.forceResync) {
+  if (bootstrapEnCurso && !opts?.forceResync && !opts?.modelEmail && !opts?.modelPassword) {
     return bootstrapEnCurso
   }
 
@@ -210,6 +223,8 @@ export async function asegurarModeloPresentacionDemo(opts?: {
         asegurarEnumPsiquiatria(),
       ])
 
+      const emailObjetivo = (opts?.modelEmail || MODELO_DEMO_EMAIL).trim().toLowerCase()
+      const passwordObjetivo = (opts?.modelPassword || MODELO_DEMO_PASSWORD).trim()
       const en365Dias = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
 
       // 1. Garantizar las 11 residencias aisladas del Modelo de Presentación
@@ -251,7 +266,7 @@ export async function asegurarModeloPresentacionDemo(opts?: {
               planStatus: 'ACTIVE',
               isActive: true,
               subscriptionEndsAt: en365Dias,
-              billingContactEmail: MODELO_DEMO_EMAIL,
+              billingContactEmail: emailObjetivo || MODELO_SYSTEM_ACTOR,
               surgicalStatsExtra: extraBase as Prisma.InputJsonValue,
             },
             select: { id: true },
@@ -262,36 +277,64 @@ export async function asegurarModeloPresentacionDemo(opts?: {
 
       const nefroId = mapResidencias.get('modelo-demo-nefrologia')!
 
-      // 2. Garantizar el usuario único del Modelo (sin tocar otras cuentas)
-      const existingUser = await prisma.user.findFirst({
-        where: { email: { equals: MODELO_DEMO_EMAIL, mode: 'insensitive' } },
-        select: { id: true, residencyId: true, mustChangePassword: true, isActive: true },
+      // 2. Garantizar el usuario único del Modelo (si hay credenciales configuradas o ya existe en BD)
+      const existingByResidency = await prisma.user.findFirst({
+        where: {
+          residency: { slug: { startsWith: MODELO_DEMO_SLUG_PREFIX } },
+          role: { not: 'SUPERADMIN' },
+        },
+        select: { id: true, email: true, residencyId: true, mustChangePassword: true, isActive: true },
       })
 
+      const existingByEmail = emailObjetivo
+        ? await prisma.user.findFirst({
+            where: { email: { equals: emailObjetivo, mode: 'insensitive' } },
+            select: { id: true, email: true, residencyId: true, mustChangePassword: true, isActive: true },
+          })
+        : null
+
+      const existingUser = existingByResidency ?? existingByEmail
+
       if (!existingUser) {
-        const passwordHash = await bcrypt.hash(MODELO_DEMO_PASSWORD, 12)
-        await prisma.user.create({
-          data: {
-            email: MODELO_DEMO_EMAIL,
-            passwordHash,
-            fullName: 'Presentación Comercial NEXO',
-            role: 'ADMIN',
-            residencyId: nefroId,
-            isActive: true,
-            mustChangePassword: false,
-            planStatus: 'ACTIVE',
-            subscriptionEndsAt: en365Dias,
-          },
-        })
-      } else if (!existingUser.residencyId || existingUser.mustChangePassword || !existingUser.isActive) {
-        await prisma.user.update({
-          where: { id: existingUser.id },
-          data: {
-            residencyId: existingUser.residencyId ?? nefroId,
-            mustChangePassword: false,
-            isActive: true,
-          },
-        })
+        if (emailObjetivo && passwordObjetivo) {
+          const passwordHash = await bcrypt.hash(passwordObjetivo, 12)
+          await prisma.user.create({
+            data: {
+              email: emailObjetivo,
+              passwordHash,
+              fullName: 'Presentación Comercial NEXO',
+              role: 'ADMIN',
+              residencyId: nefroId,
+              isActive: true,
+              mustChangePassword: false,
+              planStatus: 'ACTIVE',
+              subscriptionEndsAt: en365Dias,
+            },
+          })
+        }
+      } else {
+        const updateData: Prisma.UserUpdateInput = {}
+        if (!existingUser.residencyId) {
+          updateData.residency = { connect: { id: nefroId } }
+        }
+        if (existingUser.mustChangePassword) {
+          updateData.mustChangePassword = false
+        }
+        if (!existingUser.isActive) {
+          updateData.isActive = true
+        }
+        if (opts?.modelEmail && emailObjetivo && emailObjetivo !== existingUser.email.toLowerCase()) {
+          updateData.email = emailObjetivo
+        }
+        if (opts?.modelPassword && passwordObjetivo) {
+          updateData.passwordHash = await bcrypt.hash(passwordObjetivo, 12)
+        }
+        if (Object.keys(updateData).length > 0) {
+          await prisma.user.update({
+            where: { id: existingUser.id },
+            data: updateData,
+          })
+        }
       }
 
       // 3. Poblar interfaces vacías del Modelo (primero desde demos de referencia no protegidas, y si no hay datos, con casos clínicos realistas)
@@ -431,7 +474,7 @@ async function copiarDatosDesdeFuenteSegura(
                 family: c.patient.medicalHistory.family,
                 habits: c.patient.medicalHistory.habits,
                 medications: c.patient.medicalHistory.medications,
-                updatedBy: MODELO_DEMO_EMAIL,
+                updatedBy: MODELO_ACTOR,
               },
             })
           }
@@ -445,7 +488,7 @@ async function copiarDatosDesdeFuenteSegura(
                 reaction: a.reaction,
                 severity: a.severity,
                 status: a.status,
-                createdBy: MODELO_DEMO_EMAIL,
+                createdBy: MODELO_ACTOR,
               })),
             })
           }
@@ -477,7 +520,7 @@ async function copiarDatosDesdeFuenteSegura(
           labOrders: c.labOrders,
           nextAppointment: c.nextAppointment,
           notes: c.notes,
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         },
       })
     }
@@ -540,7 +583,7 @@ async function copiarDatosDesdeFuenteSegura(
           accessFavi: h.accessFavi,
           clinicalNotes: h.clinicalNotes,
           isActive: h.isActive,
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
           createdByName: 'Presentación Comercial NEXO',
           createdByRole: 'ADMIN',
         },
@@ -613,7 +656,7 @@ async function copiarDatosDesdeFuenteSegura(
               family: ep.patient.medicalHistory.family,
               habits: ep.patient.medicalHistory.habits,
               medications: ep.patient.medicalHistory.medications,
-              updatedBy: MODELO_DEMO_EMAIL,
+              updatedBy: MODELO_ACTOR,
             },
           })
         }
@@ -657,7 +700,7 @@ async function copiarDatosDesdeFuenteSegura(
           reaction: a.reaction,
           severity: a.severity,
           status: a.status,
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         })),
       })
     }
@@ -670,7 +713,7 @@ async function copiarDatosDesdeFuenteSegura(
           category: t.category,
           dueAt: t.dueAt,
           status: 'pendiente',
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         })),
       })
     }
@@ -690,7 +733,7 @@ async function copiarDatosDesdeFuenteSegura(
           weightUnit: v.weightUnit,
           painScale: v.painScale,
           diuresis: v.diuresis,
-          recordedBy: MODELO_DEMO_EMAIL,
+          recordedBy: MODELO_ACTOR,
         })),
       })
     }
@@ -703,7 +746,7 @@ async function copiarDatosDesdeFuenteSegura(
           testName: l.testName,
           sampleDate: l.sampleDate,
           result: l.result,
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         })),
       })
     }
@@ -719,7 +762,7 @@ async function copiarDatosDesdeFuenteSegura(
           thromboprophylaxis: ep.internalMedicineProfile.thromboprophylaxis,
           ulcerProphylaxis: ep.internalMedicineProfile.ulcerProphylaxis,
           invasiveDevices: ep.internalMedicineProfile.invasiveDevices,
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     }
@@ -738,7 +781,7 @@ async function copiarDatosDesdeFuenteSegura(
           managementType: ep.surgicalProfile.managementType,
           neurovascularStatus: ep.surgicalProfile.neurovascularStatus,
           weightBearingPlan: ep.surgicalProfile.weightBearingPlan,
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     }
@@ -757,7 +800,7 @@ async function copiarDatosDesdeFuenteSegura(
           isolationType: ep.hematologyProfile.isolationType,
           oxygenSupport: ep.hematologyProfile.oxygenSupport,
           hematologicSummary: ep.hematologyProfile.hematologicSummary,
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     }
@@ -774,7 +817,7 @@ async function copiarDatosDesdeFuenteSegura(
           clinicalStatus: ep.emergencyProfile.clinicalStatus,
           oxygenSupport: ep.emergencyProfile.oxygenSupport,
           dispositionPlan: ep.emergencyProfile.dispositionPlan,
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     }
@@ -947,7 +990,7 @@ async function sembrarDatosDemoInterfaz(
           patientId: pat.id,
           pathological: item.history,
           family: item.familyHistory,
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
 
@@ -969,7 +1012,7 @@ async function sembrarDatosDemoInterfaz(
           diagnosis: item.dx,
           treatmentPlan: item.plan,
           nextAppointment: new Date(ahora + 14 * 24 * 60 * 60 * 1000),
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         },
       })
     }
@@ -1026,7 +1069,7 @@ async function sembrarDatosDemoInterfaz(
           accessAvFistula: h.access,
           clinicalNotes: 'Tolera ultrafiltración sin hipotensión intradiálisis.',
           isActive: true,
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
           createdByName: 'Presentación Comercial NEXO',
           createdByRole: 'ADMIN',
         },
@@ -1263,7 +1306,7 @@ async function sembrarDatosDemoInterfaz(
           allergen: item.allergy,
           type: 'medicamento',
           status: 'evaluada',
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         },
       })
     }
@@ -1275,7 +1318,7 @@ async function sembrarDatosDemoInterfaz(
           title,
           category: 'pendiente',
           status: 'pendiente',
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         })),
       })
     }
@@ -1290,7 +1333,7 @@ async function sembrarDatosDemoInterfaz(
           respiratoryRate: item.vitals.rr,
           temperature: item.vitals.temp,
           oxygenSat: item.vitals.spo2,
-          recordedBy: MODELO_DEMO_EMAIL,
+          recordedBy: MODELO_ACTOR,
         },
       })
     }
@@ -1303,7 +1346,7 @@ async function sembrarDatosDemoInterfaz(
           testName: item.lab.testName,
           result: item.lab.result,
           sampleDate: haceDias(0),
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
         },
       })
     }
@@ -1318,7 +1361,7 @@ async function sembrarDatosDemoInterfaz(
           oxygenSupport: idx === 0 ? 'Cánula nasal 2 L/min' : 'Aire ambiente',
           thromboprophylaxis: 'Enoxaparina 40 mg SC/día',
           ulcerProphylaxis: 'Omeprazol 40 mg IV/día',
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     } else if (def.interfaceMode === 'CIRUGIA' || def.interfaceMode === 'ORTOPEDIA') {
@@ -1330,7 +1373,7 @@ async function sembrarDatosDemoInterfaz(
           surgeryStatus: item.extra?.surgeryStatus ?? 'pendiente',
           affectedLimb: item.extra?.affectedLimb ?? null,
           neurovascularStatus: def.interfaceMode === 'ORTOPEDIA' ? 'Pulsos distales presentes, llenado capilar < 2s' : null,
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     } else if (def.interfaceMode === 'EMERGENCIA') {
@@ -1342,7 +1385,7 @@ async function sembrarDatosDemoInterfaz(
           oxygenSupport: 'Aire ambiente',
           relevantLabsStudies: 'EKG basal sin elevación del ST · Primera troponina negativa',
           interestsPending: 'Segunda troponina y valoración por Cardiología',
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     } else if (def.interfaceMode === 'HEMATOLOGIA') {
@@ -1354,7 +1397,7 @@ async function sembrarDatosDemoInterfaz(
           pendingBloodProducts: '1 unidad de aféresis plaquetaria en reserva',
           isolationType: 'Precaución estándar',
           oxygenSupport: 'Aire ambiente',
-          updatedBy: MODELO_DEMO_EMAIL,
+          updatedBy: MODELO_ACTOR,
         },
       })
     }
@@ -1373,7 +1416,7 @@ async function sembrarDatosDemoInterfaz(
           shiftLabel: 'Turno Mañana',
           isPriority: true,
           isActive: true,
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
           createdByName: 'Presentación Comercial NEXO',
           createdByRole: 'ADMIN',
         },
@@ -1386,7 +1429,7 @@ async function sembrarDatosDemoInterfaz(
           durationDays: 14,
           isPriority: false,
           isActive: true,
-          createdBy: MODELO_DEMO_EMAIL,
+          createdBy: MODELO_ACTOR,
           createdByName: 'Presentación Comercial NEXO',
           createdByRole: 'ADMIN',
         },
@@ -1404,7 +1447,7 @@ async function sembrarDatosDemoInterfaz(
         kitStatus: 'Kit estéril listo',
         scheduledDate: new Date(ahora + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
         highlightTag: 'programada',
-        createdBy: MODELO_DEMO_EMAIL,
+        createdBy: MODELO_ACTOR,
         createdByName: 'Presentación Comercial NEXO',
         createdByRole: 'ADMIN',
       },

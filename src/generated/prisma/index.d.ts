@@ -178,6 +178,11 @@ export type Handoff = $Result.DefaultSelection<Prisma.$HandoffPayload>
  * 
  */
 export type Task = $Result.DefaultSelection<Prisma.$TaskPayload>
+/**
+ * Model PlatformConfig
+ * 
+ */
+export type PlatformConfig = $Result.DefaultSelection<Prisma.$PlatformConfigPayload>
 
 /**
  * Enums
@@ -709,6 +714,16 @@ export class PrismaClient<
     * ```
     */
   get task(): Prisma.TaskDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.platformConfig`: Exposes CRUD operations for the **PlatformConfig** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more PlatformConfigs
+    * const platformConfigs = await prisma.platformConfig.findMany()
+    * ```
+    */
+  get platformConfig(): Prisma.PlatformConfigDelegate<ExtArgs, ClientOptions>;
 }
 
 export namespace Prisma {
@@ -1188,7 +1203,8 @@ export namespace Prisma {
     Note: 'Note',
     VitalSign: 'VitalSign',
     Handoff: 'Handoff',
-    Task: 'Task'
+    Task: 'Task',
+    PlatformConfig: 'PlatformConfig'
   };
 
   export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -1204,7 +1220,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "residency" | "subscriptionPayment" | "user" | "auditLog" | "patient" | "episode" | "consultation" | "internalMedicineProfile" | "hematologyProfile" | "emergencyProfile" | "biopsyRecord" | "outpatientHemodialysis" | "surgicalProfile" | "episodeAntibiotic" | "surgicalDevice" | "woundCare" | "woundCareLog" | "baseDepartmentPlanEntry" | "episodeDrain" | "episodeDrainEntry" | "hemodialysisItem" | "medicalHistory" | "importantAlert" | "gfrRecord" | "labReport" | "studyReport" | "viralSerology" | "vascularAccess" | "allergy" | "note" | "vitalSign" | "handoff" | "task"
+      modelProps: "residency" | "subscriptionPayment" | "user" | "auditLog" | "patient" | "episode" | "consultation" | "internalMedicineProfile" | "hematologyProfile" | "emergencyProfile" | "biopsyRecord" | "outpatientHemodialysis" | "surgicalProfile" | "episodeAntibiotic" | "surgicalDevice" | "woundCare" | "woundCareLog" | "baseDepartmentPlanEntry" | "episodeDrain" | "episodeDrainEntry" | "hemodialysisItem" | "medicalHistory" | "importantAlert" | "gfrRecord" | "labReport" | "studyReport" | "viralSerology" | "vascularAccess" | "allergy" | "note" | "vitalSign" | "handoff" | "task" | "platformConfig"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -3650,6 +3666,80 @@ export namespace Prisma {
           }
         }
       }
+      PlatformConfig: {
+        payload: Prisma.$PlatformConfigPayload<ExtArgs>
+        fields: Prisma.PlatformConfigFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.PlatformConfigFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.PlatformConfigFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>
+          }
+          findFirst: {
+            args: Prisma.PlatformConfigFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.PlatformConfigFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>
+          }
+          findMany: {
+            args: Prisma.PlatformConfigFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>[]
+          }
+          create: {
+            args: Prisma.PlatformConfigCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>
+          }
+          createMany: {
+            args: Prisma.PlatformConfigCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.PlatformConfigCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>[]
+          }
+          delete: {
+            args: Prisma.PlatformConfigDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>
+          }
+          update: {
+            args: Prisma.PlatformConfigUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>
+          }
+          deleteMany: {
+            args: Prisma.PlatformConfigDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.PlatformConfigUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.PlatformConfigUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>[]
+          }
+          upsert: {
+            args: Prisma.PlatformConfigUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$PlatformConfigPayload>
+          }
+          aggregate: {
+            args: Prisma.PlatformConfigAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregatePlatformConfig>
+          }
+          groupBy: {
+            args: Prisma.PlatformConfigGroupByArgs<ExtArgs>
+            result: $Utils.Optional<PlatformConfigGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.PlatformConfigCountArgs<ExtArgs>
+            result: $Utils.Optional<PlatformConfigCountAggregateOutputType> | number
+          }
+        }
+      }
     }
   } & {
     other: {
@@ -3806,6 +3896,7 @@ export namespace Prisma {
     vitalSign?: VitalSignOmit
     handoff?: HandoffOmit
     task?: TaskOmit
+    platformConfig?: PlatformConfigOmit
   }
 
   /* Types for Logging */
@@ -45922,6 +46013,989 @@ export namespace Prisma {
 
 
   /**
+   * Model PlatformConfig
+   */
+
+  export type AggregatePlatformConfig = {
+    _count: PlatformConfigCountAggregateOutputType | null
+    _min: PlatformConfigMinAggregateOutputType | null
+    _max: PlatformConfigMaxAggregateOutputType | null
+  }
+
+  export type PlatformConfigMinAggregateOutputType = {
+    key: string | null
+    updatedAt: Date | null
+    updatedBy: string | null
+  }
+
+  export type PlatformConfigMaxAggregateOutputType = {
+    key: string | null
+    updatedAt: Date | null
+    updatedBy: string | null
+  }
+
+  export type PlatformConfigCountAggregateOutputType = {
+    key: number
+    value: number
+    updatedAt: number
+    updatedBy: number
+    _all: number
+  }
+
+
+  export type PlatformConfigMinAggregateInputType = {
+    key?: true
+    updatedAt?: true
+    updatedBy?: true
+  }
+
+  export type PlatformConfigMaxAggregateInputType = {
+    key?: true
+    updatedAt?: true
+    updatedBy?: true
+  }
+
+  export type PlatformConfigCountAggregateInputType = {
+    key?: true
+    value?: true
+    updatedAt?: true
+    updatedBy?: true
+    _all?: true
+  }
+
+  export type PlatformConfigAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which PlatformConfig to aggregate.
+     */
+    where?: PlatformConfigWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlatformConfigs to fetch.
+     */
+    orderBy?: PlatformConfigOrderByWithRelationInput | PlatformConfigOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: PlatformConfigWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlatformConfigs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlatformConfigs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned PlatformConfigs
+    **/
+    _count?: true | PlatformConfigCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: PlatformConfigMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: PlatformConfigMaxAggregateInputType
+  }
+
+  export type GetPlatformConfigAggregateType<T extends PlatformConfigAggregateArgs> = {
+        [P in keyof T & keyof AggregatePlatformConfig]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregatePlatformConfig[P]>
+      : GetScalarType<T[P], AggregatePlatformConfig[P]>
+  }
+
+
+
+
+  export type PlatformConfigGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: PlatformConfigWhereInput
+    orderBy?: PlatformConfigOrderByWithAggregationInput | PlatformConfigOrderByWithAggregationInput[]
+    by: PlatformConfigScalarFieldEnum[] | PlatformConfigScalarFieldEnum
+    having?: PlatformConfigScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: PlatformConfigCountAggregateInputType | true
+    _min?: PlatformConfigMinAggregateInputType
+    _max?: PlatformConfigMaxAggregateInputType
+  }
+
+  export type PlatformConfigGroupByOutputType = {
+    key: string
+    value: JsonValue
+    updatedAt: Date
+    updatedBy: string | null
+    _count: PlatformConfigCountAggregateOutputType | null
+    _min: PlatformConfigMinAggregateOutputType | null
+    _max: PlatformConfigMaxAggregateOutputType | null
+  }
+
+  type GetPlatformConfigGroupByPayload<T extends PlatformConfigGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<PlatformConfigGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof PlatformConfigGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], PlatformConfigGroupByOutputType[P]>
+            : GetScalarType<T[P], PlatformConfigGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type PlatformConfigSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    key?: boolean
+    value?: boolean
+    updatedAt?: boolean
+    updatedBy?: boolean
+  }, ExtArgs["result"]["platformConfig"]>
+
+  export type PlatformConfigSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    key?: boolean
+    value?: boolean
+    updatedAt?: boolean
+    updatedBy?: boolean
+  }, ExtArgs["result"]["platformConfig"]>
+
+  export type PlatformConfigSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    key?: boolean
+    value?: boolean
+    updatedAt?: boolean
+    updatedBy?: boolean
+  }, ExtArgs["result"]["platformConfig"]>
+
+  export type PlatformConfigSelectScalar = {
+    key?: boolean
+    value?: boolean
+    updatedAt?: boolean
+    updatedBy?: boolean
+  }
+
+  export type PlatformConfigOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"key" | "value" | "updatedAt" | "updatedBy", ExtArgs["result"]["platformConfig"]>
+
+  export type $PlatformConfigPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "PlatformConfig"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      key: string
+      value: Prisma.JsonValue
+      updatedAt: Date
+      updatedBy: string | null
+    }, ExtArgs["result"]["platformConfig"]>
+    composites: {}
+  }
+
+  type PlatformConfigGetPayload<S extends boolean | null | undefined | PlatformConfigDefaultArgs> = $Result.GetResult<Prisma.$PlatformConfigPayload, S>
+
+  type PlatformConfigCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<PlatformConfigFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: PlatformConfigCountAggregateInputType | true
+    }
+
+  export interface PlatformConfigDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['PlatformConfig'], meta: { name: 'PlatformConfig' } }
+    /**
+     * Find zero or one PlatformConfig that matches the filter.
+     * @param {PlatformConfigFindUniqueArgs} args - Arguments to find a PlatformConfig
+     * @example
+     * // Get one PlatformConfig
+     * const platformConfig = await prisma.platformConfig.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends PlatformConfigFindUniqueArgs>(args: SelectSubset<T, PlatformConfigFindUniqueArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one PlatformConfig that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {PlatformConfigFindUniqueOrThrowArgs} args - Arguments to find a PlatformConfig
+     * @example
+     * // Get one PlatformConfig
+     * const platformConfig = await prisma.platformConfig.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends PlatformConfigFindUniqueOrThrowArgs>(args: SelectSubset<T, PlatformConfigFindUniqueOrThrowArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first PlatformConfig that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlatformConfigFindFirstArgs} args - Arguments to find a PlatformConfig
+     * @example
+     * // Get one PlatformConfig
+     * const platformConfig = await prisma.platformConfig.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends PlatformConfigFindFirstArgs>(args?: SelectSubset<T, PlatformConfigFindFirstArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first PlatformConfig that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlatformConfigFindFirstOrThrowArgs} args - Arguments to find a PlatformConfig
+     * @example
+     * // Get one PlatformConfig
+     * const platformConfig = await prisma.platformConfig.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends PlatformConfigFindFirstOrThrowArgs>(args?: SelectSubset<T, PlatformConfigFindFirstOrThrowArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more PlatformConfigs that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlatformConfigFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all PlatformConfigs
+     * const platformConfigs = await prisma.platformConfig.findMany()
+     * 
+     * // Get first 10 PlatformConfigs
+     * const platformConfigs = await prisma.platformConfig.findMany({ take: 10 })
+     * 
+     * // Only select the `key`
+     * const platformConfigWithKeyOnly = await prisma.platformConfig.findMany({ select: { key: true } })
+     * 
+     */
+    findMany<T extends PlatformConfigFindManyArgs>(args?: SelectSubset<T, PlatformConfigFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a PlatformConfig.
+     * @param {PlatformConfigCreateArgs} args - Arguments to create a PlatformConfig.
+     * @example
+     * // Create one PlatformConfig
+     * const PlatformConfig = await prisma.platformConfig.create({
+     *   data: {
+     *     // ... data to create a PlatformConfig
+     *   }
+     * })
+     * 
+     */
+    create<T extends PlatformConfigCreateArgs>(args: SelectSubset<T, PlatformConfigCreateArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many PlatformConfigs.
+     * @param {PlatformConfigCreateManyArgs} args - Arguments to create many PlatformConfigs.
+     * @example
+     * // Create many PlatformConfigs
+     * const platformConfig = await prisma.platformConfig.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends PlatformConfigCreateManyArgs>(args?: SelectSubset<T, PlatformConfigCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many PlatformConfigs and returns the data saved in the database.
+     * @param {PlatformConfigCreateManyAndReturnArgs} args - Arguments to create many PlatformConfigs.
+     * @example
+     * // Create many PlatformConfigs
+     * const platformConfig = await prisma.platformConfig.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many PlatformConfigs and only return the `key`
+     * const platformConfigWithKeyOnly = await prisma.platformConfig.createManyAndReturn({
+     *   select: { key: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends PlatformConfigCreateManyAndReturnArgs>(args?: SelectSubset<T, PlatformConfigCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a PlatformConfig.
+     * @param {PlatformConfigDeleteArgs} args - Arguments to delete one PlatformConfig.
+     * @example
+     * // Delete one PlatformConfig
+     * const PlatformConfig = await prisma.platformConfig.delete({
+     *   where: {
+     *     // ... filter to delete one PlatformConfig
+     *   }
+     * })
+     * 
+     */
+    delete<T extends PlatformConfigDeleteArgs>(args: SelectSubset<T, PlatformConfigDeleteArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one PlatformConfig.
+     * @param {PlatformConfigUpdateArgs} args - Arguments to update one PlatformConfig.
+     * @example
+     * // Update one PlatformConfig
+     * const platformConfig = await prisma.platformConfig.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends PlatformConfigUpdateArgs>(args: SelectSubset<T, PlatformConfigUpdateArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more PlatformConfigs.
+     * @param {PlatformConfigDeleteManyArgs} args - Arguments to filter PlatformConfigs to delete.
+     * @example
+     * // Delete a few PlatformConfigs
+     * const { count } = await prisma.platformConfig.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends PlatformConfigDeleteManyArgs>(args?: SelectSubset<T, PlatformConfigDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more PlatformConfigs.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlatformConfigUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many PlatformConfigs
+     * const platformConfig = await prisma.platformConfig.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends PlatformConfigUpdateManyArgs>(args: SelectSubset<T, PlatformConfigUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more PlatformConfigs and returns the data updated in the database.
+     * @param {PlatformConfigUpdateManyAndReturnArgs} args - Arguments to update many PlatformConfigs.
+     * @example
+     * // Update many PlatformConfigs
+     * const platformConfig = await prisma.platformConfig.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more PlatformConfigs and only return the `key`
+     * const platformConfigWithKeyOnly = await prisma.platformConfig.updateManyAndReturn({
+     *   select: { key: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends PlatformConfigUpdateManyAndReturnArgs>(args: SelectSubset<T, PlatformConfigUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one PlatformConfig.
+     * @param {PlatformConfigUpsertArgs} args - Arguments to update or create a PlatformConfig.
+     * @example
+     * // Update or create a PlatformConfig
+     * const platformConfig = await prisma.platformConfig.upsert({
+     *   create: {
+     *     // ... data to create a PlatformConfig
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the PlatformConfig we want to update
+     *   }
+     * })
+     */
+    upsert<T extends PlatformConfigUpsertArgs>(args: SelectSubset<T, PlatformConfigUpsertArgs<ExtArgs>>): Prisma__PlatformConfigClient<$Result.GetResult<Prisma.$PlatformConfigPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of PlatformConfigs.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlatformConfigCountArgs} args - Arguments to filter PlatformConfigs to count.
+     * @example
+     * // Count the number of PlatformConfigs
+     * const count = await prisma.platformConfig.count({
+     *   where: {
+     *     // ... the filter for the PlatformConfigs we want to count
+     *   }
+     * })
+    **/
+    count<T extends PlatformConfigCountArgs>(
+      args?: Subset<T, PlatformConfigCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], PlatformConfigCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a PlatformConfig.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlatformConfigAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends PlatformConfigAggregateArgs>(args: Subset<T, PlatformConfigAggregateArgs>): Prisma.PrismaPromise<GetPlatformConfigAggregateType<T>>
+
+    /**
+     * Group by PlatformConfig.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {PlatformConfigGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends PlatformConfigGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: PlatformConfigGroupByArgs['orderBy'] }
+        : { orderBy?: PlatformConfigGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, PlatformConfigGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetPlatformConfigGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the PlatformConfig model
+   */
+  readonly fields: PlatformConfigFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for PlatformConfig.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__PlatformConfigClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the PlatformConfig model
+   */
+  interface PlatformConfigFieldRefs {
+    readonly key: FieldRef<"PlatformConfig", 'String'>
+    readonly value: FieldRef<"PlatformConfig", 'Json'>
+    readonly updatedAt: FieldRef<"PlatformConfig", 'DateTime'>
+    readonly updatedBy: FieldRef<"PlatformConfig", 'String'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * PlatformConfig findUnique
+   */
+  export type PlatformConfigFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * Filter, which PlatformConfig to fetch.
+     */
+    where: PlatformConfigWhereUniqueInput
+  }
+
+  /**
+   * PlatformConfig findUniqueOrThrow
+   */
+  export type PlatformConfigFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * Filter, which PlatformConfig to fetch.
+     */
+    where: PlatformConfigWhereUniqueInput
+  }
+
+  /**
+   * PlatformConfig findFirst
+   */
+  export type PlatformConfigFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * Filter, which PlatformConfig to fetch.
+     */
+    where?: PlatformConfigWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlatformConfigs to fetch.
+     */
+    orderBy?: PlatformConfigOrderByWithRelationInput | PlatformConfigOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for PlatformConfigs.
+     */
+    cursor?: PlatformConfigWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlatformConfigs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlatformConfigs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of PlatformConfigs.
+     */
+    distinct?: PlatformConfigScalarFieldEnum | PlatformConfigScalarFieldEnum[]
+  }
+
+  /**
+   * PlatformConfig findFirstOrThrow
+   */
+  export type PlatformConfigFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * Filter, which PlatformConfig to fetch.
+     */
+    where?: PlatformConfigWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlatformConfigs to fetch.
+     */
+    orderBy?: PlatformConfigOrderByWithRelationInput | PlatformConfigOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for PlatformConfigs.
+     */
+    cursor?: PlatformConfigWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlatformConfigs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlatformConfigs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of PlatformConfigs.
+     */
+    distinct?: PlatformConfigScalarFieldEnum | PlatformConfigScalarFieldEnum[]
+  }
+
+  /**
+   * PlatformConfig findMany
+   */
+  export type PlatformConfigFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * Filter, which PlatformConfigs to fetch.
+     */
+    where?: PlatformConfigWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of PlatformConfigs to fetch.
+     */
+    orderBy?: PlatformConfigOrderByWithRelationInput | PlatformConfigOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing PlatformConfigs.
+     */
+    cursor?: PlatformConfigWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` PlatformConfigs from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` PlatformConfigs.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of PlatformConfigs.
+     */
+    distinct?: PlatformConfigScalarFieldEnum | PlatformConfigScalarFieldEnum[]
+  }
+
+  /**
+   * PlatformConfig create
+   */
+  export type PlatformConfigCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * The data needed to create a PlatformConfig.
+     */
+    data: XOR<PlatformConfigCreateInput, PlatformConfigUncheckedCreateInput>
+  }
+
+  /**
+   * PlatformConfig createMany
+   */
+  export type PlatformConfigCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many PlatformConfigs.
+     */
+    data: PlatformConfigCreateManyInput | PlatformConfigCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * PlatformConfig createManyAndReturn
+   */
+  export type PlatformConfigCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * The data used to create many PlatformConfigs.
+     */
+    data: PlatformConfigCreateManyInput | PlatformConfigCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * PlatformConfig update
+   */
+  export type PlatformConfigUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * The data needed to update a PlatformConfig.
+     */
+    data: XOR<PlatformConfigUpdateInput, PlatformConfigUncheckedUpdateInput>
+    /**
+     * Choose, which PlatformConfig to update.
+     */
+    where: PlatformConfigWhereUniqueInput
+  }
+
+  /**
+   * PlatformConfig updateMany
+   */
+  export type PlatformConfigUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update PlatformConfigs.
+     */
+    data: XOR<PlatformConfigUpdateManyMutationInput, PlatformConfigUncheckedUpdateManyInput>
+    /**
+     * Filter which PlatformConfigs to update
+     */
+    where?: PlatformConfigWhereInput
+    /**
+     * Limit how many PlatformConfigs to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * PlatformConfig updateManyAndReturn
+   */
+  export type PlatformConfigUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * The data used to update PlatformConfigs.
+     */
+    data: XOR<PlatformConfigUpdateManyMutationInput, PlatformConfigUncheckedUpdateManyInput>
+    /**
+     * Filter which PlatformConfigs to update
+     */
+    where?: PlatformConfigWhereInput
+    /**
+     * Limit how many PlatformConfigs to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * PlatformConfig upsert
+   */
+  export type PlatformConfigUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * The filter to search for the PlatformConfig to update in case it exists.
+     */
+    where: PlatformConfigWhereUniqueInput
+    /**
+     * In case the PlatformConfig found by the `where` argument doesn't exist, create a new PlatformConfig with this data.
+     */
+    create: XOR<PlatformConfigCreateInput, PlatformConfigUncheckedCreateInput>
+    /**
+     * In case the PlatformConfig was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<PlatformConfigUpdateInput, PlatformConfigUncheckedUpdateInput>
+  }
+
+  /**
+   * PlatformConfig delete
+   */
+  export type PlatformConfigDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+    /**
+     * Filter which PlatformConfig to delete.
+     */
+    where: PlatformConfigWhereUniqueInput
+  }
+
+  /**
+   * PlatformConfig deleteMany
+   */
+  export type PlatformConfigDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which PlatformConfigs to delete
+     */
+    where?: PlatformConfigWhereInput
+    /**
+     * Limit how many PlatformConfigs to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * PlatformConfig without action
+   */
+  export type PlatformConfigDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the PlatformConfig
+     */
+    select?: PlatformConfigSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the PlatformConfig
+     */
+    omit?: PlatformConfigOmit<ExtArgs> | null
+  }
+
+
+  /**
    * Enums
    */
 
@@ -46647,6 +47721,16 @@ export namespace Prisma {
   export type TaskScalarFieldEnum = (typeof TaskScalarFieldEnum)[keyof typeof TaskScalarFieldEnum]
 
 
+  export const PlatformConfigScalarFieldEnum: {
+    key: 'key',
+    value: 'value',
+    updatedAt: 'updatedAt',
+    updatedBy: 'updatedBy'
+  };
+
+  export type PlatformConfigScalarFieldEnum = (typeof PlatformConfigScalarFieldEnum)[keyof typeof PlatformConfigScalarFieldEnum]
+
+
   export const SortOrder: {
     asc: 'asc',
     desc: 'desc'
@@ -46661,6 +47745,13 @@ export namespace Prisma {
   };
 
   export type NullableJsonNullValueInput = (typeof NullableJsonNullValueInput)[keyof typeof NullableJsonNullValueInput]
+
+
+  export const JsonNullValueInput: {
+    JsonNull: typeof JsonNull
+  };
+
+  export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
   export const QueryMode: {
@@ -50597,6 +51688,53 @@ export namespace Prisma {
     doneBy?: StringNullableWithAggregatesFilter<"Task"> | string | null
     doneAt?: DateTimeNullableWithAggregatesFilter<"Task"> | Date | string | null
     cancelReason?: StringNullableWithAggregatesFilter<"Task"> | string | null
+  }
+
+  export type PlatformConfigWhereInput = {
+    AND?: PlatformConfigWhereInput | PlatformConfigWhereInput[]
+    OR?: PlatformConfigWhereInput[]
+    NOT?: PlatformConfigWhereInput | PlatformConfigWhereInput[]
+    key?: StringFilter<"PlatformConfig"> | string
+    value?: JsonFilter<"PlatformConfig">
+    updatedAt?: DateTimeFilter<"PlatformConfig"> | Date | string
+    updatedBy?: StringNullableFilter<"PlatformConfig"> | string | null
+  }
+
+  export type PlatformConfigOrderByWithRelationInput = {
+    key?: SortOrder
+    value?: SortOrder
+    updatedAt?: SortOrder
+    updatedBy?: SortOrderInput | SortOrder
+  }
+
+  export type PlatformConfigWhereUniqueInput = Prisma.AtLeast<{
+    key?: string
+    AND?: PlatformConfigWhereInput | PlatformConfigWhereInput[]
+    OR?: PlatformConfigWhereInput[]
+    NOT?: PlatformConfigWhereInput | PlatformConfigWhereInput[]
+    value?: JsonFilter<"PlatformConfig">
+    updatedAt?: DateTimeFilter<"PlatformConfig"> | Date | string
+    updatedBy?: StringNullableFilter<"PlatformConfig"> | string | null
+  }, "key">
+
+  export type PlatformConfigOrderByWithAggregationInput = {
+    key?: SortOrder
+    value?: SortOrder
+    updatedAt?: SortOrder
+    updatedBy?: SortOrderInput | SortOrder
+    _count?: PlatformConfigCountOrderByAggregateInput
+    _max?: PlatformConfigMaxOrderByAggregateInput
+    _min?: PlatformConfigMinOrderByAggregateInput
+  }
+
+  export type PlatformConfigScalarWhereWithAggregatesInput = {
+    AND?: PlatformConfigScalarWhereWithAggregatesInput | PlatformConfigScalarWhereWithAggregatesInput[]
+    OR?: PlatformConfigScalarWhereWithAggregatesInput[]
+    NOT?: PlatformConfigScalarWhereWithAggregatesInput | PlatformConfigScalarWhereWithAggregatesInput[]
+    key?: StringWithAggregatesFilter<"PlatformConfig"> | string
+    value?: JsonWithAggregatesFilter<"PlatformConfig">
+    updatedAt?: DateTimeWithAggregatesFilter<"PlatformConfig"> | Date | string
+    updatedBy?: StringNullableWithAggregatesFilter<"PlatformConfig"> | string | null
   }
 
   export type ResidencyCreateInput = {
@@ -55016,6 +56154,55 @@ export namespace Prisma {
     cancelReason?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
+  export type PlatformConfigCreateInput = {
+    key: string
+    value: JsonNullValueInput | InputJsonValue
+    updatedAt?: Date | string
+    updatedBy?: string | null
+  }
+
+  export type PlatformConfigUncheckedCreateInput = {
+    key: string
+    value: JsonNullValueInput | InputJsonValue
+    updatedAt?: Date | string
+    updatedBy?: string | null
+  }
+
+  export type PlatformConfigUpdateInput = {
+    key?: StringFieldUpdateOperationsInput | string
+    value?: JsonNullValueInput | InputJsonValue
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedBy?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type PlatformConfigUncheckedUpdateInput = {
+    key?: StringFieldUpdateOperationsInput | string
+    value?: JsonNullValueInput | InputJsonValue
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedBy?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type PlatformConfigCreateManyInput = {
+    key: string
+    value: JsonNullValueInput | InputJsonValue
+    updatedAt?: Date | string
+    updatedBy?: string | null
+  }
+
+  export type PlatformConfigUpdateManyMutationInput = {
+    key?: StringFieldUpdateOperationsInput | string
+    value?: JsonNullValueInput | InputJsonValue
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedBy?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
+  export type PlatformConfigUncheckedUpdateManyInput = {
+    key?: StringFieldUpdateOperationsInput | string
+    value?: JsonNullValueInput | InputJsonValue
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
+    updatedBy?: NullableStringFieldUpdateOperationsInput | string | null
+  }
+
   export type StringFilter<$PrismaModel = never> = {
     equals?: string | StringFieldRefInput<$PrismaModel>
     in?: string[] | ListStringFieldRefInput<$PrismaModel>
@@ -57750,6 +58937,74 @@ export namespace Prisma {
     doneBy?: SortOrder
     doneAt?: SortOrder
     cancelReason?: SortOrder
+  }
+  export type JsonFilter<$PrismaModel = never> =
+    | PatchUndefined<
+        Either<Required<JsonFilterBase<$PrismaModel>>, Exclude<keyof Required<JsonFilterBase<$PrismaModel>>, 'path'>>,
+        Required<JsonFilterBase<$PrismaModel>>
+      >
+    | OptionalFlat<Omit<Required<JsonFilterBase<$PrismaModel>>, 'path'>>
+
+  export type JsonFilterBase<$PrismaModel = never> = {
+    equals?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+    path?: string[]
+    mode?: QueryMode | EnumQueryModeFieldRefInput<$PrismaModel>
+    string_contains?: string | StringFieldRefInput<$PrismaModel>
+    string_starts_with?: string | StringFieldRefInput<$PrismaModel>
+    string_ends_with?: string | StringFieldRefInput<$PrismaModel>
+    array_starts_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_ends_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_contains?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    lt?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    lte?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    gt?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    gte?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+  }
+
+  export type PlatformConfigCountOrderByAggregateInput = {
+    key?: SortOrder
+    value?: SortOrder
+    updatedAt?: SortOrder
+    updatedBy?: SortOrder
+  }
+
+  export type PlatformConfigMaxOrderByAggregateInput = {
+    key?: SortOrder
+    updatedAt?: SortOrder
+    updatedBy?: SortOrder
+  }
+
+  export type PlatformConfigMinOrderByAggregateInput = {
+    key?: SortOrder
+    updatedAt?: SortOrder
+    updatedBy?: SortOrder
+  }
+  export type JsonWithAggregatesFilter<$PrismaModel = never> =
+    | PatchUndefined<
+        Either<Required<JsonWithAggregatesFilterBase<$PrismaModel>>, Exclude<keyof Required<JsonWithAggregatesFilterBase<$PrismaModel>>, 'path'>>,
+        Required<JsonWithAggregatesFilterBase<$PrismaModel>>
+      >
+    | OptionalFlat<Omit<Required<JsonWithAggregatesFilterBase<$PrismaModel>>, 'path'>>
+
+  export type JsonWithAggregatesFilterBase<$PrismaModel = never> = {
+    equals?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+    path?: string[]
+    mode?: QueryMode | EnumQueryModeFieldRefInput<$PrismaModel>
+    string_contains?: string | StringFieldRefInput<$PrismaModel>
+    string_starts_with?: string | StringFieldRefInput<$PrismaModel>
+    string_ends_with?: string | StringFieldRefInput<$PrismaModel>
+    array_starts_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_ends_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_contains?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    lt?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    lte?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    gt?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    gte?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+    _count?: NestedIntFilter<$PrismaModel>
+    _min?: NestedJsonFilter<$PrismaModel>
+    _max?: NestedJsonFilter<$PrismaModel>
   }
 
   export type UserCreateNestedManyWithoutResidencyInput = {
@@ -60520,6 +61775,29 @@ export namespace Prisma {
     _count?: NestedIntFilter<$PrismaModel>
     _min?: NestedEnumHandoffStatusFilter<$PrismaModel>
     _max?: NestedEnumHandoffStatusFilter<$PrismaModel>
+  }
+  export type NestedJsonFilter<$PrismaModel = never> =
+    | PatchUndefined<
+        Either<Required<NestedJsonFilterBase<$PrismaModel>>, Exclude<keyof Required<NestedJsonFilterBase<$PrismaModel>>, 'path'>>,
+        Required<NestedJsonFilterBase<$PrismaModel>>
+      >
+    | OptionalFlat<Omit<Required<NestedJsonFilterBase<$PrismaModel>>, 'path'>>
+
+  export type NestedJsonFilterBase<$PrismaModel = never> = {
+    equals?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
+    path?: string[]
+    mode?: QueryMode | EnumQueryModeFieldRefInput<$PrismaModel>
+    string_contains?: string | StringFieldRefInput<$PrismaModel>
+    string_starts_with?: string | StringFieldRefInput<$PrismaModel>
+    string_ends_with?: string | StringFieldRefInput<$PrismaModel>
+    array_starts_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_ends_with?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    array_contains?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | null
+    lt?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    lte?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    gt?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    gte?: InputJsonValue | JsonFieldRefInput<$PrismaModel>
+    not?: InputJsonValue | JsonFieldRefInput<$PrismaModel> | JsonNullValueFilter
   }
 
   export type UserCreateWithoutResidencyInput = {

@@ -733,6 +733,13 @@ exports.Prisma.TaskScalarFieldEnum = {
   cancelReason: 'cancelReason'
 };
 
+exports.Prisma.PlatformConfigScalarFieldEnum = {
+  key: 'key',
+  value: 'value',
+  updatedAt: 'updatedAt',
+  updatedBy: 'updatedBy'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -740,6 +747,10 @@ exports.Prisma.SortOrder = {
 
 exports.Prisma.NullableJsonNullValueInput = {
   DbNull: Prisma.DbNull,
+  JsonNull: Prisma.JsonNull
+};
+
+exports.Prisma.JsonNullValueInput = {
   JsonNull: Prisma.JsonNull
 };
 
@@ -831,7 +842,8 @@ exports.Prisma.ModelName = {
   Note: 'Note',
   VitalSign: 'VitalSign',
   Handoff: 'Handoff',
-  Task: 'Task'
+  Task: 'Task',
+  PlatformConfig: 'PlatformConfig'
 };
 
 /**

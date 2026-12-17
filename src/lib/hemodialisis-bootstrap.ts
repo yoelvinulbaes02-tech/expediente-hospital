@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 
 export const HEMODIALISIS_DEMO_ADMIN_EMAIL = 'admin.hd@hospital.test'
 export const HEMODIALISIS_DEMO_DOCTOR_EMAIL = 'hd@hospital.test'
-export const HEMODIALISIS_DEMO_PASSWORD = 'Demo1234!'
+export const HEMODIALISIS_DEMO_PASSWORD = (process.env.DEMO_SEED_PASSWORD || '').trim()
 
 let enumAsegurado = false
 
@@ -44,6 +44,10 @@ export async function asegurarResidenciaHemodialisisDemo(): Promise<boolean> {
     // no recreamos ni sobreescribimos usuarios que un administrador haya modificado o eliminado.
     if ((hdExistente && hdExistente._count.users > 0) || usuariosHdExistentes > 0) {
       return true
+    }
+
+    if (!HEMODIALISIS_DEMO_PASSWORD) {
+      return false
     }
 
     const passwordHash = await bcrypt.hash(HEMODIALISIS_DEMO_PASSWORD, 12)

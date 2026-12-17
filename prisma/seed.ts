@@ -12,7 +12,13 @@ const adapter = new PrismaNeon({
 const prisma = new PrismaClient({ adapter })
 
 async function main() {
-  const passwordHash = await bcrypt.hash('Demo1234!', 12)
+  const rawSeedPassword = process.env.SEED_DEFAULT_PASSWORD?.trim()
+  if (!rawSeedPassword || rawSeedPassword.length < 8) {
+    throw new Error(
+      'Define SEED_DEFAULT_PASSWORD (mínimo 8 caracteres) en tu archivo .env.local antes de ejecutar el seed.'
+    )
+  }
+  const passwordHash = await bcrypt.hash(rawSeedPassword, 12)
   const en30Dias = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
 
   const residenciaHospital = await prisma.residency.upsert({
@@ -126,7 +132,7 @@ async function main() {
     skipDuplicates: true,
   })
 
-  console.log('✅ Seed multi-tenant completado. Contraseña para todos: Demo1234!')
+  console.log('✅ Seed multi-tenant completado con la contraseña configurada en SEED_DEFAULT_PASSWORD.')
 }
 
 main()

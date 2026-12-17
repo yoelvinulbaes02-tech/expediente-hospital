@@ -875,3 +875,11 @@ model Task {
 
   @@index([episodeId, status])
 }
+
+// ─── CONFIGURACIÓN GLOBAL DE PLATAFORMA (TEMAS / COLORES) ───
+model PlatformConfig {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @db.Timestamptz
+  updatedBy String?
+}

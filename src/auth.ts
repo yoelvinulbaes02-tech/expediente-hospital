@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import NextAuth from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 import Google from 'next-auth/providers/google'
@@ -75,14 +76,25 @@ function obtenerUserAgent(req?: Request): string | undefined {
   return ua ? ua.slice(0, 255) : undefined
 }
 
+const globalForAuthSecret = globalThis as typeof globalThis & {
+  __nexoDevAuthSecret?: string
+}
+
+function obtenerAuthSecret(): string | undefined {
+  const envSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET
+  if (envSecret) return envSecret
+  if (process.env.NODE_ENV !== 'production') {
+    if (!globalForAuthSecret.__nexoDevAuthSecret) {
+      globalForAuthSecret.__nexoDevAuthSecret = crypto.randomBytes(32).toString('hex')
+    }
+    return globalForAuthSecret.__nexoDevAuthSecret
+  }
+  return undefined
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
-  secret:
-    process.env.AUTH_SECRET ||
-    process.env.NEXTAUTH_SECRET ||
-    (process.env.NODE_ENV !== 'production'
-      ? 'nexo-dev-preview-secret-do-not-use-in-production'
-      : undefined),
+  secret: obtenerAuthSecret(),
   session: {
     strategy: 'jwt',
     maxAge: 12 * 60 * 60, // 12 horas (duración máxima de turno clínico)
@@ -117,9 +129,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (
           !user &&
+          HEMODIALISIS_DEMO_PASSWORD &&
           (emailInput === HEMODIALISIS_DEMO_ADMIN_EMAIL ||
-            emailInput === HEMODIALISIS_DEMO_DOCTOR_EMAIL) &&
-          String(credentials.password) === HEMODIALISIS_DEMO_PASSWORD
+            emailInput === HEMODIALISIS_DEMO_DOCTOR_EMAIL)
         ) {
           const inicializado = await asegurarResidenciaHemodialisisDemo()
           if (inicializado) {
@@ -131,9 +143,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (
           !user &&
+          CARDIOLOGIA_DEMO_PASSWORD &&
           (emailInput === CARDIOLOGIA_DEMO_ADMIN_EMAIL ||
-            emailInput === CARDIOLOGIA_DEMO_DOCTOR_EMAIL) &&
-          String(credentials.password) === CARDIOLOGIA_DEMO_PASSWORD
+            emailInput === CARDIOLOGIA_DEMO_DOCTOR_EMAIL)
         ) {
           const inicializado = await asegurarResidenciaCardiologiaDemo()
           if (inicializado) {
@@ -145,8 +157,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (
           !user &&
-          emailInput === MODELO_DEMO_EMAIL &&
-          String(credentials.password) === MODELO_DEMO_PASSWORD
+          MODELO_DEMO_EMAIL &&
+          MODELO_DEMO_PASSWORD &&
+          emailInput === MODELO_DEMO_EMAIL
         ) {
           const inicializado = await asegurarModeloPresentacionDemo()
           if (inicializado) {

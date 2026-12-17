@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 
 export const CARDIOLOGIA_DEMO_ADMIN_EMAIL = 'admin.cardio@hospital.test'
 export const CARDIOLOGIA_DEMO_DOCTOR_EMAIL = 'cardio@hospital.test'
-export const CARDIOLOGIA_DEMO_PASSWORD = 'Demo1234!'
+export const CARDIOLOGIA_DEMO_PASSWORD = (process.env.DEMO_SEED_PASSWORD || '').trim()
 
 let enumCardioAsegurado = false
 
@@ -41,6 +41,10 @@ export async function asegurarResidenciaCardiologiaDemo(): Promise<boolean> {
 
     if ((cardioExistente && cardioExistente._count.users > 0) || usuariosCardioExistentes > 0) {
       return true
+    }
+
+    if (!CARDIOLOGIA_DEMO_PASSWORD) {
+      return false
     }
 
     const passwordHash = await bcrypt.hash(CARDIOLOGIA_DEMO_PASSWORD, 12)

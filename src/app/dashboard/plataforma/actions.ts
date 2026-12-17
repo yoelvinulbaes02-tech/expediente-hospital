@@ -938,9 +938,36 @@ export async function restaurarTemaOriginalAction(): Promise<{
   }
 }
 
-export async function sincronizarModeloDemoAction(): Promise<void> {
+export async function sincronizarModeloDemoAction(formData?: FormData): Promise<void> {
   const superAdmin = await exigirSuperAdmin()
-  const ok = await asegurarModeloPresentacionDemo({ forceResync: true })
+  const modelEmailRaw =
+    typeof formData?.get('modelEmail') === 'string'
+      ? String(formData.get('modelEmail')).trim().toLowerCase()
+      : ''
+  const modelPasswordRaw =
+    typeof formData?.get('modelPassword') === 'string'
+      ? String(formData.get('modelPassword')).trim()
+      : ''
+
+  if (modelEmailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(modelEmailRaw)) {
+    redirect(
+      '/dashboard/plataforma?error=' +
+        encodeURIComponent('El correo para el Modelo Único de Presentación no es válido.')
+    )
+  }
+
+  if (modelPasswordRaw && modelPasswordRaw.length < 8) {
+    redirect(
+      '/dashboard/plataforma?error=' +
+        encodeURIComponent('La contraseña del Modelo Único debe tener al menos 8 caracteres.')
+    )
+  }
+
+  const ok = await asegurarModeloPresentacionDemo({
+    forceResync: true,
+    ...(modelEmailRaw ? { modelEmail: modelEmailRaw } : {}),
+    ...(modelPasswordRaw ? { modelPassword: modelPasswordRaw } : {}),
+  })
 
   await logAudit({
     actorId: superAdmin.id,
@@ -948,8 +975,14 @@ export async function sincronizarModeloDemoAction(): Promise<void> {
     action: 'update',
     entity: 'modelo_presentacion_demo',
     entityId: 'modelo-demo-group',
-    newValue: { ok },
-    reason: 'Verificación y sincronización manual del Modelo Único de Presentación para compradores',
+    newValue: {
+      ok,
+      modelEmailUpdated: Boolean(modelEmailRaw),
+      modelPasswordRotated: Boolean(modelPasswordRaw),
+    },
+    reason: modelPasswordRaw
+      ? 'Actualización de credenciales y sincronización del Modelo Único de Presentación'
+      : 'Verificación y sincronización manual del Modelo Único de Presentación para compradores',
   })
 
   revalidatePath('/dashboard/plataforma')
@@ -959,7 +992,9 @@ export async function sincronizarModeloDemoAction(): Promise<void> {
     ok
       ? '/dashboard/plataforma?ok=' +
           encodeURIComponent(
-            'Modelo Único de Presentación verificado y sincronizado (11 interfaces listas sin alterar las cuentas protegidas).'
+            modelPasswordRaw
+              ? 'Credenciales del Modelo Único actualizadas de forma segura y 11 interfaces sincronizadas.'
+              : 'Modelo Único de Presentación verificado y sincronizado (11 interfaces listas sin alterar las cuentas protegidas).'
           )
       : '/dashboard/plataforma?error=' +
           encodeURIComponent('No se pudo inicializar el Modelo de Presentación.')

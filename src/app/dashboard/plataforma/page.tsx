@@ -9,7 +9,7 @@ import { asegurarResidenciaHemodialisisDemo } from '@/lib/hemodialisis-bootstrap
 import { asegurarResidenciaCardiologiaDemo } from '@/lib/cardiologia-bootstrap'
 import {
   MODELO_DEMO_EMAIL,
-  MODELO_DEMO_PASSWORD,
+  MODELO_DEMO_SLUG_PREFIX,
   MODELO_INTERFACES,
   asegurarModeloPresentacionDemo,
   esResidenciaModeloDemo,
@@ -175,6 +175,7 @@ export default async function PlataformaPage({
     todosUsuariosEmail,
     resumenCuentasCompartidas,
     temaActual,
+    modeloUsuarioActual,
   ] = await Promise.all([
     prisma.residency.findMany({
       orderBy: { createdAt: 'desc' },
@@ -279,6 +280,13 @@ export default async function PlataformaPage({
     }),
     obtenerAlertasCuentasCompartidas(),
     obtenerTemaPlataforma(),
+    prisma.user.findFirst({
+      where: {
+        residency: { slug: { startsWith: MODELO_DEMO_SLUG_PREFIX } },
+        role: { not: 'SUPERADMIN' },
+      },
+      select: { email: true },
+    }),
   ])
 
   const mapaMeses = new Map<string, { total: number; count: number }>()
@@ -431,7 +439,7 @@ export default async function PlataformaPage({
         </div>
 
         {/* MODELO ÚNICO DE PRESENTACIÓN PARA COMPRADORES */}
-        <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-6 space-y-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <Layers className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
@@ -444,22 +452,55 @@ export default async function PlataformaPage({
             </p>
             <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-700 dark:text-slate-200">
               <span>
-                Correo único: <strong className="font-mono select-all">{MODELO_DEMO_EMAIL}</strong>
+                Correo activo:{' '}
+                <strong className="font-mono select-all">
+                  {modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || 'Sin configurar aún'}
+                </strong>
               </span>
               <span aria-hidden="true">·</span>
-              <span>
-                Contraseña: <strong className="font-mono select-all">{MODELO_DEMO_PASSWORD}</strong>
+              <span className="text-slate-500 dark:text-slate-400">
+                Contraseña cifrada en servidor (usa el formulario debajo para asignarla o rotarla)
               </span>
             </div>
           </div>
 
-          <form action={sincronizarModeloDemoAction} className="shrink-0">
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
-            >
-              Verificar / Sincronizar Modelo
-            </button>
+          <form
+            action={sincronizarModeloDemoAction}
+            className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-2 border-t border-slate-200 dark:border-slate-700"
+          >
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Correo del Modelo (opcional para actualizar)
+              </label>
+              <input
+                type="email"
+                name="modelEmail"
+                defaultValue={modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || ''}
+                placeholder="correo@ejemplo.com"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Nueva contraseña del Modelo (opcional · mín. 8 caracteres)
+              </label>
+              <InputPassword
+                name="modelPassword"
+                minLength={8}
+                placeholder="Dejar vacío para conservar actual"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                className="w-full md:w-auto px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+              >
+                Guardar / Sincronizar Modelo
+              </button>
+            </div>
           </form>
         </section>
 

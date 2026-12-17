@@ -413,7 +413,7 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
     }
   }
 
-  const esModelo = esUsuarioModeloDemo(user.email)
+  const esModelo = esUsuarioModeloDemo(user.email, user.residency?.slug)
   let residency = user.residency
   let modeloCookieSeleccionada = false
 
