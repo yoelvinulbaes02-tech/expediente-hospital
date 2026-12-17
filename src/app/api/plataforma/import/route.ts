@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { obtenerContextoResidencia } from '@/lib/tenant'
 import { extraerAreasMedicinaInterna } from '@/lib/medicina-interna-constants'
+import { verificarAccesoImportador } from '@/lib/importer-permissions'
 import {
   fetchOneDriveFileSafely,
   importarRegistrosAResidencia,
@@ -73,11 +74,15 @@ export async function POST(req: NextRequest) {
     if (!ctx?.user) {
       return NextResponse.json({ ok: false, error: 'Sesión requerida.' }, { status: 401 })
     }
-    if (ctx.user.role !== 'SUPERADMIN' || ctx.user.mustChangePassword) {
-      return NextResponse.json(
-        { ok: false, error: 'Acceso restringido exclusivamente a SuperAdmin.' },
-        { status: 403 }
-      )
+    const perm = await verificarAccesoImportador(ctx)
+    if (!perm.allowed) {
+      const errorText =
+        perm.reason === 'password_change_required'
+          ? 'Debes cambiar tu contraseña antes de continuar.'
+          : perm.reason === 'subscription_blocked'
+            ? 'Tu suscripción está suspendida o vencida. Renuévala para importar registros.'
+            : 'No tienes permiso habilitado para usar el importador clínico.'
+      return NextResponse.json({ ok: false, error: errorText }, { status: 403 })
     }
 
     const ct = req.headers.get('content-type') ?? ''
@@ -116,7 +121,8 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const residencyId = String(formData.get('residencyId') ?? '').trim() || undefined
+      const requestedResidencyId = String(formData.get('residencyId') ?? '').trim() || undefined
+      const residencyId = perm.isSuperAdmin ? requestedResidencyId : perm.lockedResidencyId
       const forceAi = String(formData.get('forceAi') ?? '') === '1'
       const resInfo = await resolveResidencyContext(residencyId)
 
@@ -219,7 +225,8 @@ export async function POST(req: NextRequest) {
         )
       }
       const downloaded = await fetchOneDriveFileSafely(url)
-      const resInfo = await resolveResidencyContext(body.residencyId)
+      const targetResId = perm.isSuperAdmin ? body.residencyId : perm.lockedResidencyId
+      const resInfo = await resolveResidencyContext(targetResId)
 
       const lowerCt = downloaded.contentType.toLowerCase()
       const lowerExt = getFileExtension(downloaded.filename)
@@ -292,7 +299,8 @@ export async function POST(req: NextRequest) {
         )
       }
 
-      const resInfo = await resolveResidencyContext(body.residencyId)
+      const targetResId = perm.isSuperAdmin ? body.residencyId : perm.lockedResidencyId
+      const resInfo = await resolveResidencyContext(targetResId)
 
       if (body.action === 'parse-ai-text' || body.useAi) {
         const aiRes = await extraerRegistrosClinicosConIA({
@@ -334,7 +342,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'commit') {
-      const residencyId = String(body.residencyId ?? '').trim()
+      const requestedResidencyId = String(body.residencyId ?? '').trim()
+      const residencyId = perm.isSuperAdmin ? requestedResidencyId : perm.lockedResidencyId
       const records = Array.isArray(body.records) ? body.records : []
       if (!residencyId) {
         return NextResponse.json(
@@ -349,13 +358,18 @@ export async function POST(req: NextRequest) {
         )
       }
 
+      const rawLabel = String(body.sourceLabel ?? '').trim()
+      const effectiveSourceLabel = perm.isSuperAdmin
+        ? (rawLabel || 'SuperAdmin Importer').slice(0, 80)
+        : `Delegado (${ctx.user.email})${rawLabel ? ` · ${rawLabel}` : ''}`.slice(0, 80)
+
       const result = await importarRegistrosAResidencia({
         residencyId,
         records,
         actorId: ctx.user.id,
         actorEmail: ctx.user.email,
         actorRole: String(ctx.user.role),
-        sourceLabel: String(body.sourceLabel ?? 'SuperAdmin Importer').slice(0, 80),
+        sourceLabel: effectiveSourceLabel,
         defaultAreaMI: body.defaultAreaMI ? String(body.defaultAreaMI).trim() : undefined,
       })
 

@@ -23,6 +23,7 @@ import {
   type PlatformThemeConfig,
 } from '@/lib/platform-theme'
 import { guardarTemaPlataformaEnDb } from '@/lib/platform-theme-db'
+import { extraerUsuariosImportador } from '@/lib/importer-permissions'
 
 async function exigirSuperAdmin() {
   const ctx = await obtenerContextoResidencia()
@@ -1264,4 +1265,146 @@ export async function eliminarResidenciaCompletaAction(params: {
     }
   }
 }
+
+async function aplicarPermisoImportadorUsuario(params: {
+  superAdminId: string
+  userId: string
+  enabled: boolean
+}): Promise<{
+  ok: boolean
+  error?: string
+  message?: string
+  residencyId?: string
+  fullName?: string
+  enabled?: boolean
+}> {
+  const userId = String(params.userId ?? '').trim()
+  if (!userId) {
+    return { ok: false, error: 'Selecciona un usuario válido.' }
+  }
+
+  const targetUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      role: true,
+      isActive: true,
+      residencyId: true,
+      residency: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+  })
+
+  if (!targetUser || !targetUser.isActive) {
+    return { ok: false, error: 'El usuario no existe o está desactivado.' }
+  }
+
+  if (targetUser.role === 'SUPERADMIN') {
+    return { ok: false, error: 'El SuperAdmin ya tiene acceso total al importador.' }
+  }
+
+  if (!targetUser.residencyId || !targetUser.residency) {
+    return { ok: false, error: 'El usuario no tiene una residencia asignada.' }
+  }
+
+  const residencyId = targetUser.residencyId
+  const enabled = Boolean(params.enabled)
+
+  await actualizarSurgicalStatsExtraConLock(residencyId, (actualExtra) => {
+    const actuales = extraerUsuariosImportador(actualExtra)
+    const siguiente = enabled
+      ? Array.from(new Set([...actuales, targetUser.id]))
+      : actuales.filter((id) => id !== targetUser.id)
+    return {
+      patch: {
+        importerEnabledUserIds: siguiente,
+      },
+    }
+  })
+
+  await logAudit({
+    actorId: params.superAdminId,
+    actorRole: 'SUPERADMIN',
+    action: 'update',
+    entity: 'residency_importer_permission',
+    entityId: targetUser.id,
+    newValue: {
+      userId: targetUser.id,
+      email: targetUser.email,
+      residencyId,
+      residencyName: targetUser.residency.name,
+      enabled,
+    },
+    reason: enabled
+      ? `SuperAdmin habilitó el importador clínico a ${targetUser.fullName} (${targetUser.residency.name})`
+      : `SuperAdmin revocó el importador clínico a ${targetUser.fullName} (${targetUser.residency.name})`,
+  })
+
+  revalidatePath('/dashboard/plataforma')
+  revalidatePath(`/dashboard/plataforma/residencia/${residencyId}`)
+  revalidatePath('/dashboard')
+  revalidatePath('/dashboard/importar')
+
+  return {
+    ok: true,
+    residencyId,
+    fullName: targetUser.fullName,
+    enabled,
+    message: enabled
+      ? `Importador clínico habilitado para ${targetUser.fullName} (${targetUser.residency.name}).`
+      : `Importador clínico revocado para ${targetUser.fullName} (${targetUser.residency.name}).`,
+  }
+}
+
+export async function togglePermisoImportadorUsuarioAction(params: {
+  userId: string
+  enabled: boolean
+}): Promise<{ ok: boolean; error?: string; message?: string; enabled?: boolean }> {
+  const superAdmin = await exigirSuperAdmin()
+  const res = await aplicarPermisoImportadorUsuario({
+    superAdminId: superAdmin.id,
+    userId: params?.userId ?? '',
+    enabled: Boolean(params?.enabled),
+  })
+  if (!res.ok) {
+    return { ok: false, error: res.error }
+  }
+  return {
+    ok: true,
+    message: res.message,
+    enabled: res.enabled,
+  }
+}
+
+export async function togglePermisoImportadorFormAction(formData: FormData): Promise<void> {
+  const superAdmin = await exigirSuperAdmin()
+  const userId = String(formData.get('userId') ?? '').trim()
+  const residencyId = String(formData.get('residencyId') ?? '').trim()
+  const enabled = String(formData.get('enabled') ?? '') === 'true'
+  const redirectTo = String(formData.get('redirectTo') ?? '').trim()
+
+  const res = await aplicarPermisoImportadorUsuario({
+    superAdminId: superAdmin.id,
+    userId,
+    enabled,
+  })
+
+  const fallbackUrl = residencyId
+    ? `/dashboard/plataforma/residencia/${residencyId}`
+    : '/dashboard/plataforma'
+  const baseRedirect = redirectTo.startsWith('/dashboard/plataforma') ? redirectTo : fallbackUrl
+
+  if (!res.ok) {
+    redirect(`${baseRedirect}?error=${encodeURIComponent(res.error || 'Error al actualizar permiso.')}`)
+  }
+
+  redirect(`${baseRedirect}?ok=${encodeURIComponent(res.message || 'Permiso actualizado.')}`)
+}
+
 

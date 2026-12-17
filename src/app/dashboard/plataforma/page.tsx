@@ -17,8 +17,10 @@ import {
 import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
 import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
 import { SuperAdminImporter } from '@/components/SuperAdminImporter'
+import { SuperAdminImporterAccessPanel } from '@/components/SuperAdminImporterAccessPanel'
 import { BotonEliminarResidencia } from '@/components/BotonEliminarResidencia'
 import { extraerAreasMedicinaInterna } from '@/lib/medicina-interna-constants'
+import { extraerUsuariosImportador } from '@/lib/importer-permissions'
 import { isGeminiImporterConfigured } from '@/lib/importer-ai'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -184,7 +186,15 @@ export default async function PlataformaPage({
       include: {
         users: {
           where: { isActive: true, role: { not: 'SUPERADMIN' } },
-          select: { id: true, planStatus: true, individualPriceUsd: true },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            role: true,
+            planStatus: true,
+            individualPriceUsd: true,
+          },
+          orderBy: { fullName: 'asc' },
         },
         payments: {
           where: { status: 'APROBADO', isTestReset: false },
@@ -505,6 +515,32 @@ export default async function PlataformaPage({
             </div>
           </form>
         </section>
+
+        {/* PERMISOS DELEGADOS DE IMPORTACIÓN POR USUARIO */}
+        <SuperAdminImporterAccessPanel
+          residencias={residencias.map((r) => ({
+            id: r.id,
+            name: r.name,
+            slug: r.slug,
+            interfaceMode: r.interfaceMode,
+            isDemoModel: esResidenciaModeloDemo(r.slug),
+          }))}
+          initialUsers={residencias.flatMap((r) => {
+            const enabledIds = new Set(extraerUsuariosImportador(r.surgicalStatsExtra))
+            const isDemo = esResidenciaModeloDemo(r.slug)
+            return r.users.map((u) => ({
+              id: u.id,
+              fullName: u.fullName,
+              email: u.email,
+              role: String(u.role),
+              residencyId: r.id,
+              residencyName: r.name,
+              interfaceMode: r.interfaceMode,
+              isDemoModel: isDemo,
+              enabled: enabledIds.has(u.id),
+            }))
+          })}
+        />
 
         {/* IMPORTADOR CLÍNICO UNIVERSAL: ONEDRIVE + ARCHIVOS + IMÁGENES IA + MANUAL */}
         <SuperAdminImporter

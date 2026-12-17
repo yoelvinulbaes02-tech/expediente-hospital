@@ -17,7 +17,9 @@ import {
   actualizarTarifaGrupalDinamica,
   aplicarVigenciaATodosUsuarios,
   cambiarModalidadCobroResidencia,
+  togglePermisoImportadorFormAction,
 } from '../../actions'
+import { usuarioEnListaImportador } from '@/lib/importer-permissions'
 
 const INTERFACES_DISPONIBLES = [
   {
@@ -765,6 +767,35 @@ export default async function ControlResidenciaSuperAdminPage({
                             Sin límite
                           </button>
                         </form>
+
+                        {u.isActive && (
+                          <form action={togglePermisoImportadorFormAction}>
+                            <input type="hidden" name="residencyId" value={residency.id} />
+                            <input type="hidden" name="userId" value={u.id} />
+                            <input
+                              type="hidden"
+                              name="redirectTo"
+                              value={`/dashboard/plataforma/residencia/${residency.id}`}
+                            />
+                            <input
+                              type="hidden"
+                              name="enabled"
+                              value={usuarioEnListaImportador(residency.surgicalStatsExtra, u.id) ? 'false' : 'true'}
+                            />
+                            <button
+                              type="submit"
+                              className={`px-2 py-1 rounded border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                                usuarioEnListaImportador(residency.surgicalStatsExtra, u.id)
+                                  ? 'border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700'
+                                  : 'border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800'
+                              }`}
+                            >
+                              {usuarioEnListaImportador(residency.surgicalStatsExtra, u.id)
+                                ? '✕ Quitar Importar'
+                                : '📥 Permitir Importar'}
+                            </button>
+                          </form>
+                        )}
                       </div>
                     </td>
                   </tr>

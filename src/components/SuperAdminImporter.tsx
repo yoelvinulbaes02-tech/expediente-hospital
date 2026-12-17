@@ -134,9 +134,11 @@ Laboratorios: Creatinina: 2.8 mg/dL; Potasio: 5.1 mEq/L`
 export function SuperAdminImporter({
   residencias,
   aiConfigured = false,
+  lockedToResidency = false,
 }: {
   residencias: ImporterResidencyOption[]
   aiConfigured?: boolean
+  lockedToResidency?: boolean
 }) {
   const router = useRouter()
   const [targetResidencyId, setTargetResidencyId] = useState<string>(
@@ -156,7 +158,9 @@ export function SuperAdminImporter({
   )
 
   const [stagingRecords, setStagingRecords] = useState<ImportedClinicalRecord[]>([])
-  const [sourceLabel, setSourceLabel] = useState<string>('Importación SuperAdmin')
+  const [sourceLabel, setSourceLabel] = useState<string>(
+    lockedToResidency ? 'Importación desde interfaz' : 'Importación SuperAdmin'
+  )
   const [detectedFormat, setDetectedFormat] = useState<string>('')
   const [warnings, setWarnings] = useState<string[]>([])
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -493,7 +497,13 @@ export function SuperAdminImporter({
       setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
       setDetectedFormat(data.detectedFormat ?? 'Texto pegado')
       setWarnings(data.warnings ?? [])
-      setSourceLabel(usarIaExplicita ? 'Texto IA SuperAdmin' : 'Texto / Excel pegado')
+      setSourceLabel(
+        usarIaExplicita
+          ? lockedToResidency
+            ? 'Texto IA'
+            : 'Texto IA SuperAdmin'
+          : 'Texto / Excel pegado'
+      )
     } catch {
       setErrorMsg('Error de conexión al analizar el texto.')
     } finally {
@@ -516,7 +526,7 @@ export function SuperAdminImporter({
     }
     setStagingRecords((prev) => [...prev, copia])
     setDetectedFormat('Carga manual / mixta')
-    setSourceLabel('Carga manual SuperAdmin')
+    setSourceLabel(lockedToResidency ? 'Carga manual' : 'Carga manual SuperAdmin')
     setManualForm(nuevoRegistroBase(targetResidency?.interfaceMode))
   }
 
@@ -634,30 +644,36 @@ export function SuperAdminImporter({
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               1. Residencia / Interfaz de destino
             </label>
-            <select
-              value={targetResidencyId}
-              onChange={(e) => handleChangeTarget(e.target.value)}
-              className="w-full px-3 py-2.5 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium"
-            >
-              {residenciasReales.length > 0 && (
-                <optgroup label="Residencias de Hospital / Clínicas">
-                  {residenciasReales.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({ETIQUETA_MODO[r.interfaceMode] ?? r.interfaceMode})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {residenciasModelo.length > 0 && (
-                <optgroup label="Modelo Único de Presentación (Compradores)">
-                  {residenciasModelo.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name} ({ETIQUETA_MODO[r.interfaceMode] ?? r.interfaceMode})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+            {lockedToResidency ? (
+              <div className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white font-semibold truncate">
+                {targetResidency?.name ?? 'Tu residencia'}
+              </div>
+            ) : (
+              <select
+                value={targetResidencyId}
+                onChange={(e) => handleChangeTarget(e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium"
+              >
+                {residenciasReales.length > 0 && (
+                  <optgroup label="Residencias de Hospital / Clínicas">
+                    {residenciasReales.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} ({ETIQUETA_MODO[r.interfaceMode] ?? r.interfaceMode})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {residenciasModelo.length > 0 && (
+                  <optgroup label="Modelo Único de Presentación (Compradores)">
+                    {residenciasModelo.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} ({ETIQUETA_MODO[r.interfaceMode] ?? r.interfaceMode})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            )}
           </div>
 
           {esMedicinaInterna && (

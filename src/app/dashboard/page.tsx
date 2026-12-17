@@ -7,9 +7,10 @@ import { ListaPacientes } from '@/components/ListaPacientes'
 import { ConsultasDashboard } from '@/components/ConsultasDashboard'
 import { HemodialisisConsultaPanel } from '@/components/HemodialisisConsultaPanel'
 import { ModeloDemoHub } from '@/components/ModeloDemoHub'
-import { ArrowLeftRight, ChevronDown, History } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, FileUp, History } from 'lucide-react'
 import { ROLES_CLINICOS } from '@/lib/permisos'
 import { obtenerContextoResidencia } from '@/lib/tenant'
+import { verificarAccesoImportador } from '@/lib/importer-permissions'
 import { registrarCierreSesionNonce } from '@/lib/session-control'
 import {
   MODELO_DEMO_COOKIE_NAME,
@@ -95,6 +96,8 @@ export default async function DashboardPage({
   const residency = ctx.residency
   const suscripcion = ctx.suscripcion
   const suscripcionBloqueada = suscripcion?.bloqueada ?? false
+  const permImportador = await verificarAccesoImportador(ctx)
+  const puedeImportarDatos = permImportador.allowed && !permImportador.isSuperAdmin
 
   const { doc, vista, cerrada, sede, modelos, area } = await searchParams
   const mostrarSelectorModelo = Boolean(
@@ -161,6 +164,15 @@ export default async function DashboardPage({
           </Link>
 
           <div className="flex items-center gap-2 md:gap-3 shrink-0">
+            {puedeImportarDatos && ctx.modeloCookieSeleccionada && (
+              <Link
+                href="/dashboard/importar"
+                className="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                <FileUp className="w-3.5 h-3.5" />
+                <span>Importar</span>
+              </Link>
+            )}
             <ThemeToggle />
             <div className="hidden md:block text-right">
               <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{nombreUsuario}</p>
@@ -1450,6 +1462,15 @@ export default async function DashboardPage({
           <ThemeToggle />
 
           <div className="hidden md:flex items-center gap-3">
+            {puedeImportarDatos && (
+              <Link
+                href="/dashboard/importar"
+                className="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors shadow-sm whitespace-nowrap"
+              >
+                <FileUp className="w-4 h-4" />
+                <span>Importar</span>
+              </Link>
+            )}
             {puedeVerSuscripcion && (
               <Link
                 href="/dashboard/suscripcion"
@@ -1528,6 +1549,16 @@ export default async function DashboardPage({
                 </Link>
               )}
 
+              {puedeImportarDatos && (
+                <Link
+                  href="/dashboard/importar"
+                  className="flex items-center gap-2 px-3 py-3 rounded-lg text-sm font-semibold text-sky-700 dark:text-sky-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                >
+                  <FileUp className="w-4 h-4 shrink-0" />
+                  <span>Importar Datos</span>
+                </Link>
+              )}
+
               {puedeVerSuscripcion && (
                 <Link
                   href="/dashboard/suscripcion"
@@ -1584,6 +1615,26 @@ export default async function DashboardPage({
                 {esPagoIndividual ? 'Renovar mi suscripción →' : 'Gestionar pago mensual →'}
               </Link>
             )}
+          </div>
+        )}
+
+        {puedeImportarDatos && (
+          <div className="mb-5 px-4 py-3 rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-sky-900 dark:text-sky-200">
+                Importador Clínico habilitado para tu cuenta
+              </p>
+              <p className="text-[11px] text-sky-700 dark:text-sky-300">
+                Carga pacientes desde fotos/capturas (IA), Word, Excel, PDF, OneDrive o texto pegado directamente en {residency.name}.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/importar"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-sm transition-colors"
+            >
+              <FileUp className="w-3.5 h-3.5" />
+              <span>Abrir Importador Clínico</span>
+            </Link>
           </div>
         )}
 
