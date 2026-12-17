@@ -1531,6 +1531,8 @@ export default async function ExpedientePage({
                 recordedBy: episode.patient.bloodTypeRecordedBy,
                 updatedAt: episode.patient.bloodTypeUpdatedAt,
               }}
+              tfgActual={episode.gfrRecords[0] ?? null}
+              historialTfg={episode.gfrRecords}
               antropometria={{
                 weight: episode.anthropometryWeight,
                 weightUnit: episode.anthropometryWeightUnit,
@@ -1928,6 +1930,7 @@ export default async function ExpedientePage({
               nombres={nombres}
               roles={roles}
               puedeRegistrar={permisos.puedeRegistrar}
+              modoMedicinaInterna={esModoMedicinaInterna}
             />
 
             {/* FORMULARIO DE SIGNOS VITALES */}

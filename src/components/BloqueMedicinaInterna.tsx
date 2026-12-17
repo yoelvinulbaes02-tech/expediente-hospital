@@ -2,6 +2,7 @@ import {
   actualizarCampoMedicinaInterna,
   guardarTipificacion,
   guardarVirales,
+  registrarTFG,
 } from '@/app/dashboard/paciente/[id]/actions-clinicas'
 import { AntropometriaCard } from '@/components/AntropometriaCard'
 
@@ -28,6 +29,13 @@ type Tipificacion = {
   updatedAt: Date | null
 }
 
+type Gfr = {
+  id?: string
+  value: number
+  recordedBy: string
+  createdAt: Date
+}
+
 const ETIQUETA_ROL: Record<string, string> = {
   ADMIN: 'Admin',
   DOCTOR: 'Médico',
@@ -52,6 +60,8 @@ export function BloqueMedicinaInterna({
   perfil,
   virales,
   tipificacion,
+  tfgActual = null,
+  historialTfg = [],
   antropometria,
   nombres,
   roles,
@@ -61,6 +71,8 @@ export function BloqueMedicinaInterna({
   perfil: PerfilMedicinaInterna | null
   virales: Serologia | null
   tipificacion: Tipificacion
+  tfgActual?: Gfr | null
+  historialTfg?: Gfr[]
   antropometria: {
     weight: number | null
     weightUnit: string | null
@@ -80,7 +92,7 @@ export function BloqueMedicinaInterna({
     <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200 mb-6 print:hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 mb-4">
         <h2 className="text-base font-bold text-slate-800">
-          🩺 Medicina Interna · Antropometría, Tipificación, Virales y Soporte Clínico
+          🩺 Medicina Interna · Antropometría, Tipificación, Virales, Oxigenoterapia y TFG
         </h2>
         {perfil && (
           <p className="text-[11px] text-slate-500">
@@ -96,7 +108,7 @@ export function BloqueMedicinaInterna({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         {/* 1. ANTROPOMETRÍA AGRUPADA EN UN SOLO CUADRITO (PESO, TALLA E IMC) */}
         <AntropometriaCard
           compact
@@ -287,6 +299,83 @@ export function BloqueMedicinaInterna({
                 </select>
                 <button className="w-full bg-slate-800 text-white text-xs py-1.5 rounded font-medium hover:bg-slate-900 cursor-pointer">
                   Guardar Oxígeno
+                </button>
+              </form>
+            </details>
+          )}
+        </div>
+
+        {/* 5. TFG CON HISTORIAL COMPLETO (COMO EN NEFROLOGÍA) */}
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-col justify-between">
+          <div>
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
+              Tasa Filtración Glomerular
+            </span>
+            {tfgActual ? (
+              <div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-2xl font-black text-sky-800">{tfgActual.value}</span>
+                  <span className="text-xs font-medium text-slate-500">mL/min/1.73m²</span>
+                </div>
+                <div className="mt-2 pt-1.5 border-t border-slate-200 text-[11px] text-slate-500">
+                  <span>Registró: </span>
+                  <strong className="text-slate-700">{nombres[tfgActual.recordedBy] ?? tfgActual.recordedBy}</strong>
+                  {roles[tfgActual.recordedBy] && (
+                    <span className="ml-1 bg-slate-200 text-slate-700 text-[10px] font-bold px-1 rounded">
+                      {ETIQUETA_ROL[roles[tfgActual.recordedBy]] ?? roles[tfgActual.recordedBy]}
+                    </span>
+                  )}
+                  <span className="block text-[10px] text-slate-400 mt-0.5">
+                    {fmtFechaHora(tfgActual.createdAt)}
+                  </span>
+                </div>
+
+                {historialTfg.length > 1 && (
+                  <details className="mt-2 pt-1.5 border-t border-slate-200">
+                    <summary className="text-[11px] font-bold text-sky-700 hover:text-sky-900 cursor-pointer select-none">
+                      📜 Historial TFG ({historialTfg.length})
+                    </summary>
+                    <div className="mt-1.5 max-h-36 overflow-y-auto space-y-1 pr-1">
+                      {historialTfg.map((item, idx) => (
+                        <div
+                          key={item.id ?? `${item.createdAt.toString()}-${idx}`}
+                          className="bg-white border border-slate-200 rounded px-2 py-1 text-[11px]"
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-sky-800">{item.value} mL/min</span>
+                            <span className="text-[10px] text-slate-400">{fmtFechaHora(item.createdAt)}</span>
+                          </div>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {nombres[item.recordedBy] ?? item.recordedBy}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 italic">Sin TFG registrada.</p>
+            )}
+          </div>
+
+          {puedeRegistrar && (
+            <details className="mt-2 pt-2 border-t border-slate-200">
+              <summary className="text-xs font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
+                + Nueva TFG
+              </summary>
+              <form action={registrarTFG} className="flex gap-2 mt-2">
+                <input type="hidden" name="episodeId" value={episodeId} />
+                <input
+                  name="gfr"
+                  type="number"
+                  step="0.1"
+                  required
+                  placeholder="Ej. 58.5"
+                  className="flex-1 min-w-0 px-2 py-1.5 border rounded text-xs bg-white text-slate-900"
+                />
+                <button className="bg-sky-600 text-white text-xs px-2.5 py-1.5 rounded font-medium hover:bg-sky-700 cursor-pointer">
+                  Guardar
                 </button>
               </form>
             </details>

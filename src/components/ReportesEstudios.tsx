@@ -126,6 +126,7 @@ export function ReportesEstudios({
                   <select name="studyType" required className="w-full px-3 py-2 border rounded-lg text-sm bg-white text-slate-900">
                     <option value="Sonografía">Sonografía / Ultrasonido</option>
                     <option value="Tomografía (TAC)">Tomografía (TAC)</option>
+                    <option value="Resonancia Magnética (RMN)">Resonancia Magnética (RMN)</option>
                     <option value="Radiografía (RX)">Radiografía (RX)</option>
                     <option value="Ecocardiograma">Ecocardiograma</option>
                     <option value="Doppler">Doppler vascular</option>

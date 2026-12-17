@@ -41,12 +41,14 @@ export function SeccionAntecedentes({
   nombres,
   roles,
   puedeRegistrar,
+  modoMedicinaInterna = false,
 }: {
   episodeId: string
   antecedentes: Antecedentes | null
   nombres: Record<string, string>
   roles: Record<string, string>
   puedeRegistrar: boolean
+  modoMedicinaInterna?: boolean
 }) {
   const [modalAbierto, setModalAbierto] = useState(false)
 
@@ -102,9 +104,11 @@ export function SeccionAntecedentes({
             </span>
           </div>
 
-          {/* 4. FAMILIARES */}
+          {/* 4. OTROS (EN MEDICINA INTERNA) O FAMILIARES */}
           <div>
-            <span className="font-bold text-slate-700 dark:text-slate-300">Familiares: </span>
+            <span className="font-bold text-slate-700 dark:text-slate-300">
+              {modoMedicinaInterna ? 'Otros: ' : 'Familiares: '}
+            </span>
             <span className="text-slate-800 dark:text-slate-200">
               {antecedentes?.family || 'No referidos'}
             </span>
@@ -210,16 +214,20 @@ export function SeccionAntecedentes({
                 />
               </div>
 
-              {/* 4. HEREDOFAMILIARES */}
+              {/* 4. OTROS (EN MEDICINA INTERNA) O HEREDOFAMILIARES */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Heredofamiliares:
+                  {modoMedicinaInterna ? 'Otros:' : 'Heredofamiliares:'}
                 </label>
                 <textarea
                   name="family"
                   rows={2}
                   defaultValue={antecedentes?.family ?? ''}
-                  placeholder="Ej. Madre con ERC en hemodiálisis, Padre con HTA..."
+                  placeholder={
+                    modoMedicinaInterna
+                      ? 'Ej. Hospitalizaciones previas, transfusiones, traumáticos, otros...'
+                      : 'Ej. Madre con ERC en hemodiálisis, Padre con HTA...'
+                  }
                   className="w-full px-3 py-2 border rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>

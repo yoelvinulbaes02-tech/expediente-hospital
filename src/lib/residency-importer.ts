@@ -3,6 +3,12 @@ import net from 'net'
 import JSZip from 'jszip'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
+import { actualizarSurgicalStatsExtraConLock } from '@/lib/tenant'
+import {
+  extraerAreasMedicinaInterna,
+  extraerMapaAreasPacientesMI,
+  resolverAreaCanonicaMI,
+} from '@/lib/medicina-interna-constants'
 import type { InterfaceMode } from '@/generated/prisma'
 
 const MAX_REMOTE_BYTES = 10 * 1024 * 1024 // 10 MB
@@ -20,6 +26,7 @@ export type ImportedClinicalRecord = {
   cedula: string
   bloodType: string
   serviceType: 'propio' | 'interconsulta' | 'consulta' | 'hemodialisis' | 'biopsia'
+  inpatientArea: string
   consultingDepartment: string
   room: string
   bed: string
@@ -33,12 +40,15 @@ export type ImportedClinicalRecord = {
   pathologicalHistory: string
   surgicalHistory: string
   familyHistory: string
+  otherHistory: string
   habitsHistory: string
   currentMedications: string
   currentTreatment: string
   pendingTasks: string
   vitalsSummary: string
   labsSummary: string
+  studiesSummary: string
+  gfrValue: number | null
   // Específicos de especialidad
   clinicalStatus: string
   codeStatus: string
@@ -72,6 +82,7 @@ export function crearRegistroVacio(idx = 1): ImportedClinicalRecord {
     cedula: '',
     bloodType: '',
     serviceType: 'propio',
+    inpatientArea: '',
     consultingDepartment: '',
     room: '',
     bed: '',
@@ -85,12 +96,15 @@ export function crearRegistroVacio(idx = 1): ImportedClinicalRecord {
     pathologicalHistory: '',
     surgicalHistory: '',
     familyHistory: '',
+    otherHistory: '',
     habitsHistory: '',
     currentMedications: '',
     currentTreatment: '',
     pendingTasks: '',
     vitalsSummary: '',
     labsSummary: '',
+    studiesSummary: '',
+    gfrValue: null,
     clinicalStatus: 'Estable',
     codeStatus: 'Full Code',
     isolationType: 'Sin aislamiento',
@@ -111,6 +125,67 @@ export function crearRegistroVacio(idx = 1): ImportedClinicalRecord {
     viralSerology: '',
     clinicalNotes: '',
   }
+}
+
+export function parseClinicalDate(raw?: string | null): Date | null {
+  const s = (raw ?? '').trim()
+  if (!s) return null
+
+  if (/^\d+(\.\d+)?$/.test(s)) {
+    const iso = excelSerialToIso(s)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      const d = new Date(`${iso}T12:00:00-04:00`)
+      return Number.isNaN(d.getTime()) ? null : d
+    }
+  }
+
+  // ISO YYYY-MM-DD (or YYYY/MM/DD)
+  const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(s)
+  if (isoMatch) {
+    const y = parseInt(isoMatch[1], 10)
+    const m = parseInt(isoMatch[2], 10)
+    const d = parseInt(isoMatch[3], 10)
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      const dt = new Date(
+        `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00-04:00`
+      )
+      return Number.isNaN(dt.getTime()) ? null : dt
+    }
+  }
+
+  // DD/MM/YY o DD/MM/YYYY (formato clínico estándar RD / LatAm)
+  const latamMatch = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/.exec(s)
+  if (latamMatch) {
+    let day = parseInt(latamMatch[1], 10)
+    let month = parseInt(latamMatch[2], 10)
+    let year = parseInt(latamMatch[3], 10)
+    if (year < 100) {
+      year += year >= 70 ? 1900 : 2000
+    }
+    if (month > 12 && day <= 12) {
+      const tmp = day
+      day = month
+      month = tmp
+    }
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100) {
+      const dt = new Date(
+        `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T12:00:00-04:00`
+      )
+      return Number.isNaN(dt.getTime()) ? null : dt
+    }
+  }
+
+  const fallback = new Date(s)
+  return Number.isNaN(fallback.getTime()) ? null : fallback
+}
+
+export function formatClinicalDateIso(raw?: string | null): string {
+  const dt = parseClinicalDate(raw)
+  if (!dt) return ''
+  const parts = dt
+    .toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' })
+    .trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(parts) ? parts : dt.toISOString().slice(0, 10)
 }
 
 function normalizarClave(texto: string): string {
@@ -141,6 +216,30 @@ function decodeXmlEntities(str: string): string {
 
 function stripXmlTags(xml: string): string {
   return decodeXmlEntities(xml.replace(/<[^>]+>/g, ''))
+}
+
+function extractWordParagraphText(pXml: string): string {
+  // Preservar saltos de línea internos (<w:br/>, <w:cr/>) y tabuladores (<w:tab/>)
+  const normalized = pXml
+    .replace(/<w:br\b[^>]*\/?>/gi, '\n')
+    .replace(/<w:cr\b[^>]*\/?>/gi, '\n')
+    .replace(/<w:tab\b[^>]*\/?>/gi, ' ')
+
+  let out = ''
+  const tokenRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|\n/g
+  let match: RegExpExecArray | null
+  while ((match = tokenRe.exec(normalized)) !== null) {
+    if (match[0] === '\n') {
+      out += '\n'
+    } else {
+      out += stripXmlTags(match[1] ?? '')
+    }
+  }
+  return out
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n')
 }
 
 function colRefToIndex(ref: string): number {
@@ -183,7 +282,6 @@ export async function parseXlsxBuffer(buffer: Buffer): Promise<{
     return text
   }
 
-  // Leer sharedStrings
   const sharedStrings: string[] = []
   const sstXml = await readZipText('xl/sharedStrings.xml')
   if (sstXml) {
@@ -195,7 +293,6 @@ export async function parseXlsxBuffer(buffer: Buffer): Promise<{
     }
   }
 
-  // Nombres de hojas
   const workbookXml = await readZipText('xl/workbook.xml')
   const sheetNames: string[] = []
   if (workbookXml) {
@@ -280,6 +377,7 @@ export async function parseXlsxBuffer(buffer: Buffer): Promise<{
 export async function parseDocxBuffer(buffer: Buffer): Promise<{
   tables: string[][][]
   paragraphs: string[]
+  fullText: string
 }> {
   const zip = await JSZip.loadAsync(buffer)
   const fileNames = Object.keys(zip.files)
@@ -308,13 +406,11 @@ export async function parseDocxBuffer(buffer: Buffer): Promise<{
       for (const tc of tcMatches) {
         const pMatches = tc.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) ?? [tc]
         const cellLines = pMatches
-          .map((p) => {
-            const tMatches = p.match(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g) ?? []
-            return tMatches.map((t) => stripXmlTags(t)).join('')
-          })
+          .map((p) => extractWordParagraphText(p))
           .map((s) => s.trim())
           .filter(Boolean)
-        rowCells.push(cellLines.join(' · '))
+        // Preservar saltos de línea reales por párrafo dentro de la celda
+        rowCells.push(cellLines.join('\n'))
       }
       if (rowCells.some((c) => c !== '')) {
         tableRows.push(rowCells)
@@ -325,17 +421,23 @@ export async function parseDocxBuffer(buffer: Buffer): Promise<{
     }
   }
 
-  // Párrafos fuera o dentro del documento
   const xmlSinTablas = xml.replace(/<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>/g, '\n')
   const pMatches = xmlSinTablas.match(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g) ?? []
   const paragraphs: string[] = []
   for (const p of pMatches) {
-    const tMatches = p.match(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g) ?? []
-    const line = tMatches.map((t) => stripXmlTags(t)).join('').trim()
+    const line = extractWordParagraphText(p)
     if (line) paragraphs.push(line)
   }
 
-  return { tables, paragraphs }
+  const tableText = tables
+    .map((tbl, ti) =>
+      `[Tabla ${ti + 1}]\n` +
+      tbl.map((row, ri) => `Fila ${ri + 1}: ` + row.map((c, ci) => `[Col ${ci + 1}] ${c}`).join(' | ')).join('\n')
+    )
+    .join('\n\n')
+  const fullText = [paragraphs.join('\n'), tableText].filter(Boolean).join('\n\n')
+
+  return { tables, paragraphs, fullText }
 }
 
 function parseDelimitedText(text: string, delimiter: string): string[][] {
@@ -397,6 +499,22 @@ function splitNombreCompleto(full: string): { firstName: string; lastName: strin
     firstName: parts.slice(0, 2).join(' '),
     lastName: parts.slice(2).join(' '),
   }
+}
+
+function appendField(existing: string, addition: string, sep = ' · '): string {
+  const cleanAdd = addition.trim()
+  if (!cleanAdd) return existing
+  if (!existing.trim()) return cleanAdd
+  return `${existing.trim()}${sep}${cleanAdd}`
+}
+
+function normalizeAllergyText(val: string): string {
+  const clean = val.trim().replace(/\.+$/, '')
+  if (!clean) return ''
+  if (/^(negad[oa]s?|niega|no referid[oa]s?|ningun[oa]|sin alergias?)$/i.test(clean)) {
+    return 'Niega alergias'
+  }
+  return clean
 }
 
 function mapearCampoPorCabecera(
@@ -484,8 +602,13 @@ function mapearCampoPorCabecera(
     return true
   }
 
-  if (headerNorm.includes('sangre') || headerNorm.includes('grupo') || headerNorm === 'rh') {
-    rec.bloodType = val
+  if (
+    headerNorm.includes('sangre') ||
+    headerNorm.includes('grupo') ||
+    headerNorm === 'rh' ||
+    headerNorm.startsWith('tipif')
+  ) {
+    rec.bloodType = val.toUpperCase().replace(/\s+/g, '')
     return true
   }
 
@@ -505,7 +628,12 @@ function mapearCampoPorCabecera(
     return true
   }
 
-  if (headerNorm.includes('departamento') || headerNorm === 'depto' || headerNorm.includes('servicio base')) {
+  if (headerNorm === 'area' || headerNorm.includes('area ingreso') || headerNorm.includes('planta')) {
+    rec.inpatientArea = val
+    return true
+  }
+
+  if (headerNorm.includes('departamento') || headerNorm === 'depto' || headerNorm === 'dpto' || headerNorm.includes('servicio base')) {
     rec.consultingDepartment = val
     return true
   }
@@ -521,7 +649,8 @@ function mapearCampoPorCabecera(
   }
 
   if (headerNorm.includes('fecha') && headerNorm.includes('ingr')) {
-    rec.admissionDate = /^\d+(\.\d+)?$/.test(val) ? excelSerialToIso(val) : val
+    const iso = formatClinicalDateIso(val)
+    rec.admissionDate = iso || (/^\d+(\.\d+)?$/.test(val) ? excelSerialToIso(val) : val)
     return true
   }
 
@@ -556,32 +685,51 @@ function mapearCampoPorCabecera(
   }
 
   if (headerNorm.includes('alerg')) {
-    rec.allergies = val
+    rec.allergies = normalizeAllergyText(val)
+    return true
+  }
+
+  if (headerNorm === 'amc') {
+    rec.amc = val
+    rec.pathologicalHistory = appendField(rec.pathologicalHistory, val)
     return true
   }
 
   if (headerNorm.includes('patologic') || headerNorm === 'antecedentes' || headerNorm === 'app' || headerNorm.includes('historia psiquiatrica anterior')) {
-    rec.pathologicalHistory = val
+    rec.pathologicalHistory = appendField(rec.pathologicalHistory, val)
     return true
   }
 
-  if (headerNorm.includes('quirurg') && headerNorm.includes('ant')) {
-    rec.surgicalHistory = val
+  if (headerNorm === 'qx' || headerNorm === 'cx' || (headerNorm.includes('quirurg') && headerNorm.includes('ant'))) {
+    rec.surgicalHistory = appendField(rec.surgicalHistory, val)
+    return true
+  }
+
+  if (headerNorm === 'hosp' || headerNorm.includes('hospitaliz') || headerNorm === 'traum' || headerNorm.includes('traumat') || headerNorm === 'transf' || headerNorm.includes('transfus') || headerNorm === 'otros') {
+    const label =
+      headerNorm.startsWith('hosp')
+        ? 'Hosp'
+        : headerNorm.startsWith('traum')
+          ? 'Traum'
+          : headerNorm.startsWith('transf')
+            ? 'Transf'
+            : ''
+    rec.otherHistory = appendField(rec.otherHistory, label ? `${label}: ${val}` : val)
     return true
   }
 
   if (headerNorm.includes('familiar')) {
-    rec.familyHistory = val
+    rec.familyHistory = appendField(rec.familyHistory, val)
     return true
   }
 
-  if (headerNorm.includes('habito')) {
-    rec.habitsHistory = val
+  if (headerNorm.includes('habito') || headerNorm === 'hb tox' || headerNorm.includes('toxic')) {
+    rec.habitsHistory = appendField(rec.habitsHistory, val)
     return true
   }
 
-  if (headerNorm.includes('medicamento') && (headerNorm.includes('uso') || headerNorm.includes('prev') || headerNorm.includes('habit'))) {
-    rec.currentMedications = val
+  if (headerNorm === 'med' || (headerNorm.includes('medicamento') && (headerNorm.includes('uso') || headerNorm.includes('prev') || headerNorm.includes('habit')))) {
+    rec.currentMedications = appendField(rec.currentMedications, val)
     return true
   }
 
@@ -592,6 +740,17 @@ function mapearCampoPorCabecera(
     headerNorm === 'tx'
   ) {
     rec.currentTreatment = val
+    return true
+  }
+
+  if (headerNorm.includes('estudio') || headerNorm.includes('imagen')) {
+    rec.studiesSummary = appendField(rec.studiesSummary, val, '\n')
+    return true
+  }
+
+  if (headerNorm === 'tfg' || headerNorm.includes('filtracion glomerular')) {
+    const num = parseFloat(val.replace(/[^\d.]/g, ''))
+    if (Number.isFinite(num) && num >= 0 && num <= 300) rec.gfrValue = num
     return true
   }
 
@@ -616,7 +775,7 @@ function mapearCampoPorCabecera(
     headerNorm.includes('hemograma') ||
     headerNorm.includes('analitica')
   ) {
-    rec.labsSummary = rec.labsSummary ? `${rec.labsSummary}; ${val}` : val
+    rec.labsSummary = rec.labsSummary ? `${rec.labsSummary}\n${val}` : val
     return true
   }
 
@@ -655,11 +814,6 @@ function mapearCampoPorCabecera(
     return true
   }
 
-  if (headerNorm === 'amc') {
-    rec.amc = val
-    return true
-  }
-
   if (headerNorm.includes('sangrado')) {
     rec.bleedingWatch = val
     return true
@@ -693,24 +847,372 @@ function mapearCampoPorCabecera(
   return false
 }
 
-function rowsToRecords(rows: string[][], sheetServiceHint?: ImportedClinicalRecord['serviceType']): ImportedClinicalRecord[] {
-  if (rows.length < 2) return []
+// ─── PARSER DE TABLAS DE CENSO HOSPITALARIO SIN CABECERA (WORD/EXCEL) ───
+const HEADER_KEYWORDS = new Set([
+  'nombre',
+  'nombres',
+  'apellido',
+  'apellidos',
+  'paciente',
+  'expediente',
+  'exp',
+  'edad',
+  'sexo',
+  'genero',
+  'diagnostico',
+  'dx',
+  'habitacion',
+  'hab',
+  'cama',
+  'alergias',
+  'antecedentes',
+  'tratamiento',
+  'pendientes',
+  'laboratorios',
+  'departamento',
+  'depto',
+  'acapite',
+])
 
-  // Encontrar fila de cabecera real (primera fila con >= 2 columnas y que parezca etiqueta médica)
-  let headerIdx = 0
-  for (let i = 0; i < Math.min(rows.length, 6); i++) {
-    const joined = normalizarClave(rows[i].join(' '))
+function rowLooksLikeHeaderRow(row: string[]): boolean {
+  if (row.length < 2) return false
+  let shortHeaderMatches = 0
+  for (const cell of row) {
+    const clean = cell.trim()
+    if (!clean || clean.length > 40 || clean.includes('\n')) continue
+    const norm = normalizarClave(clean)
+    if (HEADER_KEYWORDS.has(norm) || [...HEADER_KEYWORDS].some((k) => norm === k || norm.startsWith(`${k} `))) {
+      shortHeaderMatches++
+    }
+  }
+  return shortHeaderMatches >= 2
+}
+
+function normalizeDepartmentLabel(raw: string): string {
+  const n = normalizarClave(raw)
+  if (!n) return ''
+  if (n.includes('med interna') || n.includes('medicina interna')) return 'Medicina Interna'
+  if (n.includes('cirug')) return 'Cirugía General'
+  if (n.includes('ortoped') || n.includes('traumat')) return 'Ortopedia y Traumatología'
+  if (n.includes('cardio')) return 'Cardiología'
+  if (n.includes('neurocir')) return 'Neurocirugía'
+  if (n.includes('neuro')) return 'Neurología'
+  if (n.includes('nefro')) return 'Nefrología'
+  if (n.includes('neumo')) return 'Neumología'
+  if (n.includes('gastro')) return 'Gastroenterología'
+  if (n.includes('hemato')) return 'Hematología'
+  if (n.includes('infecto')) return 'Infectología'
+  if (n.includes('onco')) return 'Oncología'
+  if (n.includes('uci') || n.includes('intensiv')) return 'Unidad de Cuidados Intensivos (UCI)'
+  if (n.includes('emerg')) return 'Emergencia / Triaje'
+  if (n.includes('ginec') || n.includes('obst')) return 'Ginecología y Obstetricia'
+  if (n.includes('uro')) return 'Urología'
+  if (n.includes('pediat')) return 'Pediatría'
+  return raw.trim()
+}
+
+function looksLikeLabCell(cell: string): boolean {
+  return /\b(urea|creat|crea|wbc|rbc|hgb|hb|hct|plt|tgo|tgp|ast|alt|gli|glic|na|k|cl|tipif|tp|tpt|bun)\s*:/i.test(cell)
+}
+
+function looksLikePatientHistoryCell(cell: string): boolean {
+  return (
+    /\b(amc|med|hosp|qx|cx|traum|alerg|transf|hb\s*tox|antecedentes)\s*:/i.test(cell) ||
+    /^[A-ZÁÉÍÓÚÑÜ\s]{4,},\s*\d{1,3}\s*A\b/im.test(cell)
+  )
+}
+
+function looksLikeLocationCell(cell: string): boolean {
+  const lines = cell.split('\n').map((l) => l.trim()).filter(Boolean)
+  if (lines.length === 0 || lines.length > 6) return false
+  const hasDate = lines.some((l) => /^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(l))
+  const hasRoomBed = lines.some(
+    (l) =>
+      /^\d{1,4}[A-Z]?\s+(?:C|CAMA)\s*\d+[A-Z]?$/i.test(l) ||
+      /^(?:HAB|SALA|CUB[IÍ]CULO)\s*[A-Z0-9-]+/i.test(l) ||
+      /^\d{2,4}\s*[-/]\s*(?:C?\d+[A-Z]?)$/i.test(l)
+  )
+  return (hasRoomBed && lines.join(' ').length < 140) || (hasDate && lines.length <= 4 && lines.join(' ').length < 120)
+}
+
+function looksLikePendingCell(cell: string): boolean {
+  return /\b(pend|pendiente|se\s+tom[oó]|hemocultivo|urocultivo|rx\b|tac\b|rmn\b|sonograf|ecocard|interconsulta|solicitar|vigilar|control)\b/i.test(cell)
+}
+
+function parseLocationCell(cell: string, rec: ImportedClinicalRecord) {
+  const lines = cell.split('\n').map((l) => l.trim()).filter(Boolean)
+  for (const line of lines) {
+    // Fecha DD/MM/YY o DD/MM/YYYY
+    if (/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(line)) {
+      const iso = formatClinicalDateIso(line)
+      if (iso) rec.admissionDate = iso
+      continue
+    }
+
+    // Habitación + Cama: "210 C2", "210 CAMA 2", "HAB 210 C2", "210-C2"
+    const rbMatch = /^(?:HAB\.?\s*)?([A-Z0-9-]+)\s*[-/]?\s*(?:CAMA|C)\s*(\d+[A-Z]?)$/i.exec(line)
+    if (rbMatch) {
+      rec.room = rbMatch[1].trim()
+      rec.bed = `Cama ${rbMatch[2].trim()}`
+      continue
+    }
+
+    const habOnly = /^(?:HAB|SALA|CUB[IÍ]CULO)\.?\s*([A-Z0-9-]+)$/i.exec(line)
+    if (habOnly) {
+      rec.room = habOnly[1].trim()
+      continue
+    }
+
+    const areaNorm = normalizarClave(line)
     if (
-      joined.includes('nombre') ||
-      joined.includes('paciente') ||
-      joined.includes('diagnostico') ||
-      joined.includes('expediente') ||
-      joined.includes('cama') ||
-      joined.includes('habitacion')
+      areaNorm.includes('trauma shock') ||
+      areaNorm.includes('planta baja') ||
+      areaNorm.includes('planta alta') ||
+      areaNorm.includes('planta neumologia')
     ) {
+      rec.inpatientArea = line
+      continue
+    }
+
+    // Departamento de base (ej. MED INTERNA, CIRUGIA...)
+    if (!rec.consultingDepartment && line.length >= 3 && !/^\d+$/.test(line)) {
+      rec.consultingDepartment = normalizeDepartmentLabel(line)
+    }
+  }
+}
+
+function parsePatientAndHistoryCell(cell: string, rec: ImportedClinicalRecord) {
+  const rawLines = cell.split('\n').map((l) => l.trim()).filter(Boolean)
+  const labelRegex =
+    /^(AMC|MED|MEDICAMENTOS|HOSP|QX|CX|TRAUM|ALERG|ALERGIAS|TRANSF|HB\s*TOX|HABITOS|FAM|HF|HEREDOFAMILIARES|OTROS|MOTIVO|MC|EXP|EXPEDIENTE|EDAD|SEXO)\s*:\s*(.*)$/i
+
+  let activeKey: string | null = null
+  let activeBuffer: string[] = []
+
+  const flushActive = () => {
+    if (!activeKey) return
+    const val = activeBuffer.join(' ').replace(/\s+/g, ' ').trim()
+    if (val) {
+      mapearCampoPorCabecera(normalizarClave(activeKey), val, rec)
+    }
+    activeKey = null
+    activeBuffer = []
+  }
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i]
+    const labelMatch = labelRegex.exec(line)
+    if (labelMatch) {
+      flushActive()
+      activeKey = labelMatch[1]
+      const initialVal = (labelMatch[2] ?? '').trim()
+      if (initialVal) activeBuffer.push(initialVal)
+      continue
+    }
+
+    // Ignorar líneas calculadas tipo "7 DÍAS DE INGRESO"
+    if (/^\d+\s+d[ií]as?\s+de\s+ingreso/i.test(line)) {
+      flushActive()
+      continue
+    }
+
+    // Cabecera de paciente: "MARTINA POCHE, 72A" o "MARTINA POCHE, 72 AÑOS, F"
+    if (!rec.firstName) {
+      const patMatch = /^(.+?)[,\s]+(\d{1,3})\s*(?:a|años|anos|y)\b(?:\s*[,/]\s*(m|f|masculino|femenino))?/i.exec(line)
+      if (patMatch) {
+        const sp = splitNombreCompleto(patMatch[1].replace(/[.,]+$/, '').trim())
+        rec.firstName = sp.firstName
+        rec.lastName = sp.lastName
+        const ageNum = parseInt(patMatch[2], 10)
+        if (Number.isFinite(ageNum) && ageNum >= 0 && ageNum <= 125) {
+          rec.age = ageNum
+        }
+        if (patMatch[3]) {
+          rec.sex = patMatch[3].toLowerCase().startsWith('m') ? 'Masculino' : 'Femenino'
+        }
+        continue
+      }
+      if (!activeKey && line.length <= 60 && !line.includes(':')) {
+        const sp = splitNombreCompleto(line)
+        rec.firstName = sp.firstName
+        rec.lastName = sp.lastName
+        continue
+      }
+    }
+
+    if (activeKey) {
+      activeBuffer.push(line)
+    }
+  }
+  flushActive()
+}
+
+function parseLabsAndTipifCell(cell: string, rec: ImportedClinicalRecord) {
+  const lines = cell.split('\n').map((l) => l.trim()).filter(Boolean)
+  let currentDateLabel = ''
+  const entries: string[] = []
+
+  for (const line of lines) {
+    // TIPIF: O+
+    const tipifMatch = /^(?:TIPIF|TIPIFICACI[ÓO]N|GRUPO(?:\s+Y\s+RH)?)\s*:\s*([ABO]{1,2}\s*[+-]?|NEG|POS)/i.exec(line)
+    if (tipifMatch) {
+      rec.bloodType = tipifMatch[1].toUpperCase().replace(/\s+/g, '')
+      continue
+    }
+
+    // Línea de fecha standalone: "16/12/26"
+    if (/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(line)) {
+      const iso = formatClinicalDateIso(line)
+      if (iso) {
+        const [y, m, d] = iso.split('-')
+        currentDateLabel = `${d}/${m}/${y}`
+      } else {
+        currentDateLabel = line
+      }
+      continue
+    }
+
+    // Múltiples pares "UREA: 48.6  CREAT: 0.67" o línea individual "UREA: 48.6"
+    const cleanLine = line.replace(/\s+/g, ' ').trim()
+    if (cleanLine) {
+      entries.push(currentDateLabel ? `[${currentDateLabel}] ${cleanLine}` : cleanLine)
+    }
+  }
+
+  if (entries.length > 0) {
+    rec.labsSummary = [rec.labsSummary, ...entries].filter(Boolean).join('\n')
+  }
+}
+
+function parseDiagnosesCell(cell: string, rec: ImportedClinicalRecord) {
+  const lines = cell
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  if (lines.length === 0) return
+
+  // Reagrupar líneas que continúan un mismo diagnóstico en mayúsculas/minúsculas?
+  // En Word (<w:p>), cada diagnóstico ya viene como un párrafo separado; extractWordParagraphText preserva \n entre <w:p>
+  if (!rec.primaryDiagnosis) {
+    rec.primaryDiagnosis = lines[0]
+    if (lines.length > 1) {
+      rec.secondaryDiagnoses = appendField(rec.secondaryDiagnoses, lines.slice(1).join(' · '))
+    }
+  } else {
+    rec.secondaryDiagnoses = appendField(rec.secondaryDiagnoses, lines.join(' · '))
+  }
+}
+
+function parsePendingOrStudiesCell(cell: string, rec: ImportedClinicalRecord) {
+  const lines = cell.split('\n').map((l) => l.trim()).filter(Boolean)
+  if (lines.length === 0) return
+  const joined = lines.join('; ')
+  rec.pendingTasks = appendField(rec.pendingTasks, joined, '; ')
+}
+
+function parseHeaderlessCensusRows(
+  rows: string[][],
+  sheetServiceHint?: ImportedClinicalRecord['serviceType']
+): ImportedClinicalRecord[] {
+  const results: ImportedClinicalRecord[] = []
+
+  for (const row of rows) {
+    if (results.length >= MAX_IMPORT_ROWS) break
+    const nonEmpty = row.map((c) => c.trim()).filter(Boolean)
+    if (nonEmpty.length === 0) continue
+
+    // Validar que parezca una fila clínica real (evitar títulos de tabla de 1 sola celda tipo "CENSO DE GUARDIA")
+    const joinedAll = nonEmpty.join(' ')
+    const isClinicalRow =
+      nonEmpty.length >= 2 ||
+      looksLikePatientHistoryCell(joinedAll) ||
+      looksLikeLabCell(joinedAll)
+
+    if (!isClinicalRow) continue
+
+    const rec = crearRegistroVacio(results.length + 1)
+    if (sheetServiceHint) rec.serviceType = sheetServiceHint
+
+    const unmappedCells: string[] = []
+    let sawPatientCell = false
+    let sawLabCell = false
+    let sawLocationCell = false
+
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c]?.trim()
+      if (!cell) continue
+
+      if (!sawLocationCell && looksLikeLocationCell(cell)) {
+        parseLocationCell(cell, rec)
+        sawLocationCell = true
+        continue
+      }
+
+      if (!sawPatientCell && looksLikePatientHistoryCell(cell)) {
+        parsePatientAndHistoryCell(cell, rec)
+        sawPatientCell = true
+        continue
+      }
+
+      if (looksLikeLabCell(cell)) {
+        parseLabsAndTipifCell(cell, rec)
+        sawLabCell = true
+        continue
+      }
+
+      if (c === row.length - 1 && (looksLikePendingCell(cell) || (sawLabCell && nonEmpty.length >= 4))) {
+        parsePendingOrStudiesCell(cell, rec)
+        continue
+      }
+
+      unmappedCells.push(cell)
+    }
+
+    // Asignar celdas restantes (usualmente columna de diagnósticos y/o pendientes)
+    for (const extra of unmappedCells) {
+      if (!rec.primaryDiagnosis) {
+        parseDiagnosesCell(extra, rec)
+      } else if (!rec.pendingTasks && looksLikePendingCell(extra)) {
+        parsePendingOrStudiesCell(extra, rec)
+      } else if (!rec.pendingTasks) {
+        parsePendingOrStudiesCell(extra, rec)
+      } else {
+        rec.clinicalNotes = appendField(rec.clinicalNotes, extra)
+      }
+    }
+
+    if (rec.firstName || rec.primaryDiagnosis || rec.labsSummary || rec.pendingTasks) {
+      if (!rec.firstName) rec.firstName = 'Paciente'
+      if (!rec.lastName) rec.lastName = 'Importado'
+      results.push(rec)
+    }
+  }
+
+  return results
+}
+
+function rowsToRecords(
+  rows: string[][],
+  sheetServiceHint?: ImportedClinicalRecord['serviceType']
+): ImportedClinicalRecord[] {
+  if (rows.length === 0) return []
+
+  // Buscar fila de cabecera real
+  let headerIdx = -1
+  for (let i = 0; i < Math.min(rows.length, 6); i++) {
+    if (rowLooksLikeHeaderRow(rows[i])) {
       headerIdx = i
       break
     }
+  }
+
+  // Si NO hay fila de cabecera estándar (ej. hoja de censo Word/Excel con datos directos en fila 0),
+  // usar el parser especializado de tablas clínicas sin cabecera
+  if (headerIdx === -1) {
+    const censusRecords = parseHeaderlessCensusRows(rows, sheetServiceHint)
+    if (censusRecords.length > 0) return censusRecords
+    if (rows.length < 2) return []
+    headerIdx = 0
   }
 
   const headers = rows[headerIdx].map((h) => normalizarClave(h))
@@ -733,7 +1235,6 @@ function rowsToRecords(rows: string[][], sheetServiceHint?: ImportedClinicalReco
       }
     }
 
-    // Fallback si la tabla no tenía cabeceras estándar: col 0 nombre, col 1 expediente/edad, col 2 dx
     if (!matchedAny && row[0]) {
       const sp = splitNombreCompleto(row[0])
       rec.firstName = sp.firstName
@@ -755,7 +1256,6 @@ function parseFreeTextGuardia(rawText: string): ImportedClinicalRecord[] {
   const cleanText = rawText.replace(/\r\n/g, '\n').trim()
   if (!cleanText) return []
 
-  // Detectar si es TSV o CSV multi-línea
   const lines = cleanText.split('\n').filter((l) => l.trim() !== '')
   if (lines.length >= 2) {
     const tabCount = (lines[0].match(/\t/g) ?? []).length
@@ -778,11 +1278,14 @@ function parseFreeTextGuardia(rawText: string): ImportedClinicalRecord[] {
     }
   }
 
-  // Dividir bloques de pacientes (por línea vacía, --- o prefijos Paciente:/Nombre:/1.)
-  const blocks = cleanText
-    .split(/\n\s*(?:---+|\*\*\*+)\s*\n|\n{2,}/)
-    .map((b) => b.trim())
-    .filter(Boolean)
+  // Si todo el texto pegado es un único bloque estilo censo Word sin líneas en blanco
+  const hasMultipleSections = /\n\s*(?:---+|\*\*\*+)\s*\n|\n{2,}/.test(cleanText)
+  const blocks = hasMultipleSections
+    ? cleanText
+        .split(/\n\s*(?:---+|\*\*\*+)\s*\n|\n{2,}/)
+        .map((b) => b.trim())
+        .filter(Boolean)
+    : [cleanText]
 
   const records: ImportedClinicalRecord[] = []
 
@@ -790,10 +1293,9 @@ function parseFreeTextGuardia(rawText: string): ImportedClinicalRecord[] {
     const rec = crearRegistroVacio(records.length + 1)
     const blockLines = block.split('\n').map((l) => l.trim()).filter(Boolean)
 
-    // Detectar si cada línea es un paciente formato compacto "Hab 204 - Juan Pérez - 45a - Dx: ..."
     const todasCompactas =
       blockLines.length > 1 &&
-      blockLines.every((l) => !/^(diagnostico|dx|tratamiento|pendientes|alergias|antecedentes)\s*:/i.test(normalizarClave(l))) &&
+      blockLines.every((l) => !/^(diagnostico|dx|tratamiento|pendientes|alergias|antecedentes|amc|med|hosp|qx|traum|alerg|transf|tipif)\s*:/i.test(normalizarClave(l))) &&
       blockLines.some((l) => l.includes(' - ') || l.includes(' | '))
 
     if (todasCompactas) {
@@ -807,6 +1309,21 @@ function parseFreeTextGuardia(rawText: string): ImportedClinicalRecord[] {
 
     const notasSueltas: string[] = []
     for (const line of blockLines) {
+      // Hab + Cama: "210 C2"
+      const rbMatch = /^(?:HAB\.?\s*)?([A-Z0-9-]+)\s*[-/]?\s*(?:CAMA|C)\s*(\d+[A-Z]?)$/i.exec(line)
+      if (rbMatch && !rec.room) {
+        rec.room = rbMatch[1].trim()
+        rec.bed = `Cama ${rbMatch[2].trim()}`
+        continue
+      }
+      if (/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(line)) {
+        const iso = formatClinicalDateIso(line)
+        if (iso && notasSueltas.length === 0 && !rec.labsSummary) {
+          rec.admissionDate = iso
+          continue
+        }
+      }
+
       const colonIdx = line.indexOf(':')
       if (colonIdx > 1 && colonIdx <= 36) {
         const keyNorm = normalizarClave(line.slice(0, colonIdx))
@@ -815,7 +1332,7 @@ function parseFreeTextGuardia(rawText: string): ImportedClinicalRecord[] {
           continue
         }
       }
-      // Línea sin clave conocida -> si no tenemos nombre aún, intentar compacto
+
       if (!rec.firstName && (line.includes(' - ') || line.includes(' | '))) {
         const compact = parseCompactLine(line, records.length + 1)
         if (compact) {
@@ -823,6 +1340,21 @@ function parseFreeTextGuardia(rawText: string): ImportedClinicalRecord[] {
           continue
         }
       }
+
+      const patMatch = /^(.+?)[,\s]+(\d{1,3})\s*(?:a|años|anos|y)\b/i.exec(line)
+      if (!rec.firstName && patMatch) {
+        const sp = splitNombreCompleto(patMatch[1].trim())
+        rec.firstName = sp.firstName
+        rec.lastName = sp.lastName
+        const ageNum = parseInt(patMatch[2], 10)
+        if (Number.isFinite(ageNum) && ageNum >= 0 && ageNum <= 125) rec.age = ageNum
+        continue
+      }
+
+      if (/^\d+\s+d[ií]as?\s+de\s+ingreso/i.test(line)) {
+        continue
+      }
+
       if (!rec.firstName) {
         const sp = splitNombreCompleto(line.replace(/^\d+[\).\-\s]+/, ''))
         rec.firstName = sp.firstName
@@ -915,6 +1447,7 @@ export async function parseClinicalBufferOrText(input: {
   records: ImportedClinicalRecord[]
   detectedFormat: string
   warnings: string[]
+  plainTextFallback?: string
 }> {
   const warnings: string[] = []
   const ext = (input.filename?.split('.').pop() ?? '').toLowerCase()
@@ -943,6 +1476,9 @@ export async function parseClinicalBufferOrText(input: {
         records: all.slice(0, MAX_IMPORT_ROWS),
         detectedFormat: `Excel (.xlsx · ${parsed.sheets.length} hoja/s)`,
         warnings,
+        plainTextFallback: parsed.sheets
+          .map((s) => `Hoja: ${s.name}\n` + s.rows.map((r) => r.join(' | ')).join('\n'))
+          .join('\n\n'),
       }
     }
 
@@ -966,6 +1502,7 @@ export async function parseClinicalBufferOrText(input: {
         records: all.slice(0, MAX_IMPORT_ROWS),
         detectedFormat: 'Word (.docx)',
         warnings,
+        plainTextFallback: parsed.fullText,
       }
     }
 
@@ -1006,6 +1543,7 @@ function parsePlainString(
   records: ImportedClinicalRecord[]
   detectedFormat: string
   warnings: string[]
+  plainTextFallback?: string
 } {
   const trimmed = text.trim()
   if (!trimmed) {
@@ -1045,25 +1583,26 @@ function parsePlainString(
   if (ext === 'csv') {
     const rows = parseDelimitedText(trimmed, trimmed.includes(';') && !trimmed.includes(',') ? ';' : ',')
     const recs = rowsToRecords(rows)
-    return { records: recs.slice(0, MAX_IMPORT_ROWS), detectedFormat: 'CSV', warnings }
+    return { records: recs.slice(0, MAX_IMPORT_ROWS), detectedFormat: 'CSV', warnings, plainTextFallback: trimmed }
   }
 
   if (ext === 'tsv') {
     const rows = parseDelimitedText(trimmed, '\t')
     const recs = rowsToRecords(rows)
-    return { records: recs.slice(0, MAX_IMPORT_ROWS), detectedFormat: 'TSV', warnings }
+    return { records: recs.slice(0, MAX_IMPORT_ROWS), detectedFormat: 'TSV', warnings, plainTextFallback: trimmed }
   }
 
   const recs = parseFreeTextGuardia(trimmed)
   if (recs.length === 0) {
     warnings.push(
-      'No se detectaron columnas o etiquetas estándar. Puedes agregar los datos manualmente abajo o usar el formato "Paciente: ... | Dx: ...".'
+      'No se detectaron columnas o etiquetas estándar. Puedes activar "IA Auto-ordenar" o agregar los datos manualmente.'
     )
   }
   return {
     records: recs.slice(0, MAX_IMPORT_ROWS),
     detectedFormat: 'Texto / Guardia / Tabla pegada',
     warnings,
+    plainTextFallback: trimmed,
   }
 }
 
@@ -1087,9 +1626,9 @@ function isPrivateOrBlockedIp(ip: string): boolean {
   }
   if (net.isIPv6(clean)) {
     if (clean === '::' || clean === '::1') return true
-    if (clean.startsWith('fc') || clean.startsWith('fd')) return true // ULA
+    if (clean.startsWith('fc') || clean.startsWith('fd')) return true
     if (clean.startsWith('fe8') || clean.startsWith('fe9') || clean.startsWith('fea') || clean.startsWith('feb')) {
-      return true // link-local
+      return true
     }
     return false
   }
@@ -1258,6 +1797,145 @@ export async function fetchOneDriveFileSafely(rawUrl: string): Promise<{
   throw new Error(lastError)
 }
 
+// ─── CLASIFICADORES INTELIGENTES PARA LABS Y ESTUDIOS ───
+function inferLabCategoryAndName(testRaw: string): {
+  category: string
+  defaultPanelName: string
+} {
+  const n = normalizarClave(testRaw)
+  if (
+    /\b(wbc|leuco|rbc|eritro|hgb|hb|hemoglob|hct|hemato|mcv|vcm|mch|hcm|gran|neut|linf|mono|eos|baso|plt|plaque|tp|tpt|inr|vsg|reticuloc|coombs|tipif)\b/.test(
+      n
+    )
+  ) {
+    return { category: 'I- HEMATOLOGÍA', defaultPanelName: 'Hemograma Completo' }
+  }
+  if (/\b(hemocult|urocult|coprocult|cultivo|baar|gram)\b/.test(n)) {
+    return { category: 'III- CULTIVOS Y BACTERIOLOGÍA', defaultPanelName: 'Cultivo / Bacteriología' }
+  }
+  if (/\b(orina|ego|uroanal|proteinuria|dce|depuracion)\b/.test(n)) {
+    return { category: 'II- UROANÁLISIS', defaultPanelName: 'Uroanálisis' }
+  }
+  if (/\b(coprol|heces|sangre oculta|liquido)\b/.test(n)) {
+    return { category: 'IV- PARASITOLOGÍA Y LÍQUIDOS', defaultPanelName: 'Parasitología / Líquidos' }
+  }
+  if (/\b(hiv|vih|hbsag|hcv|vdrl|pcr|tsh|t3|t4|dengue|ana|aso|serolog|leptosp|helicob)\b/.test(n)) {
+    return { category: 'VII- SEROLOGÍA E INMUNOLOGÍA', defaultPanelName: 'Serología / Inmunología' }
+  }
+  return { category: 'VI- QUÍMICA SANGUÍNEA', defaultPanelName: 'Química Sanguínea' }
+}
+
+type ParsedLabGroup = {
+  category: string
+  testName: string
+  sampleDate: Date
+  result: string
+}
+
+function parseLabsSummaryToReports(labsSummary: string): ParsedLabGroup[] {
+  const lines = labsSummary
+    .split(/[\n;|]+/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 80)
+
+  if (lines.length === 0) return []
+
+  const buckets = new Map<
+    string,
+    {
+      category: string
+      defaultPanelName: string
+      sampleDate: Date
+      items: Array<{ test: string; result: string }>
+    }
+  >()
+
+  let lastDate = new Date()
+
+  for (const rawLine of lines) {
+    let working = rawLine
+    let lineDate = lastDate
+
+    // Prefijo de fecha: [16/12/2026] o [2026-12-16] o 16/12/26:
+    const bracketDate = /^\[([^\]]+)\]\s*(.*)$/.exec(working)
+    if (bracketDate) {
+      const parsed = parseClinicalDate(bracketDate[1])
+      if (parsed) {
+        lineDate = parsed
+        lastDate = parsed
+      }
+      working = (bracketDate[2] ?? '').trim()
+    } else {
+      const colonDate = /^(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\s*[:\-]\s*(.*)$/.exec(working)
+      if (colonDate) {
+        const parsed = parseClinicalDate(colonDate[1])
+        if (parsed) {
+          lineDate = parsed
+          lastDate = parsed
+        }
+        working = (colonDate[2] ?? '').trim()
+      }
+    }
+
+    if (!working) continue
+
+    const colon = working.indexOf(':')
+    const testNameRaw = colon > 0 ? working.slice(0, colon).trim() : 'Analítica importada'
+    const resultRaw = colon > 0 ? working.slice(colon + 1).trim() : working
+    if (!resultRaw) continue
+
+    const { category, defaultPanelName } = inferLabCategoryAndName(testNameRaw)
+    const dateKey = lineDate.toISOString().slice(0, 10)
+    const bucketKey = `${dateKey}::${category}`
+
+    const existing = buckets.get(bucketKey)
+    if (existing) {
+      existing.items.push({ test: testNameRaw, result: resultRaw })
+    } else {
+      buckets.set(bucketKey, {
+        category,
+        defaultPanelName,
+        sampleDate: lineDate,
+        items: [{ test: testNameRaw, result: resultRaw }],
+      })
+    }
+  }
+
+  const output: ParsedLabGroup[] = []
+  for (const bucket of buckets.values()) {
+    if (bucket.items.length === 1) {
+      output.push({
+        category: bucket.category,
+        testName: bucket.items[0].test.slice(0, 100),
+        sampleDate: bucket.sampleDate,
+        result: bucket.items[0].result,
+      })
+    } else {
+      output.push({
+        category: bucket.category,
+        testName: bucket.defaultPanelName,
+        sampleDate: bucket.sampleDate,
+        result: bucket.items.map((it) => `${it.test}: ${it.result}`).join(' · '),
+      })
+    }
+  }
+
+  return output
+}
+
+function inferStudyType(text: string): string {
+  const n = normalizarClave(text)
+  if (n.includes('resonancia') || /\brmn\b|\bmri\b/.test(n)) return 'Resonancia Magnética (RMN)'
+  if (n.includes('tomograf') || /\btac\b|\bct\b/.test(n)) return 'Tomografía (TAC)'
+  if (n.includes('radiograf') || /\brx\b|\brayos x\b/.test(n)) return 'Radiografía (RX)'
+  if (n.includes('ecocardio')) return 'Ecocardiograma'
+  if (n.includes('doppler')) return 'Doppler'
+  if (n.includes('sonograf') || n.includes('ultrason') || /\beco\b/.test(n)) return 'Sonografía'
+  if (n.includes('biops')) return 'Biopsia'
+  return 'Otro'
+}
+
 // ─── ESCRITURA TRANSACCIONAL EN CADA ACÁPITE DE LA INTERFAZ DESTINO ───
 function parseVitalsFromSummary(summary: string): {
   systolic?: number
@@ -1300,7 +1978,15 @@ function mapModoHospitalAServicioValido(
   rawService: ImportedClinicalRecord['serviceType']
 ): 'propio' | 'interconsulta' {
   if (rawService === 'interconsulta') return 'interconsulta'
-  if (mode === 'HOSPITALIZACION' || mode === 'MEDICINA_INTERNA' || mode === 'CIRUGIA' || mode === 'ORTOPEDIA' || mode === 'EMERGENCIA' || mode === 'HEMATOLOGIA' || mode === 'CARDIOLOGIA') {
+  if (
+    mode === 'HOSPITALIZACION' ||
+    mode === 'MEDICINA_INTERNA' ||
+    mode === 'CIRUGIA' ||
+    mode === 'ORTOPEDIA' ||
+    mode === 'EMERGENCIA' ||
+    mode === 'HEMATOLOGIA' ||
+    mode === 'CARDIOLOGIA'
+  ) {
     return 'propio'
   }
   return 'propio'
@@ -1313,6 +1999,7 @@ export async function importarRegistrosAResidencia(params: {
   actorEmail: string
   actorRole: string
   sourceLabel: string
+  defaultAreaMI?: string
 }): Promise<{
   importedCount: number
   createdPatients: number
@@ -1325,7 +2012,7 @@ export async function importarRegistrosAResidencia(params: {
 }> {
   const residency = await prisma.residency.findUnique({
     where: { id: params.residencyId },
-    select: { id: true, name: true, interfaceMode: true },
+    select: { id: true, name: true, interfaceMode: true, surgicalStatsExtra: true },
   })
   if (!residency) {
     throw new Error('Residencia de destino no encontrada.')
@@ -1335,6 +2022,13 @@ export async function importarRegistrosAResidencia(params: {
   if (validRecords.length === 0) {
     throw new Error('No hay registros válidos para importar.')
   }
+
+  const areasDisponiblesMI =
+    residency.interfaceMode === 'MEDICINA_INTERNA'
+      ? extraerAreasMedicinaInterna(residency.surgicalStatsExtra)
+      : []
+
+  const areaMappingsMI: Array<{ episodeId: string; area: string }> = []
 
   let createdPatients = 0
   let createdEpisodes = 0
@@ -1351,6 +2045,7 @@ export async function importarRegistrosAResidencia(params: {
       const lastName = (r.lastName || 'Importado').trim().slice(0, 100)
       const expClean =
         (r.expedienteNumber || '').trim().slice(0, 40) || `IMP-${batchSuffix}-${i + 1}`
+      const cleanBloodType = (r.bloodType || '').trim().toUpperCase().slice(0, 12)
 
       if (residency.interfaceMode === 'HEMODIALISIS') {
         await tx.outpatientHemodialysis.create({
@@ -1363,17 +2058,17 @@ export async function importarRegistrosAResidencia(params: {
             sex: r.sex || null,
             phone: r.phone || null,
             cedula: r.cedula || null,
-            bloodType: r.bloodType || null,
+            bloodType: cleanBloodType || null,
             diagnosisAndTime: r.primaryDiagnosis || r.chiefComplaint || null,
             medications: r.currentTreatment || r.currentMedications || null,
             allergies: r.allergies || 'Niega alergias',
             pathologicalHistory: r.pathologicalHistory || null,
             surgicalHistory: r.surgicalHistory || null,
-            familyHistory: r.familyHistory || null,
+            familyHistory: [r.familyHistory, r.otherHistory].filter(Boolean).join(' · ') || null,
             viralHiv: r.viralSerology || null,
             labOther: r.labsSummary || null,
             accessAvFistula: r.vascularAccess || null,
-            clinicalNotes: [r.clinicalNotes, r.pendingTasks].filter(Boolean).join(' · ') || null,
+            clinicalNotes: [r.clinicalNotes, r.pendingTasks, r.studiesSummary].filter(Boolean).join(' · ') || null,
             isActive: true,
             createdBy: params.actorEmail,
             createdByName: 'Importación SuperAdmin',
@@ -1395,7 +2090,7 @@ export async function importarRegistrosAResidencia(params: {
             patientName: `${firstName} ${lastName}`.trim(),
             phone: r.phone || null,
             labsStatus: r.labsSummary || 'Pendiente verificar',
-            scheduledDate: r.admissionDate || new Date().toISOString().slice(0, 10),
+            scheduledDate: formatClinicalDateIso(r.admissionDate) || new Date().toISOString().slice(0, 10),
             note: [r.primaryDiagnosis, r.clinicalNotes].filter(Boolean).join(' · ') || null,
             highlightTag: 'programada',
             createdBy: params.actorEmail,
@@ -1407,7 +2102,6 @@ export async function importarRegistrosAResidencia(params: {
         continue
       }
 
-      // Buscar o crear paciente único dentro de esa residencia
       let patient = await tx.patient.findUnique({
         where: {
           residencyId_expedienteNumber: {
@@ -1415,7 +2109,7 @@ export async function importarRegistrosAResidencia(params: {
             expedienteNumber: expClean,
           },
         },
-        select: { id: true },
+        select: { id: true, bloodType: true },
       })
 
       if (!patient) {
@@ -1429,17 +2123,33 @@ export async function importarRegistrosAResidencia(params: {
             sex: r.sex || 'No especificado',
             phone: r.phone || null,
             cedula: r.cedula || null,
-            bloodType: r.bloodType || null,
+            bloodType: cleanBloodType || null,
+            bloodTypeRecordedBy: cleanBloodType ? params.actorEmail : null,
+            bloodTypeUpdatedAt: cleanBloodType ? new Date() : null,
           },
-          select: { id: true },
+          select: { id: true, bloodType: true },
         })
         createdPatients++
+      } else if (cleanBloodType && cleanBloodType !== patient.bloodType) {
+        await tx.patient.update({
+          where: { id: patient.id },
+          data: {
+            bloodType: cleanBloodType,
+            bloodTypeRecordedBy: params.actorEmail,
+            bloodTypeUpdatedAt: new Date(),
+          },
+        })
       }
+
+      const combinedFamilyOrOther =
+        residency.interfaceMode === 'MEDICINA_INTERNA'
+          ? [r.otherHistory, r.familyHistory].filter(Boolean).join(' · ')
+          : [r.familyHistory, r.otherHistory].filter(Boolean).join(' · ')
 
       if (
         r.pathologicalHistory ||
         r.surgicalHistory ||
-        r.familyHistory ||
+        combinedFamilyOrOther ||
         r.habitsHistory ||
         r.currentMedications
       ) {
@@ -1448,7 +2158,7 @@ export async function importarRegistrosAResidencia(params: {
           update: {
             ...(r.pathologicalHistory ? { pathological: r.pathologicalHistory } : {}),
             ...(r.surgicalHistory ? { surgical: r.surgicalHistory } : {}),
-            ...(r.familyHistory ? { family: r.familyHistory } : {}),
+            ...(combinedFamilyOrOther ? { family: combinedFamilyOrOther } : {}),
             ...(r.habitsHistory ? { habits: r.habitsHistory } : {}),
             ...(r.currentMedications ? { medications: r.currentMedications } : {}),
             updatedBy: params.actorEmail,
@@ -1457,7 +2167,7 @@ export async function importarRegistrosAResidencia(params: {
             patientId: patient.id,
             pathological: r.pathologicalHistory || null,
             surgical: r.surgicalHistory || null,
-            family: r.familyHistory || null,
+            family: combinedFamilyOrOther || null,
             habits: r.habitsHistory || null,
             medications: r.currentMedications || null,
             updatedBy: params.actorEmail,
@@ -1467,8 +2177,7 @@ export async function importarRegistrosAResidencia(params: {
 
       if (residency.interfaceMode === 'CONSULTAS' || residency.interfaceMode === 'PSIQUIATRIA') {
         const vitals = parseVitalsFromSummary(r.vitalsSummary)
-        const parsedDate = r.admissionDate ? new Date(r.admissionDate) : new Date()
-        const safeDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate
+        const safeDate = parseClinicalDate(r.admissionDate) ?? new Date()
 
         await tx.consultation.create({
           data: {
@@ -1496,19 +2205,21 @@ export async function importarRegistrosAResidencia(params: {
             historyIllness: r.pathologicalHistory || null,
             diagnosis: r.primaryDiagnosis || null,
             treatmentPlan: r.currentTreatment || null,
-            labOrders: [r.labsSummary, r.pendingTasks].filter(Boolean).join(' · ') || null,
+            labOrders: [r.labsSummary, r.studiesSummary, r.pendingTasks].filter(Boolean).join(' · ') || null,
             notes: r.clinicalNotes || null,
             createdBy: params.actorEmail,
           },
         })
 
-        if (r.allergies && !/niega/i.test(r.allergies)) {
+        if (r.allergies) {
+          const esNiega = /niega|negad|sin alerg|ningun|no alerg/i.test(r.allergies)
           await tx.allergy.create({
             data: {
               patientId: patient.id,
-              allergen: r.allergies.slice(0, 160),
-              type: 'otro',
-              status: 'evaluada',
+              allergen: esNiega ? 'Ninguna' : r.allergies.slice(0, 160),
+              type: esNiega ? 'ninguna' : 'otro',
+              reaction: esNiega ? 'Niega alergias' : null,
+              status: esNiega ? 'sin_alergias' : 'evaluada',
               createdBy: params.actorEmail,
             },
           })
@@ -1518,16 +2229,17 @@ export async function importarRegistrosAResidencia(params: {
         continue
       }
 
-      // Interfaces hospitalarias (HOSPITALIZACION, MEDICINA_INTERNA, CIRUGIA, ORTOPEDIA, EMERGENCIA, HEMATOLOGIA, CARDIOLOGIA)
-      const parsedAdm = r.admissionDate ? new Date(r.admissionDate) : new Date()
-      const safeAdm = Number.isNaN(parsedAdm.getTime()) ? new Date() : parsedAdm
+      // Interfaces hospitalarias
+      const safeAdm = parseClinicalDate(r.admissionDate) ?? new Date()
+      const serviceVal = mapModoHospitalAServicioValido(residency.interfaceMode, r.serviceType)
 
       const episode = await tx.episode.create({
         data: {
           residencyId: residency.id,
           patientId: patient.id,
-          serviceType: mapModoHospitalAServicioValido(residency.interfaceMode, r.serviceType),
+          serviceType: serviceVal,
           consultingDepartment: r.consultingDepartment || null,
+          hospitalAdmissionDate: safeAdm,
           admissionDate: safeAdm,
           admissionType: r.admissionType || 'Sala / Guardia',
           chiefComplaint: r.chiefComplaint || null,
@@ -1544,23 +2256,48 @@ export async function importarRegistrosAResidencia(params: {
         select: { id: true },
       })
 
-      if (r.allergies && !/niega/i.test(r.allergies)) {
-        const allergens = r.allergies
-          .split(/[,;]+/)
-          .map((a) => a.trim())
-          .filter(Boolean)
-          .slice(0, 6)
-        if (allergens.length > 0) {
-          await tx.allergy.createMany({
-            data: allergens.map((allergen) => ({
+      if (residency.interfaceMode === 'MEDICINA_INTERNA' && serviceVal === 'propio') {
+        const requestedArea = (r.inpatientArea || params.defaultAreaMI || '').trim()
+        if (requestedArea) {
+          const canonica = resolverAreaCanonicaMI(requestedArea, areasDisponiblesMI)
+          if (canonica) {
+            areaMappingsMI.push({ episodeId: episode.id, area: canonica })
+          }
+        }
+      }
+
+      if (r.allergies) {
+        const esNiega = /niega|negad|sin alerg|ningun|no alerg/i.test(r.allergies)
+        if (esNiega) {
+          await tx.allergy.create({
+            data: {
               patientId: patient.id,
               episodeId: episode.id,
-              allergen: allergen.slice(0, 120),
-              type: 'otro',
-              status: 'evaluada',
+              allergen: 'Ninguna',
+              type: 'ninguna',
+              reaction: 'Niega alergias',
+              status: 'sin_alergias',
               createdBy: params.actorEmail,
-            })),
+            },
           })
+        } else {
+          const allergens = r.allergies
+            .split(/[,;]+/)
+            .map((a) => a.trim())
+            .filter(Boolean)
+            .slice(0, 6)
+          if (allergens.length > 0) {
+            await tx.allergy.createMany({
+              data: allergens.map((allergen) => ({
+                patientId: patient.id,
+                episodeId: episode.id,
+                allergen: allergen.slice(0, 120),
+                type: 'otro',
+                status: 'evaluada',
+                createdBy: params.actorEmail,
+              })),
+            })
+          }
         }
       }
 
@@ -1569,7 +2306,7 @@ export async function importarRegistrosAResidencia(params: {
           .split(/[;|\n]+/)
           .map((t) => t.trim())
           .filter(Boolean)
-          .slice(0, 12)
+          .slice(0, 20)
         if (tareas.length > 0) {
           await tx.task.createMany({
             data: tareas.map((title) => ({
@@ -1610,21 +2347,39 @@ export async function importarRegistrosAResidencia(params: {
       }
 
       if (r.labsSummary) {
-        const labs = r.labsSummary
-          .split(/[;|\n]+/)
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .slice(0, 10)
-        if (labs.length > 0) {
+        const labGroups = parseLabsSummaryToReports(r.labsSummary)
+        if (labGroups.length > 0) {
           await tx.labReport.createMany({
-            data: labs.map((entry) => {
-              const colon = entry.indexOf(':')
+            data: labGroups.map((lg) => ({
+              episodeId: episode.id,
+              category: lg.category,
+              testName: lg.testName,
+              result: lg.result,
+              sampleDate: lg.sampleDate,
+              createdBy: params.actorEmail,
+            })),
+          })
+        }
+      }
+
+      if (r.studiesSummary) {
+        const estudios = r.studiesSummary
+          .split(/[;|\n]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 15)
+        if (estudios.length > 0) {
+          await tx.studyReport.createMany({
+            data: estudios.map((est) => {
+              const colon = est.indexOf(':')
+              const title = colon > 0 ? est.slice(0, colon).trim().slice(0, 120) : est.slice(0, 120)
+              const result = colon > 0 ? est.slice(colon + 1).trim() : est
               return {
                 episodeId: episode.id,
-                category: 'Química',
-                testName: colon > 0 ? entry.slice(0, colon).trim().slice(0, 100) : 'Analítica importada',
-                result: colon > 0 ? entry.slice(colon + 1).trim() : entry,
-                sampleDate: new Date(),
+                studyType: inferStudyType(est),
+                title,
+                studyDate: new Date(),
+                result,
                 createdBy: params.actorEmail,
               }
             }),
@@ -1632,12 +2387,26 @@ export async function importarRegistrosAResidencia(params: {
         }
       }
 
+      if (typeof r.gfrValue === 'number' && Number.isFinite(r.gfrValue) && r.gfrValue >= 0 && r.gfrValue <= 300) {
+        await tx.gfrRecord.create({
+          data: {
+            episodeId: episode.id,
+            value: r.gfrValue,
+            recordedBy: params.actorEmail,
+          },
+        })
+      }
+
       if (r.viralSerology) {
         await tx.viralSerology.create({
           data: {
             patientId: patient.id,
             episodeId: episode.id,
-            status: /positiv/i.test(r.viralSerology) ? 'positivo' : 'negativo',
+            status: /positiv|reactiv/i.test(r.viralSerology)
+              ? 'positivo'
+              : /pend/i.test(r.viralSerology)
+                ? 'pendiente'
+                : 'negativo',
             details: r.viralSerology,
             recordedBy: params.actorEmail,
           },
@@ -1666,7 +2435,6 @@ export async function importarRegistrosAResidencia(params: {
         })
       }
 
-      // Perfiles específicos por interfaz
       if (residency.interfaceMode === 'MEDICINA_INTERNA') {
         await tx.internalMedicineProfile.create({
           data: {
@@ -1693,11 +2461,11 @@ export async function importarRegistrosAResidencia(params: {
         await tx.emergencyProfile.create({
           data: {
             episodeId: episode.id,
-            amc: r.amc || null,
+            amc: r.amc || r.pathologicalHistory || null,
             triageLevel: r.triageLevel || 'Emergencia',
             clinicalStatus: r.clinicalStatus || 'En observación',
             oxygenSupport: r.oxygenSupport || 'Aire ambiente',
-            relevantLabsStudies: r.labsSummary || null,
+            relevantLabsStudies: [r.labsSummary, r.studiesSummary].filter(Boolean).join(' · ') || null,
             interestsPending: r.pendingTasks || null,
             dispositionPlan: r.dispositionPlan || null,
             updatedBy: params.actorEmail,
@@ -1709,7 +2477,7 @@ export async function importarRegistrosAResidencia(params: {
             episodeId: episode.id,
             bleedingWatch: r.bleedingWatch || null,
             pendingBloodProducts: r.pendingBloodProducts || null,
-            pendingStudies: r.pendingTasks || null,
+            pendingStudies: [r.studiesSummary, r.pendingTasks].filter(Boolean).join(' · ') || null,
             isolationType: r.isolationType || 'Sin aislamiento',
             oxygenSupport: r.oxygenSupport || 'Aire ambiente',
             updatedBy: params.actorEmail,
@@ -1720,6 +2488,23 @@ export async function importarRegistrosAResidencia(params: {
       createdEpisodes++
     }
   })
+
+  // Guardar asignación de Áreas de Medicina Interna con lock optimista
+  if (areaMappingsMI.length > 0) {
+    await actualizarSurgicalStatsExtraConLock(residency.id, (extraActual) => {
+      const mapaActual = { ...extraerMapaAreasPacientesMI(extraActual) }
+
+      for (const m of areaMappingsMI) {
+        mapaActual[m.episodeId] = m.area
+      }
+
+      return {
+        patch: {
+          medicinaInternaPacienteArea: mapaActual,
+        },
+      }
+    })
+  }
 
   await logAudit({
     actorId: params.actorId,
@@ -1736,6 +2521,7 @@ export async function importarRegistrosAResidencia(params: {
       createdConsultations,
       createdOutpatientHd,
       createdBiopsies,
+      areasAsignadasMI: areaMappingsMI.length,
     },
     reason: `Importación clínica en SuperAdmin (${params.sourceLabel}) hacia ${residency.name}`,
   })

@@ -1,17 +1,21 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
+  Camera,
   CheckCircle2,
   ClipboardPaste,
   CloudDownload,
   Download,
   FileSpreadsheet,
+  ImagePlus,
   Loader2,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react'
 import type { ImportedClinicalRecord } from '@/lib/residency-importer'
 
@@ -22,9 +26,16 @@ export type ImporterResidencyOption = {
   specialty: string
   interfaceMode: string
   isDemoModel: boolean
+  medicinaInternaAreas?: string[]
 }
 
-type InputTab = 'onedrive' | 'file' | 'paste' | 'manual'
+type InputTab = 'images' | 'file' | 'onedrive' | 'paste' | 'manual'
+
+type ImageDraft = {
+  id: string
+  file: File
+  previewUrl: string
+}
 
 const ETIQUETA_MODO: Record<string, string> = {
   HOSPITALIZACION: 'Hospitalización / Nefrología',
@@ -57,6 +68,7 @@ function nuevoRegistroBase(interfaceMode?: string): ImportedClinicalRecord {
     cedula: '',
     bloodType: '',
     serviceType: defaultService,
+    inpatientArea: '',
     consultingDepartment: '',
     room: '',
     bed: '',
@@ -70,12 +82,15 @@ function nuevoRegistroBase(interfaceMode?: string): ImportedClinicalRecord {
     pathologicalHistory: '',
     surgicalHistory: '',
     familyHistory: '',
+    otherHistory: '',
     habitsHistory: '',
     currentMedications: '',
     currentTreatment: '',
     pendingTasks: '',
     vitalsSummary: '',
     labsSummary: '',
+    studiesSummary: '',
+    gfrValue: null,
     clinicalStatus: 'Estable',
     codeStatus: 'Full Code',
     isolationType: 'Sin aislamiento',
@@ -105,43 +120,37 @@ Sexo: Femenino
 Acápite: propio
 Habitación: 304
 Cama: 1
+Tipificación: O+
 Diagnóstico: Lesión Renal Aguda KDIGO II · Deshidratación moderada
 Diagnósticos secundarios: Hipertensión Arterial · DM2
 Alergias: Penicilina
-Antecedentes: HTA 10 años, DM2 en tratamiento con Metformina
+AMC: HTA 10 años, DM2
+MED: Metformina 850 mg VO c/12h
 Tratamiento: Hidratación IV SSN 0.9% 80 mL/h · Suspender AINES y IECA temporalmente
 Pendientes: Creatinina y electrolitos 6 AM; Cuantificar diuresis horaria
 Vitales: TA 136/82, FC 84, Temp 36.7, SpO2 97%
-Laboratorios: Creatinina: 2.8 mg/dL; Potasio: 5.1 mEq/L
-
----
-
-Paciente: José Luis Rodríguez
-Expediente: HOSP-2026-102
-Edad: 46
-Sexo: Masculino
-Acápite: interconsulta
-Departamento: Medicina Interna
-Habitación: 212
-Cama: 2
-Diagnóstico: Síndrome Nefrótico en estudio
-Alergias: Niega
-Tratamiento: Furosemida 40 mg IV c/12h · Enalapril 10 mg/día
-Pendientes: Proteinuria 24 horas; Sonografía renal`
+Laboratorios: Creatinina: 2.8 mg/dL; Potasio: 5.1 mEq/L`
 
 export function SuperAdminImporter({
   residencias,
+  aiConfigured = false,
 }: {
   residencias: ImporterResidencyOption[]
+  aiConfigured?: boolean
 }) {
   const router = useRouter()
   const [targetResidencyId, setTargetResidencyId] = useState<string>(
     residencias[0]?.id ?? ''
   )
-  const [activeTab, setActiveTab] = useState<InputTab>('onedrive')
+  const [activeTab, setActiveTab] = useState<InputTab>('file')
   const [oneDriveUrl, setOneDriveUrl] = useState('')
   const [pastedText, setPastedText] = useState('')
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [imageDrafts, setImageDrafts] = useState<ImageDraft[]>([])
+  const [forceAiOnDocs, setForceAiOnDocs] = useState(false)
+  const [defaultAreaMI, setDefaultAreaMI] = useState('')
+  const [isDraggingImages, setIsDraggingImages] = useState(false)
+
   const [manualForm, setManualForm] = useState<ImportedClinicalRecord>(() =>
     nuevoRegistroBase(residencias[0]?.interfaceMode)
   )
@@ -155,6 +164,20 @@ export function SuperAdminImporter({
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [isCommitting, setIsCommitting] = useState(false)
 
+  const imageDraftsRef = useRef<ImageDraft[]>([])
+
+  useEffect(() => {
+    imageDraftsRef.current = imageDrafts
+  }, [imageDrafts])
+
+  useEffect(() => {
+    return () => {
+      for (const d of imageDraftsRef.current) {
+        URL.revokeObjectURL(d.previewUrl)
+      }
+    }
+  }, [])
+
   const residenciasReales = useMemo(
     () => residencias.filter((r) => !r.isDemoModel),
     [residencias]
@@ -167,13 +190,73 @@ export function SuperAdminImporter({
     () => residencias.find((r) => r.id === targetResidencyId) ?? null,
     [residencias, targetResidencyId]
   )
+  const esMedicinaInterna = targetResidency?.interfaceMode === 'MEDICINA_INTERNA'
+  const areasMI = targetResidency?.medicinaInternaAreas ?? []
 
   function handleChangeTarget(newId: string) {
     setTargetResidencyId(newId)
     const found = residencias.find((r) => r.id === newId)
     setManualForm(nuevoRegistroBase(found?.interfaceMode))
+    setDefaultAreaMI('')
     setSuccessMsg(null)
   }
+
+  function agregarImagenesALaCola(files: FileList | File[]) {
+    const valid: ImageDraft[] = []
+    for (const f of Array.from(files)) {
+      if (!f.type.startsWith('image/') && !/\.(png|jpe?g|webp|gif|heic|heif)$/i.test(f.name)) {
+        continue
+      }
+      valid.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file: f,
+        previewUrl: URL.createObjectURL(f),
+      })
+    }
+    if (valid.length === 0) {
+      setErrorMsg('Selecciona imágenes válidas (JPG, PNG, WebP o captura de pantalla).')
+      return
+    }
+    setErrorMsg(null)
+    setImageDrafts((prev) => [...prev, ...valid].slice(0, 10))
+  }
+
+  function quitarImagen(id: string) {
+    setImageDrafts((prev) => {
+      const target = prev.find((x) => x.id === id)
+      if (target) URL.revokeObjectURL(target.previewUrl)
+      return prev.filter((x) => x.id !== id)
+    })
+  }
+
+  function limpiarImagenes() {
+    for (const d of imageDrafts) {
+      URL.revokeObjectURL(d.previewUrl)
+    }
+    setImageDrafts([])
+  }
+
+  // Soporte de Ctrl+V (pegar captura directamente cuando está en pestaña Imágenes)
+  useEffect(() => {
+    if (activeTab !== 'images') return
+    const onPaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items
+      if (!items) return
+      const pastedFiles: File[] = []
+      for (const item of Array.from(items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile()
+          if (f) pastedFiles.push(f)
+        }
+      }
+      if (pastedFiles.length > 0) {
+        e.preventDefault()
+        agregarImagenesALaCola(pastedFiles)
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [activeTab])
 
   function descargarPlantillaCsv() {
     const headers = [
@@ -182,20 +265,27 @@ export function SuperAdminImporter({
       'Apellido',
       'Edad',
       'Sexo',
+      'Tipificacion',
       'Acapite',
+      'Area',
       'Departamento',
       'Habitacion',
       'Cama',
+      'Fecha Ingreso',
       'Diagnostico',
       'Diagnosticos Secundarios',
       'Alergias',
-      'Antecedentes',
+      'AMC',
+      'MED',
+      'QX',
+      'Otros',
+      'Habitos',
       'Tratamiento',
       'Pendientes',
       'Vitales',
       'Laboratorios',
-      'Clinica',
-      'Procedimiento',
+      'Estudios',
+      'TFG',
     ]
     const sample = [
       'EXP-001',
@@ -203,20 +293,27 @@ export function SuperAdminImporter({
       'Pérez',
       '54',
       'Femenino',
+      'O+',
       'propio',
-      '',
+      'Planta baja',
+      'Medicina Interna',
       '205',
-      '1',
+      'Cama 1',
+      '2026-12-16',
       'Neumonía adquirida en la comunidad',
       'HTA controlada',
       'Penicilina',
       'HTA de 8 años',
+      'Losartán 50mg',
+      'Apendicectomía 2010',
+      'Hosp: Negadas',
+      'Tabaquismo negado',
       'Ceftriaxona 2g IV c/24h',
       'Hemocultivos control; Rx Tórax',
       'TA 128/78, FC 82, Temp 37.2, SpO2 96',
-      'Leucocitos: 14,200/mm3; Creatinina: 1.0 mg/dL',
-      'Clínica Semeco',
-      '',
+      '[16/12/2026] WBC: 14.2; [16/12/2026] Creat: 1.0',
+      'RX Tórax: Infiltrado basal derecho',
+      '72.5',
     ]
     const csv = `${headers.join(',')}\n${sample.map((v) => `"${v.replace(/"/g, '""')}"`).join(',')}\n`
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -226,6 +323,57 @@ export function SuperAdminImporter({
     a.download = 'plantilla_importacion_nexo.csv'
     a.click()
     URL.revokeObjectURL(url)
+  }
+
+  function aplicarAreaPorDefecto(records: ImportedClinicalRecord[]): ImportedClinicalRecord[] {
+    if (!esMedicinaInterna || !defaultAreaMI) return records
+    return records.map((r) =>
+      r.serviceType === 'propio' && !r.inpatientArea
+        ? { ...r, inpatientArea: defaultAreaMI }
+        : r
+    )
+  }
+
+  async function analizarImagenesIA() {
+    if (imageDrafts.length === 0) {
+      setErrorMsg('Sube o pega al menos una imagen o captura de pantalla de pacientes.')
+      return
+    }
+    setIsAnalyzing(true)
+    setErrorMsg(null)
+    setSuccessMsg(null)
+    setWarnings([])
+    try {
+      const fd = new FormData()
+      fd.append('residencyId', targetResidencyId)
+      fd.append('forceAi', '1')
+      for (const draft of imageDrafts) {
+        fd.append('files', draft.file)
+      }
+      const resp = await fetch('/api/plataforma/import', {
+        method: 'POST',
+        body: fd,
+      })
+      const data = (await resp.json().catch(() => null)) as {
+        ok?: boolean
+        error?: string
+        records?: ImportedClinicalRecord[]
+        detectedFormat?: string
+        warnings?: string[]
+      } | null
+      if (!resp.ok || !data?.ok) {
+        setErrorMsg(data?.error || 'No se pudieron reconocer las imágenes.')
+        return
+      }
+      setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
+      setDetectedFormat(data.detectedFormat ?? 'Imágenes (IA)')
+      setWarnings(data.warnings ?? [])
+      setSourceLabel(`Imágenes IA (${imageDrafts.length})`)
+    } catch {
+      setErrorMsg('Error de conexión al analizar las imágenes con IA.')
+    } finally {
+      setIsAnalyzing(false)
+    }
   }
 
   async function analizarOneDrive() {
@@ -244,6 +392,8 @@ export function SuperAdminImporter({
         body: JSON.stringify({
           action: 'parse-onedrive',
           oneDriveUrl: oneDriveUrl.trim(),
+          residencyId: targetResidencyId,
+          useAi: forceAiOnDocs,
         }),
       })
       const data = (await resp.json().catch(() => null)) as {
@@ -257,7 +407,7 @@ export function SuperAdminImporter({
         setErrorMsg(data?.error || 'No se pudo leer el archivo desde OneDrive.')
         return
       }
-      setStagingRecords(data.records ?? [])
+      setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
       setDetectedFormat(data.detectedFormat ?? 'OneDrive')
       setWarnings(data.warnings ?? [])
       setSourceLabel(`OneDrive · ${data.detectedFormat ?? 'archivo'}`)
@@ -269,8 +419,8 @@ export function SuperAdminImporter({
   }
 
   async function analizarArchivo() {
-    if (!selectedFile) {
-      setErrorMsg('Selecciona un archivo (.xlsx, .docx, .csv, .txt o .json).')
+    if (selectedFiles.length === 0) {
+      setErrorMsg('Selecciona uno o más archivos (.xlsx, .docx, .pdf, .csv, .txt, .json o imágenes).')
       return
     }
     setIsAnalyzing(true)
@@ -279,7 +429,11 @@ export function SuperAdminImporter({
     setWarnings([])
     try {
       const fd = new FormData()
-      fd.append('file', selectedFile)
+      fd.append('residencyId', targetResidencyId)
+      if (forceAiOnDocs) fd.append('forceAi', '1')
+      for (const f of selectedFiles) {
+        fd.append('files', f)
+      }
       const resp = await fetch('/api/plataforma/import', {
         method: 'POST',
         body: fd,
@@ -295,10 +449,10 @@ export function SuperAdminImporter({
         setErrorMsg(data?.error || 'No se pudo analizar el archivo seleccionado.')
         return
       }
-      setStagingRecords(data.records ?? [])
-      setDetectedFormat(data.detectedFormat ?? selectedFile.name)
+      setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
+      setDetectedFormat(data.detectedFormat ?? selectedFiles.map((f) => f.name).join(', '))
       setWarnings(data.warnings ?? [])
-      setSourceLabel(`Archivo: ${selectedFile.name}`)
+      setSourceLabel(`Archivo: ${selectedFiles.map((f) => f.name).join(', ')}`)
     } catch {
       setErrorMsg('Error de red al subir y analizar el archivo.')
     } finally {
@@ -306,7 +460,7 @@ export function SuperAdminImporter({
     }
   }
 
-  async function analizarTextoPegado() {
+  async function analizarTextoPegado(usarIaExplicita = false) {
     if (!pastedText.trim()) {
       setErrorMsg('Pega la información de guardia o tabla de Excel antes de analizar.')
       return
@@ -320,8 +474,9 @@ export function SuperAdminImporter({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'parse-text',
+          action: usarIaExplicita ? 'parse-ai-text' : 'parse-text',
           rawText: pastedText,
+          residencyId: targetResidencyId,
         }),
       })
       const data = (await resp.json().catch(() => null)) as {
@@ -335,10 +490,10 @@ export function SuperAdminImporter({
         setErrorMsg(data?.error || 'No se pudo analizar el texto pegado.')
         return
       }
-      setStagingRecords(data.records ?? [])
+      setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
       setDetectedFormat(data.detectedFormat ?? 'Texto pegado')
       setWarnings(data.warnings ?? [])
-      setSourceLabel('Texto / Excel pegado')
+      setSourceLabel(usarIaExplicita ? 'Texto IA SuperAdmin' : 'Texto / Excel pegado')
     } catch {
       setErrorMsg('Error de conexión al analizar el texto.')
     } finally {
@@ -357,6 +512,7 @@ export function SuperAdminImporter({
       ...manualForm,
       firstName: manualForm.firstName.trim() || 'Paciente',
       lastName: manualForm.lastName.trim() || 'Manual',
+      inpatientArea: manualForm.inpatientArea || defaultAreaMI,
     }
     setStagingRecords((prev) => [...prev, copia])
     setDetectedFormat('Carga manual / mixta')
@@ -371,6 +527,14 @@ export function SuperAdminImporter({
   ) {
     setStagingRecords((prev) =>
       prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
+    )
+  }
+
+  function aplicarAreaATodos(area: string) {
+    setDefaultAreaMI(area)
+    if (!area) return
+    setStagingRecords((prev) =>
+      prev.map((r) => (r.serviceType === 'propio' ? { ...r, inpatientArea: area } : r))
     )
   }
 
@@ -399,6 +563,7 @@ export function SuperAdminImporter({
           residencyId: targetResidencyId,
           records: stagingRecords,
           sourceLabel,
+          defaultAreaMI: esMedicinaInterna ? defaultAreaMI : undefined,
         }),
       })
       const data = (await resp.json().catch(() => null)) as {
@@ -428,6 +593,7 @@ export function SuperAdminImporter({
         `Importación completada en "${data.residencyName}": ${resumenPartes.join(' · ')}. Cada dato quedó ubicado en su acápite correspondiente.`
       )
       setStagingRecords([])
+      limpiarImagenes()
       router.refresh()
     } catch {
       setErrorMsg('Error de conexión al guardar los registros en la base de datos.')
@@ -447,7 +613,7 @@ export function SuperAdminImporter({
             Importador Clínico Universal por Residencia e Interfaz
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Carga datos de guardia desde OneDrive, archivos Excel/Word/CSV, texto pegado o registro manual y ubícalos automáticamente en cada acápite de la interfaz seleccionada.
+            Automatiza la carga desde imágenes/capturas (IA), archivos Word/Excel/PDF/CSV, OneDrive, texto de guardia o captura manual y ubica cada dato en su acápite exacto.
           </p>
         </div>
 
@@ -462,9 +628,9 @@ export function SuperAdminImporter({
       </div>
 
       <div className="p-6 space-y-5">
-        {/* Selector de residencia / interfaz destino */}
+        {/* Selector de residencia / interfaz destino + Área Medicina Interna */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
-          <div className="md:col-span-2">
+          <div className={esMedicinaInterna ? 'md:col-span-1' : 'md:col-span-2'}>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               1. Residencia / Interfaz de destino
             </label>
@@ -494,6 +660,26 @@ export function SuperAdminImporter({
             </select>
           </div>
 
+          {esMedicinaInterna && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                2. Área de ingreso por defecto (Med. Interna)
+              </label>
+              <select
+                value={defaultAreaMI}
+                onChange={(e) => aplicarAreaATodos(e.target.value)}
+                className="w-full px-3 py-2.5 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-medium"
+              >
+                <option value="">Sin área fija (usar detectada o asignar luego)</option>
+                {areasMI.map((area) => (
+                  <option key={area} value={area}>
+                    {area}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Interfaz activa de destino
@@ -510,15 +696,15 @@ export function SuperAdminImporter({
         <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg w-fit">
           <button
             type="button"
-            onClick={() => setActiveTab('onedrive')}
+            onClick={() => setActiveTab('images')}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-              activeTab === 'onedrive'
+              activeTab === 'images'
                 ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
             }`}
           >
-            <CloudDownload className="w-3.5 h-3.5" />
-            <span>Desde OneDrive</span>
+            <Camera className="w-3.5 h-3.5" />
+            <span>Imágenes / Capturas (IA)</span>
           </button>
 
           <button
@@ -531,7 +717,20 @@ export function SuperAdminImporter({
             }`}
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>Subir Archivo (Excel / Word / CSV)</span>
+            <span>Subir Archivo (Word / Excel / PDF)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('onedrive')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+              activeTab === 'onedrive'
+                ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+            }`}
+          >
+            <CloudDownload className="w-3.5 h-3.5" />
+            <span>Desde OneDrive</span>
           </button>
 
           <button
@@ -561,11 +760,163 @@ export function SuperAdminImporter({
           </button>
         </div>
 
-        {/* Contenido de pestaña activa */}
+        {/* Pestaña 1: IMÁGENES / CAPTURAS (IA) */}
+        {activeTab === 'images' && (
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  Reconocimiento automático desde fotos, capturas de WhatsApp o tablas en imagen
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Sube hasta 10 imágenes (JPG, PNG, WebP), arrástralas aquí o pega una captura directa con Ctrl+V.
+                </p>
+              </div>
+              {!aiConfigured && (
+                <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md">
+                  Requiere variable GEMINI_API_KEY en el servidor
+                </span>
+              )}
+            </div>
+
+            <div
+              onDragOver={(e) => {
+                e.preventDefault()
+                setIsDraggingImages(true)
+              }}
+              onDragLeave={() => setIsDraggingImages(false)}
+              onDrop={(e) => {
+                e.preventDefault()
+                setIsDraggingImages(false)
+                if (e.dataTransfer.files?.length) {
+                  agregarImagenesALaCola(e.dataTransfer.files)
+                }
+              }}
+              className={`border-2 border-dashed rounded-xl p-5 text-center transition-colors ${
+                isDraggingImages
+                  ? 'border-sky-500 bg-sky-50/60 dark:bg-sky-900/20'
+                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+              }`}
+            >
+              <ImagePlus className="w-7 h-7 text-slate-400 mx-auto mb-2" />
+              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Seleccionar imágenes o fotos de guardia</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    if (e.target.files?.length) agregarImagenesALaCola(e.target.files)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+              </label>
+              <p className="text-[11px] text-slate-400 mt-2">
+                También puedes presionar Ctrl+V para pegar una captura de pantalla al instante.
+              </p>
+            </div>
+
+            {imageDrafts.length > 0 && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                  {imageDrafts.map((img) => (
+                    <div
+                      key={img.id}
+                      className="relative group rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={img.previewUrl}
+                        alt={img.file.name}
+                        className="w-full h-28 object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => quitarImagen(img.id)}
+                        title="Quitar imagen"
+                        className="absolute top-1.5 right-1.5 p-1 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                      <p className="px-2 py-1 text-[10px] text-slate-600 dark:text-slate-300 truncate">
+                        {img.file.name}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={limpiarImagenes}
+                    className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  >
+                    Quitar todas
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isAnalyzing}
+                    onClick={analizarImagenesIA}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {isAnalyzing ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
+                    )}
+                    <span>Reconocer información ({imageDrafts.length})</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Pestaña 2: SUBIR ARCHIVO */}
+        {activeTab === 'file' && (
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-3">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Selecciona uno o más archivos (.docx, .xlsx, .pdf, .csv, .tsv, .txt, .json o imágenes · máx 10 MB c/u)
+            </label>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <input
+                type="file"
+                multiple
+                accept=".xlsx,.docx,.pdf,.csv,.tsv,.txt,.json,image/*"
+                onChange={(e) => setSelectedFiles(e.target.files ? Array.from(e.target.files) : [])}
+                className="flex-1 text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-800 dark:file:bg-slate-700 dark:file:text-slate-100 cursor-pointer"
+              />
+              <button
+                type="button"
+                disabled={isAnalyzing || selectedFiles.length === 0}
+                onClick={analizarArchivo}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                {isAnalyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                <span>Analizar {selectedFiles.length > 1 ? `(${selectedFiles.length})` : 'archivo'}</span>
+              </button>
+            </div>
+            <label className="inline-flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={forceAiOnDocs}
+                onChange={(e) => setForceAiOnDocs(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>
+                Forzar análisis inteligente con IA para documentos con formatos irregulares o texto narrativo
+              </span>
+            </label>
+          </div>
+        )}
+
+        {/* Pestaña 3: ONEDRIVE */}
         {activeTab === 'onedrive' && (
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-3">
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Enlace compartido de OneDrive o SharePoint (.xlsx, .docx, .csv, .txt)
+              Enlace compartido de OneDrive o SharePoint (.xlsx, .docx, .pdf, .csv, .txt o imagen)
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
@@ -586,41 +937,17 @@ export function SuperAdminImporter({
               </button>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              El enlace en OneDrive debe estar configurado en modo &quot;Cualquier persona con el vínculo&quot;. Si la guardia tiene restricciones de red corporativa, descarga el Excel/Word o copia y pega las filas directamente en las otras pestañas.
+              El enlace en OneDrive debe estar configurado en modo &quot;Cualquier persona con el vínculo&quot;. Si la guardia tiene restricciones corporativas, descarga el Word/Excel o sube capturas aquí.
             </p>
           </div>
         )}
 
-        {activeTab === 'file' && (
-          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-3">
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Selecciona archivo local (.xlsx, .docx, .csv, .tsv, .txt o .json · máx 10 MB)
-            </label>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              <input
-                type="file"
-                accept=".xlsx,.docx,.csv,.tsv,.txt,.json"
-                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                className="flex-1 text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-800 dark:file:bg-slate-700 dark:file:text-slate-100 cursor-pointer"
-              />
-              <button
-                type="button"
-                disabled={isAnalyzing || !selectedFile}
-                onClick={analizarArchivo}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
-              >
-                {isAnalyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                <span>Analizar archivo</span>
-              </button>
-            </div>
-          </div>
-        )}
-
+        {/* Pestaña 4: PEGAR TEXTO */}
         {activeTab === 'paste' && (
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Pega filas copiadas de Excel / Google Sheets o notas de guardia (WhatsApp / Word)
+                Pega filas de Excel, Word, mensajes de WhatsApp o notas de guardia libres
               </label>
               <button
                 type="button"
@@ -634,23 +961,33 @@ export function SuperAdminImporter({
               rows={7}
               value={pastedText}
               onChange={(e) => setPastedText(e.target.value)}
-              placeholder="Pega aquí las columnas de Excel o bloques como: Paciente: ... | Expediente: ... | Diagnóstico: ... | Alergias: ... | Pendientes: ..."
+              placeholder="Pega aquí la tabla o bloque completo del paciente (ej. 210 C2, fecha, AMC:, MED:, HOSP:, QX:, ALERG:, labs, pendientes...)"
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             />
-            <div className="flex justify-end">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 disabled={isAnalyzing}
-                onClick={analizarTextoPegado}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                onClick={() => analizarTextoPegado(false)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 text-slate-800 dark:text-white text-xs font-bold cursor-pointer disabled:opacity-60"
               >
                 {isAnalyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ClipboardPaste className="w-4 h-4" />}
-                <span>Analizar y asignar acápites</span>
+                <span>Detección rápida</span>
+              </button>
+              <button
+                type="button"
+                disabled={isAnalyzing}
+                onClick={() => analizarTextoPegado(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {isAnalyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                <span>IA Auto-ordenar texto libre</span>
               </button>
             </div>
           </div>
         )}
 
+        {/* Pestaña 5: MANUAL */}
         {activeTab === 'manual' && (
           <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
@@ -687,7 +1024,7 @@ export function SuperAdminImporter({
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     Edad
@@ -703,7 +1040,7 @@ export function SuperAdminImporter({
                         age: e.target.value ? parseInt(e.target.value, 10) : null,
                       })
                     }
-                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                    className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
                   />
                 </div>
                 <div>
@@ -713,11 +1050,23 @@ export function SuperAdminImporter({
                   <select
                     value={manualForm.sex}
                     onChange={(e) => setManualForm({ ...manualForm, sex: e.target.value })}
-                    className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    className="w-full px-1.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   >
-                    <option value="Femenino">Femenino</option>
-                    <option value="Masculino">Masculino</option>
+                    <option value="Femenino">F</option>
+                    <option value="Masculino">M</option>
+                    <option value="No especificado">N/E</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    TIPIF
+                  </label>
+                  <input
+                    value={manualForm.bloodType}
+                    onChange={(e) => setManualForm({ ...manualForm, bloodType: e.target.value })}
+                    placeholder="O+"
+                    className="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
                 </div>
               </div>
 
@@ -749,7 +1098,7 @@ export function SuperAdminImporter({
                 <input
                   value={manualForm.room}
                   onChange={(e) => setManualForm({ ...manualForm, room: e.target.value })}
-                  placeholder="Ej. 302"
+                  placeholder="Ej. 210"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
@@ -760,7 +1109,7 @@ export function SuperAdminImporter({
                 <input
                   value={manualForm.bed}
                   onChange={(e) => setManualForm({ ...manualForm, bed: e.target.value })}
-                  placeholder="Ej. Cama 1"
+                  placeholder="Ej. Cama 2"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
@@ -771,7 +1120,7 @@ export function SuperAdminImporter({
                 <input
                   value={manualForm.allergies}
                   onChange={(e) => setManualForm({ ...manualForm, allergies: e.target.value })}
-                  placeholder="Ej. AINES, Penicilina o Niega"
+                  placeholder="Ej. Penicilina o Niega alergias"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
@@ -783,30 +1132,75 @@ export function SuperAdminImporter({
                 <input
                   value={manualForm.primaryDiagnosis}
                   onChange={(e) => setManualForm({ ...manualForm, primaryDiagnosis: e.target.value })}
-                  placeholder="Diagnóstico principal del ingreso o consulta"
+                  placeholder="Diagnóstico principal"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Antecedentes (Patológicos / Psiquiátricos anteriores)
+                  Diagnósticos Secundarios
+                </label>
+                <input
+                  value={manualForm.secondaryDiagnoses}
+                  onChange={(e) => setManualForm({ ...manualForm, secondaryDiagnoses: e.target.value })}
+                  placeholder="Comorbilidades y diagnósticos adicionales"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Patológicos (AMC)
                 </label>
                 <input
                   value={manualForm.pathologicalHistory}
                   onChange={(e) => setManualForm({ ...manualForm, pathologicalHistory: e.target.value })}
-                  placeholder="HTA, DM2, antecedentes previos..."
+                  placeholder="HTA, DM2..."
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Medicamentos Habituales (MED)
+                </label>
+                <input
+                  value={manualForm.currentMedications}
+                  onChange={(e) => setManualForm({ ...manualForm, currentMedications: e.target.value })}
+                  placeholder="Metformina, etc."
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Quirúrgicos (QX)
+                </label>
+                <input
+                  value={manualForm.surgicalHistory}
+                  onChange={(e) => setManualForm({ ...manualForm, surgicalHistory: e.target.value })}
+                  placeholder="Cirugías previas"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  {esMedicinaInterna ? 'Otros (Hosp/Traum/Transf)' : 'Familiares / Otros'}
+                </label>
+                <input
+                  value={manualForm.otherHistory}
+                  onChange={(e) => setManualForm({ ...manualForm, otherHistory: e.target.value })}
+                  placeholder="Hosp, traumáticos, transfusiones"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
 
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Tratamiento Actual / Plan
+                  Laboratorios (opcional: [DD/MM/YYYY] Parámetro: Valor)
                 </label>
                 <input
-                  value={manualForm.currentTreatment}
-                  onChange={(e) => setManualForm({ ...manualForm, currentTreatment: e.target.value })}
-                  placeholder="Medicamentos y plan terapéutico"
+                  value={manualForm.labsSummary}
+                  onChange={(e) => setManualForm({ ...manualForm, labsSummary: e.target.value })}
+                  placeholder="[16/12/2026] Urea: 48.6; [16/12/2026] Creat: 0.67"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
@@ -817,33 +1211,11 @@ export function SuperAdminImporter({
                 <input
                   value={manualForm.pendingTasks}
                   onChange={(e) => setManualForm({ ...manualForm, pendingTasks: e.target.value })}
-                  placeholder="Ej. Electrolitos 6 AM; Sonografía renal"
+                  placeholder="RX pierna derecha pend; Hemocultivo 15/12/26"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Signos Vitales
-                </label>
-                <input
-                  value={manualForm.vitalsSummary}
-                  onChange={(e) => setManualForm({ ...manualForm, vitalsSummary: e.target.value })}
-                  placeholder="TA 120/80, FC 78, Temp 36.6, SpO2 98"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Laboratorios (separar con ;)
-                </label>
-                <input
-                  value={manualForm.labsSummary}
-                  onChange={(e) => setManualForm({ ...manualForm, labsSummary: e.target.value })}
-                  placeholder="Creatinina: 1.4 mg/dL; Hgb: 11.2 g/dL"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                   {targetResidency?.interfaceMode === 'PSIQUIATRIA'
@@ -851,7 +1223,7 @@ export function SuperAdminImporter({
                     : targetResidency?.interfaceMode === 'CIRUGIA' ||
                         targetResidency?.interfaceMode === 'ORTOPEDIA'
                       ? 'Procedimiento Quirúrgico'
-                      : 'Depto. Interconsultante / Notas'}
+                      : 'Dpto. de Base / Interconsultante'}
                 </label>
                 <input
                   value={
@@ -874,10 +1246,32 @@ export function SuperAdminImporter({
                       setManualForm({ ...manualForm, consultingDepartment: e.target.value })
                     }
                   }}
+                  placeholder="Ej. Medicina Interna"
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
               </div>
-
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Tratamiento Actual
+                </label>
+                <input
+                  value={manualForm.currentTreatment}
+                  onChange={(e) => setManualForm({ ...manualForm, currentTreatment: e.target.value })}
+                  placeholder="Plan terapéutico"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                  Hábitos Tóxicos
+                </label>
+                <input
+                  value={manualForm.habitsHistory}
+                  onChange={(e) => setManualForm({ ...manualForm, habitsHistory: e.target.value })}
+                  placeholder="Tabaquismo, alcohol..."
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
               <div className="flex items-end">
                 <button
                   type="button"
@@ -914,13 +1308,13 @@ export function SuperAdminImporter({
           </div>
         )}
 
-        {/* Vista previa editable antes de guardar */}
+        {/* Vista previa editable detallada antes de guardar */}
         {stagingRecords.length > 0 && (
-          <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-700">
+          <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-700">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  Vista previa editable ({stagingRecords.length} registro/s)
+                  Vista previa editable ({stagingRecords.length} registro/s listos para ubicar)
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Origen: {detectedFormat} · Destino: {targetResidency?.name}
@@ -951,74 +1345,132 @@ export function SuperAdminImporter({
               </div>
             </div>
 
-            <div className="overflow-x-auto border border-slate-200 dark:border-slate-700 rounded-xl">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                  <tr>
-                    <th className="px-3 py-2.5">Paciente</th>
-                    <th className="px-3 py-2.5">Exp. / Edad</th>
-                    <th className="px-3 py-2.5">Acápite</th>
-                    <th className="px-3 py-2.5">Hab / Cama</th>
-                    <th className="px-3 py-2.5">Diagnóstico</th>
-                    <th className="px-3 py-2.5">Alergias / Antecedentes</th>
-                    <th className="px-3 py-2.5">Tratamiento / Pendientes / Labs</th>
-                    <th className="px-3 py-2.5 text-right">Quitar</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                  {stagingRecords.map((rec, idx) => (
-                    <tr key={idx} className="align-top hover:bg-slate-50/70 dark:hover:bg-slate-700/20">
-                      <td className="px-3 py-2.5 space-y-1 min-w-[160px]">
+            <div className="space-y-3">
+              {stagingRecords.map((rec, idx) => (
+                <div
+                  key={idx}
+                  className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-700">
+                    <span className="font-bold text-slate-800 dark:text-white">
+                      Paciente #{idx + 1} · {rec.firstName} {rec.lastName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => eliminarRegistro(idx)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 font-semibold cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Quitar</span>
+                    </button>
+                  </div>
+
+                  {/* Fila 1: Identidad, Ubicación, Fecha y Acápite */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Nombre</label>
+                      <input
+                        value={rec.firstName}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'firstName', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Apellido</label>
+                      <input
+                        value={rec.lastName}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'lastName', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Edad / Sexo</label>
+                      <div className="flex gap-1">
                         <input
-                          value={rec.firstName}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'firstName', e.target.value)}
-                          placeholder="Nombre"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-semibold"
+                          type="number"
+                          value={rec.age ?? ''}
+                          onChange={(e) =>
+                            actualizarCampoRegistro(
+                              idx,
+                              'age',
+                              e.target.value ? parseInt(e.target.value, 10) : null
+                            )
+                          }
+                          placeholder="Edad"
+                          className="w-14 px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 tabular-nums"
                         />
+                        <select
+                          value={rec.sex}
+                          onChange={(e) => actualizarCampoRegistro(idx, 'sex', e.target.value)}
+                          className="flex-1 min-w-0 px-1 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                        >
+                          <option value="Femenino">F</option>
+                          <option value="Masculino">M</option>
+                          <option value="No especificado">N/E</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">TIPIF / Exp.</label>
+                      <div className="flex gap-1">
                         <input
-                          value={rec.lastName}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'lastName', e.target.value)}
-                          placeholder="Apellido"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                          value={rec.bloodType}
+                          onChange={(e) => actualizarCampoRegistro(idx, 'bloodType', e.target.value)}
+                          placeholder="O+"
+                          className="w-12 px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-bold text-rose-700"
                         />
-                      </td>
-                      <td className="px-3 py-2.5 space-y-1 min-w-[120px] tabular-nums">
                         <input
                           value={rec.expedienteNumber}
                           onChange={(e) => actualizarCampoRegistro(idx, 'expedienteNumber', e.target.value)}
-                          placeholder="Auto Exp."
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-mono"
+                          placeholder="Auto"
+                          className="flex-1 min-w-0 px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-mono"
                         />
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            value={rec.age ?? ''}
-                            onChange={(e) =>
-                              actualizarCampoRegistro(
-                                idx,
-                                'age',
-                                e.target.value ? parseInt(e.target.value, 10) : null
-                              )
-                            }
-                            placeholder="Edad"
-                            className="w-14 px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                          />
-                          <select
-                            value={rec.sex}
-                            onChange={(e) => actualizarCampoRegistro(idx, 'sex', e.target.value)}
-                            className="flex-1 px-1 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                          >
-                            <option value="Femenino">F</option>
-                            <option value="Masculino">M</option>
-                            <option value="No especificado">N/E</option>
-                          </select>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 min-w-[125px]">
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Hab / Cama</label>
+                      <div className="flex gap-1">
+                        <input
+                          value={rec.room}
+                          onChange={(e) => actualizarCampoRegistro(idx, 'room', e.target.value)}
+                          placeholder="Hab"
+                          className="w-1/2 px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                        />
+                        <input
+                          value={rec.bed}
+                          onChange={(e) => actualizarCampoRegistro(idx, 'bed', e.target.value)}
+                          placeholder="Cama"
+                          className="w-1/2 px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Fecha ingreso</label>
+                      <input
+                        type="date"
+                        value={rec.admissionDate}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'admissionDate', e.target.value)}
+                        className="w-full px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Dpto. Base</label>
+                      <input
+                        value={rec.consultingDepartment}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'consultingDepartment', e.target.value)}
+                        placeholder="Medicina Interna"
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        {esMedicinaInterna ? 'Acápite / Área MI' : 'Acápite'}
+                      </label>
+                      <div className="space-y-1">
                         <select
                           value={rec.serviceType}
                           onChange={(e) => actualizarCampoRegistro(idx, 'serviceType', e.target.value)}
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-medium"
+                          className="w-full px-1.5 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-medium"
                         >
                           <option value="propio">Propios</option>
                           <option value="interconsulta">Interconsultas</option>
@@ -1026,80 +1478,193 @@ export function SuperAdminImporter({
                           <option value="hemodialisis">Hemodiálisis</option>
                           <option value="biopsia">Biopsias</option>
                         </select>
-                      </td>
-                      <td className="px-3 py-2.5 space-y-1 min-w-[110px]">
-                        <input
-                          value={rec.room}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'room', e.target.value)}
-                          placeholder="Hab/Sala"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                        <input
-                          value={rec.bed}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'bed', e.target.value)}
-                          placeholder="Cama"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                      </td>
-                      <td className="px-3 py-2.5 min-w-[200px]">
-                        <textarea
-                          rows={2}
-                          value={rec.primaryDiagnosis}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'primaryDiagnosis', e.target.value)}
-                          placeholder="Diagnóstico principal"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                      </td>
-                      <td className="px-3 py-2.5 space-y-1 min-w-[180px]">
-                        <input
-                          value={rec.allergies}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'allergies', e.target.value)}
-                          placeholder="Alergias"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                        <input
-                          value={rec.pathologicalHistory}
-                          onChange={(e) =>
-                            actualizarCampoRegistro(idx, 'pathologicalHistory', e.target.value)
-                          }
-                          placeholder="Antecedentes"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                      </td>
-                      <td className="px-3 py-2.5 space-y-1 min-w-[220px]">
-                        <input
-                          value={rec.currentTreatment}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'currentTreatment', e.target.value)}
-                          placeholder="Tratamiento"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                        <input
-                          value={rec.pendingTasks}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'pendingTasks', e.target.value)}
-                          placeholder="Pendientes"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                        <input
-                          value={rec.labsSummary}
-                          onChange={(e) => actualizarCampoRegistro(idx, 'labsSummary', e.target.value)}
-                          placeholder="Labs / Vitales"
-                          className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
-                        />
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => eliminarRegistro(idx)}
-                          title="Quitar fila"
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        {esMedicinaInterna && rec.serviceType === 'propio' && (
+                          <select
+                            value={rec.inpatientArea}
+                            onChange={(e) => actualizarCampoRegistro(idx, 'inpatientArea', e.target.value)}
+                            className="w-full px-1.5 py-1 border border-indigo-300 rounded bg-indigo-50 text-indigo-900 font-medium"
+                          >
+                            <option value="">Sin área</option>
+                            {areasMI.map((a) => (
+                              <option key={a} value={a}>
+                                {a}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Fila 2: Diagnósticos y Alergias */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Diagnóstico Principal
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.primaryDiagnosis}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'primaryDiagnosis', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Diagnósticos Secundarios
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.secondaryDiagnoses}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'secondaryDiagnoses', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Alergias (ALERG)
+                      </label>
+                      <input
+                        value={rec.allergies}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'allergies', e.target.value)}
+                        placeholder="Niega alergias o listar alergias"
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 mb-1"
+                      />
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        TFG (opcional)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={rec.gfrValue ?? ''}
+                        onChange={(e) =>
+                          actualizarCampoRegistro(
+                            idx,
+                            'gfrValue',
+                            e.target.value ? parseFloat(e.target.value) : null
+                          )
+                        }
+                        placeholder="mL/min/1.73m²"
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Fila 3: Antecedentes desglosados */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Patológicos (AMC)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.pathologicalHistory}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'pathologicalHistory', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Medicamentos (MED)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.currentMedications}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'currentMedications', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Quirúrgicos (QX)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.surgicalHistory}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'surgicalHistory', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        {esMedicinaInterna ? 'Otros (Hosp/Traum/Transf)' : 'Otros / Familiares'}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.otherHistory || rec.familyHistory}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'otherHistory', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Hábitos Tóxicos (HB TOX)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.habitsHistory}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'habitsHistory', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Fila 4: Laboratorios con fecha, Pendientes, Estudios y Tratamiento */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Laboratorios (con fecha)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={rec.labsSummary}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'labsSummary', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Pendientes / Órdenes
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={rec.pendingTasks}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'pendingTasks', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Estudios realizados (RMN/TAC/RX/Eco)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={rec.studiesSummary}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'studiesSummary', e.target.value)}
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                        Tratamiento / Vitales
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={rec.currentTreatment}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'currentTreatment', e.target.value)}
+                        placeholder="Tratamiento"
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900 mb-1"
+                      />
+                      <input
+                        value={rec.vitalsSummary}
+                        onChange={(e) => actualizarCampoRegistro(idx, 'vitalsSummary', e.target.value)}
+                        placeholder="Vitales (TA, FC, Temp...)"
+                        className="w-full px-2 py-1 border border-slate-200 dark:border-slate-600 rounded bg-white dark:bg-slate-900"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         )}

@@ -26,7 +26,7 @@ export async function guardarAntecedentes(formData: FormData): Promise<void> {
 
   const pathological = String(formData.get('pathological') ?? '').trim()
   const surgical = String(formData.get('surgical') ?? '').trim()
-  const family = String(formData.get('family') ?? '').trim()
+  const family = String(formData.get('family') ?? formData.get('other') ?? '').trim()
   const habits = String(formData.get('habits') ?? '').trim()
   const medications = String(formData.get('medications') ?? '').trim()
 

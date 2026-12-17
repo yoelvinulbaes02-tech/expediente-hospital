@@ -1,14 +1,71 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
+import { prisma } from '@/lib/prisma'
 import { obtenerContextoResidencia } from '@/lib/tenant'
+import { extraerAreasMedicinaInterna } from '@/lib/medicina-interna-constants'
 import {
   fetchOneDriveFileSafely,
   importarRegistrosAResidencia,
   parseClinicalBufferOrText,
   type ImportedClinicalRecord,
 } from '@/lib/residency-importer'
+import {
+  extraerRegistrosClinicosConIA,
+  isGeminiImporterConfigured,
+  type AiMediaInput,
+} from '@/lib/importer-ai'
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB por archivo
+const MAX_MULTI_FILES = 10
+
+const IMAGE_MIME_MAP: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  heif: 'image/heif',
+}
+
+function getFileExtension(name: string): string {
+  return (name.split('.').pop() ?? '').toLowerCase()
+}
+
+function isImageFile(file: File): boolean {
+  const ext = getFileExtension(file.name)
+  return file.type.startsWith('image/') || Boolean(IMAGE_MIME_MAP[ext])
+}
+
+function isPdfFile(file: File): boolean {
+  const ext = getFileExtension(file.name)
+  return file.type === 'application/pdf' || ext === 'pdf'
+}
+
+function resolveMimeType(file: File): string {
+  if (file.type) return file.type
+  const ext = getFileExtension(file.name)
+  if (ext === 'pdf') return 'application/pdf'
+  return IMAGE_MIME_MAP[ext] ?? 'image/jpeg'
+}
+
+async function resolveResidencyContext(residencyId?: string | null) {
+  if (!residencyId) return { interfaceMode: undefined, areasDisponibles: undefined }
+  const res = await prisma.residency
+    .findUnique({
+      where: { id: residencyId },
+      select: { interfaceMode: true, surgicalStatsExtra: true },
+    })
+    .catch(() => null)
+  if (!res) return { interfaceMode: undefined, areasDisponibles: undefined }
+  return {
+    interfaceMode: String(res.interfaceMode),
+    areasDisponibles:
+      res.interfaceMode === 'MEDICINA_INTERNA'
+        ? extraerAreasMedicinaInterna(res.surgicalStatsExtra)
+        : undefined,
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,32 +84,114 @@ export async function POST(req: NextRequest) {
 
     if (ct.includes('multipart/form-data')) {
       const formData = await req.formData()
-      const file = formData.get('file')
-      if (!(file instanceof File)) {
+      const rawFiles = [
+        ...formData.getAll('files'),
+        ...formData.getAll('file'),
+      ].filter((f): f is File => f instanceof File && f.size > 0)
+
+      if (rawFiles.length === 0) {
         return NextResponse.json(
-          { ok: false, error: 'Selecciona un archivo válido (.xlsx, .docx, .csv, .txt o .json).' },
-          { status: 400 }
-        )
-      }
-      if (file.size > MAX_UPLOAD_BYTES) {
-        return NextResponse.json(
-          { ok: false, error: 'El archivo supera el máximo permitido de 10 MB.' },
+          {
+            ok: false,
+            error:
+              'Selecciona uno o más archivos válidos (imágenes JPG/PNG/WebP, PDF, Excel .xlsx, Word .docx, CSV o TXT).',
+          },
           { status: 400 }
         )
       }
 
-      const buffer = Buffer.from(await file.arrayBuffer())
-      const parsed = await parseClinicalBufferOrText({
-        buffer,
-        filename: file.name,
-        contentType: file.type,
-      })
+      if (rawFiles.length > MAX_MULTI_FILES) {
+        return NextResponse.json(
+          { ok: false, error: `Puedes subir un máximo de ${MAX_MULTI_FILES} archivos a la vez.` },
+          { status: 400 }
+        )
+      }
+
+      for (const f of rawFiles) {
+        if (f.size > MAX_UPLOAD_BYTES) {
+          return NextResponse.json(
+            { ok: false, error: `El archivo "${f.name}" supera el máximo permitido de 10 MB.` },
+            { status: 400 }
+          )
+        }
+      }
+
+      const residencyId = String(formData.get('residencyId') ?? '').trim() || undefined
+      const forceAi = String(formData.get('forceAi') ?? '') === '1'
+      const resInfo = await resolveResidencyContext(residencyId)
+
+      const mediaFiles = rawFiles.filter((f) => isImageFile(f) || isPdfFile(f))
+      const docFiles = rawFiles.filter((f) => !isImageFile(f) && !isPdfFile(f))
+
+      const combinedRecords: ImportedClinicalRecord[] = []
+      const combinedWarnings: string[] = []
+      const formatLabels: string[] = []
+
+      // 1. Procesar imágenes y/o PDFs con Gemini Vision
+      if (mediaFiles.length > 0) {
+        const mediaInputs: AiMediaInput[] = []
+        for (const mf of mediaFiles) {
+          const buf = Buffer.from(await mf.arrayBuffer())
+          mediaInputs.push({
+            base64: buf.toString('base64'),
+            mimeType: resolveMimeType(mf),
+            filename: mf.name,
+            kind: isPdfFile(mf) ? 'document' : 'image',
+          })
+        }
+
+        const aiRes = await extraerRegistrosClinicosConIA({
+          media: mediaInputs,
+          targetInterfaceMode: resInfo.interfaceMode,
+          areasDisponibles: resInfo.areasDisponibles,
+        })
+        combinedRecords.push(...aiRes.records)
+        combinedWarnings.push(...aiRes.warnings)
+        formatLabels.push(
+          `Reconocimiento IA (${mediaFiles.length} ${
+            mediaFiles.length === 1 ? 'imagen/PDF' : 'imágenes/PDFs'
+          })`
+        )
+      }
+
+      // 2. Procesar archivos estructurados (Word/Excel/CSV/TXT/JSON)
+      for (const df of docFiles) {
+        const buffer = Buffer.from(await df.arrayBuffer())
+        const parsed = await parseClinicalBufferOrText({
+          buffer,
+          filename: df.name,
+          contentType: df.type,
+        })
+
+        // Si el usuario pidió IA explícita o el parser determinístico no encontró filas pero hay GEMINI_API_KEY
+        if (
+          (forceAi || parsed.records.length === 0) &&
+          parsed.plainTextFallback?.trim() &&
+          isGeminiImporterConfigured()
+        ) {
+          const aiDoc = await extraerRegistrosClinicosConIA({
+            rawText: parsed.plainTextFallback,
+            targetInterfaceMode: resInfo.interfaceMode,
+            areasDisponibles: resInfo.areasDisponibles,
+          })
+          if (aiDoc.records.length > 0) {
+            combinedRecords.push(...aiDoc.records)
+            combinedWarnings.push(...aiDoc.warnings)
+            formatLabels.push(`${parsed.detectedFormat} + IA`)
+            continue
+          }
+        }
+
+        combinedRecords.push(...parsed.records)
+        combinedWarnings.push(...parsed.warnings)
+        formatLabels.push(parsed.detectedFormat)
+      }
 
       return NextResponse.json({
         ok: true,
-        records: parsed.records,
-        detectedFormat: parsed.detectedFormat,
-        warnings: parsed.warnings,
+        records: combinedRecords,
+        detectedFormat: formatLabels.join(' · ') || 'Archivo',
+        warnings: combinedWarnings,
       })
     }
 
@@ -62,6 +201,8 @@ export async function POST(req: NextRequest) {
       rawText?: string
       residencyId?: string
       sourceLabel?: string
+      defaultAreaMI?: string
+      useAi?: boolean
       records?: ImportedClinicalRecord[]
     } | null
 
@@ -78,11 +219,62 @@ export async function POST(req: NextRequest) {
         )
       }
       const downloaded = await fetchOneDriveFileSafely(url)
+      const resInfo = await resolveResidencyContext(body.residencyId)
+
+      const lowerCt = downloaded.contentType.toLowerCase()
+      const lowerExt = getFileExtension(downloaded.filename)
+      if (lowerCt.startsWith('image/') || lowerCt === 'application/pdf' || lowerExt === 'pdf' || IMAGE_MIME_MAP[lowerExt]) {
+        const aiRes = await extraerRegistrosClinicosConIA({
+          media: [
+            {
+              base64: downloaded.buffer.toString('base64'),
+              mimeType:
+                lowerCt && lowerCt !== 'application/octet-stream'
+                  ? downloaded.contentType
+                  : lowerExt === 'pdf'
+                    ? 'application/pdf'
+                    : IMAGE_MIME_MAP[lowerExt] ?? 'image/jpeg',
+              filename: downloaded.filename,
+              kind: lowerExt === 'pdf' || lowerCt === 'application/pdf' ? 'document' : 'image',
+            },
+          ],
+          targetInterfaceMode: resInfo.interfaceMode,
+          areasDisponibles: resInfo.areasDisponibles,
+        })
+        return NextResponse.json({
+          ok: true,
+          records: aiRes.records,
+          detectedFormat: `OneDrive (${downloaded.filename} · IA)`,
+          warnings: aiRes.warnings,
+        })
+      }
+
       const parsed = await parseClinicalBufferOrText({
         buffer: downloaded.buffer,
         filename: downloaded.filename,
         contentType: downloaded.contentType,
       })
+
+      if (
+        (body.useAi || parsed.records.length === 0) &&
+        parsed.plainTextFallback?.trim() &&
+        isGeminiImporterConfigured()
+      ) {
+        const aiRes = await extraerRegistrosClinicosConIA({
+          rawText: parsed.plainTextFallback,
+          targetInterfaceMode: resInfo.interfaceMode,
+          areasDisponibles: resInfo.areasDisponibles,
+        })
+        if (aiRes.records.length > 0) {
+          return NextResponse.json({
+            ok: true,
+            records: aiRes.records,
+            detectedFormat: `OneDrive (${downloaded.filename} · ${parsed.detectedFormat} + IA)`,
+            warnings: aiRes.warnings,
+          })
+        }
+      }
+
       return NextResponse.json({
         ok: true,
         records: parsed.records,
@@ -91,7 +283,7 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    if (body.action === 'parse-text') {
+    if (body.action === 'parse-text' || body.action === 'parse-ai-text') {
       const rawText = String(body.rawText ?? '')
       if (!rawText.trim()) {
         return NextResponse.json(
@@ -99,7 +291,40 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         )
       }
+
+      const resInfo = await resolveResidencyContext(body.residencyId)
+
+      if (body.action === 'parse-ai-text' || body.useAi) {
+        const aiRes = await extraerRegistrosClinicosConIA({
+          rawText,
+          targetInterfaceMode: resInfo.interfaceMode,
+          areasDisponibles: resInfo.areasDisponibles,
+        })
+        return NextResponse.json({
+          ok: true,
+          records: aiRes.records,
+          detectedFormat: 'Texto clínico ordenado con IA',
+          warnings: aiRes.warnings,
+        })
+      }
+
       const parsed = await parseClinicalBufferOrText({ rawText })
+      if (parsed.records.length === 0 && isGeminiImporterConfigured()) {
+        const aiRes = await extraerRegistrosClinicosConIA({
+          rawText,
+          targetInterfaceMode: resInfo.interfaceMode,
+          areasDisponibles: resInfo.areasDisponibles,
+        })
+        if (aiRes.records.length > 0) {
+          return NextResponse.json({
+            ok: true,
+            records: aiRes.records,
+            detectedFormat: 'Texto clínico reconocido con IA',
+            warnings: aiRes.warnings,
+          })
+        }
+      }
+
       return NextResponse.json({
         ok: true,
         records: parsed.records,
@@ -131,6 +356,7 @@ export async function POST(req: NextRequest) {
         actorEmail: ctx.user.email,
         actorRole: String(ctx.user.role),
         sourceLabel: String(body.sourceLabel ?? 'SuperAdmin Importer').slice(0, 80),
+        defaultAreaMI: body.defaultAreaMI ? String(body.defaultAreaMI).trim() : undefined,
       })
 
       revalidatePath('/dashboard')

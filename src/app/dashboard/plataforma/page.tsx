@@ -18,6 +18,8 @@ import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
 import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
 import { SuperAdminImporter } from '@/components/SuperAdminImporter'
 import { BotonEliminarResidencia } from '@/components/BotonEliminarResidencia'
+import { extraerAreasMedicinaInterna } from '@/lib/medicina-interna-constants'
+import { isGeminiImporterConfigured } from '@/lib/importer-ai'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
@@ -504,8 +506,9 @@ export default async function PlataformaPage({
           </form>
         </section>
 
-        {/* IMPORTADOR CLÍNICO ONEDRIVE + ARCHIVO + MANUAL */}
+        {/* IMPORTADOR CLÍNICO UNIVERSAL: ONEDRIVE + ARCHIVOS + IMÁGENES IA + MANUAL */}
         <SuperAdminImporter
+          aiConfigured={isGeminiImporterConfigured()}
           residencias={residencias.map((r) => ({
             id: r.id,
             name: r.name,
@@ -513,6 +516,10 @@ export default async function PlataformaPage({
             specialty: r.specialty,
             interfaceMode: r.interfaceMode,
             isDemoModel: esResidenciaModeloDemo(r.slug),
+            medicinaInternaAreas:
+              r.interfaceMode === 'MEDICINA_INTERNA'
+                ? extraerAreasMedicinaInterna(r.surgicalStatsExtra)
+                : [],
           }))}
         />
 
