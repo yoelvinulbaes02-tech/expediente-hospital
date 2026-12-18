@@ -1,7 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import {
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   Copy,
@@ -20,12 +23,18 @@ const CUSTOM_QUESTION_VALUE = '__custom__'
 export function ConfiguracionRecuperacionCuenta({
   initialState,
   presetQuestions,
+  requiereOnboarding = false,
+  passwordYaActualizada = false,
 }: {
   initialState: EstadoRecuperacionUsuario
   presetQuestions: readonly string[]
+  requiereOnboarding?: boolean
+  passwordYaActualizada?: boolean
 }) {
+  const router = useRouter()
   const [estado, setEstado] = useState<EstadoRecuperacionUsuario>(initialState)
-  const [abierta, setAbierta] = useState<SeccionAbierta>(null)
+  const [abierta, setAbierta] = useState<SeccionAbierta>(requiereOnboarding ? 'pin' : null)
+  const [onboardingDone, setOnboardingDone] = useState(false)
 
   // Método 1: Códigos de respaldo
   const [backupCurrentPassword, setBackupCurrentPassword] = useState('')
@@ -77,6 +86,7 @@ export function ConfiguracionRecuperacionCuenta({
         error?: string
         codes?: string[]
         estado?: EstadoRecuperacionUsuario
+        onboardingCompleted?: boolean
       }
       if (!res.ok || !data.ok || !Array.isArray(data.codes)) {
         setBackupError(data.error ?? 'No se pudieron generar los códigos de respaldo.')
@@ -85,6 +95,10 @@ export function ConfiguracionRecuperacionCuenta({
       setGeneratedCodes(data.codes)
       if (data.estado) setEstado(data.estado)
       setBackupCurrentPassword('')
+      if (data.onboardingCompleted) {
+        setOnboardingDone(true)
+        router.refresh()
+      }
     } catch {
       setBackupError('Error de conexión al generar los códigos.')
     } finally {
@@ -122,6 +136,7 @@ export function ConfiguracionRecuperacionCuenta({
         ok?: boolean
         error?: string
         estado?: EstadoRecuperacionUsuario
+        onboardingCompleted?: boolean
       }
       if (!res.ok || !data.ok) {
         setPinError(data.error ?? 'No se pudo guardar el PIN de recuperación.')
@@ -132,6 +147,10 @@ export function ConfiguracionRecuperacionCuenta({
       setPinValue('')
       setPinConfirm('')
       setPinSuccess('PIN personal guardado y cifrado correctamente.')
+      if (data.onboardingCompleted) {
+        setOnboardingDone(true)
+        router.refresh()
+      }
     } catch {
       setPinError('Error de conexión al guardar el PIN.')
     } finally {
@@ -164,6 +183,7 @@ export function ConfiguracionRecuperacionCuenta({
         ok?: boolean
         error?: string
         estado?: EstadoRecuperacionUsuario
+        onboardingCompleted?: boolean
       }
       if (!res.ok || !data.ok) {
         setQError(data.error ?? 'No se pudieron guardar las preguntas de seguridad.')
@@ -174,6 +194,10 @@ export function ConfiguracionRecuperacionCuenta({
       setQ1Answer('')
       setQ2Answer('')
       setQSuccess('Preguntas de seguridad guardadas y cifradas correctamente.')
+      if (data.onboardingCompleted) {
+        setOnboardingDone(true)
+        router.refresh()
+      }
     } catch {
       setQError('Error de conexión al guardar las preguntas.')
     } finally {
@@ -181,8 +205,18 @@ export function ConfiguracionRecuperacionCuenta({
     }
   }
 
+  const passwordLabel = passwordYaActualizada
+    ? 'Confirma tu nueva contraseña (la que acabas de guardar)'
+    : 'Confirma tu contraseña actual'
+
   return (
-    <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-4">
+    <div
+      className={`bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm space-y-4 ${
+        requiereOnboarding && !onboardingDone
+          ? 'border-2 border-blue-400 dark:border-sky-500 ring-2 ring-blue-500/15'
+          : 'border border-slate-200 dark:border-slate-700'
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -203,6 +237,32 @@ export function ConfiguracionRecuperacionCuenta({
           {estado.configuredMethodsCount}/3 activos
         </span>
       </div>
+
+      {requiereOnboarding && !onboardingDone && (
+        <div className="rounded-lg border border-blue-200 dark:border-sky-800 bg-blue-50 dark:bg-sky-950/40 px-3.5 py-2.5 text-xs font-semibold text-blue-900 dark:text-sky-200">
+          {passwordYaActualizada
+            ? 'Paso 2 obligatorio: elige y guarda al menos 1 de los 3 métodos abajo para habilitar tu acceso (puedes activar varios si lo deseas).'
+            : 'Paso 2 obligatorio: al entrar por primera vez también debes configurar al menos 1 método de Recuperación Autónoma de Cuenta (puedes usar tu clave actual antes o la nueva después del Paso 1).'}
+        </div>
+      )}
+
+      {onboardingDone && (
+        <div className="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 space-y-2.5">
+          <div className="flex items-start gap-2 text-emerald-800 dark:text-emerald-200">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+            <p className="text-xs font-bold">
+              ¡Primer acceso completado! Ya configuraste tu contraseña y tu recuperación autónoma. Puedes agregar otro método o entrar al sistema ahora.
+            </p>
+          </div>
+          <Link
+            href="/dashboard"
+            className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-xs font-bold transition-colors shadow-sm"
+          >
+            <span>Ir a la Página Principal</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      )}
 
       <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
         Todos los códigos, el PIN y tus respuestas se almacenan cifrados de forma irreversible. Ningún administrador de residencia o plataforma puede consultarlos.
@@ -283,7 +343,7 @@ export function ConfiguracionRecuperacionCuenta({
             <form onSubmit={handleGenerateBackupCodes} className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  Confirma tu contraseña actual
+                  {passwordLabel}
                 </label>
                 <InputPassword
                   name="backupCurrentPassword"
@@ -388,7 +448,7 @@ export function ConfiguracionRecuperacionCuenta({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                Confirma tu contraseña actual
+                {passwordLabel}
               </label>
               <InputPassword
                 name="pinCurrentPassword"
@@ -552,7 +612,7 @@ export function ConfiguracionRecuperacionCuenta({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                Confirma tu contraseña actual
+                {passwordLabel}
               </label>
               <InputPassword
                 name="qCurrentPassword"

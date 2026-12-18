@@ -45,6 +45,9 @@ export default async function PerfilPage({
     obtenerEstadoRecuperacionUsuario(ctx.user.id),
   ])
   const cambioObligatorio = ctx.user.mustChangePassword
+  const passwordOnboardingLista =
+    cambioObligatorio && estadoRecuperacion.onboardingPasswordUpdated
+  const recuperacionOnboardingLista = estadoRecuperacion.configuredMethodsCount >= 1
   const recienActualizada = force === 'true' && !ctx.user.mustChangePassword
 
   const esIndividual = ctx.residency?.billingMode === 'INDIVIDUAL'
@@ -88,13 +91,43 @@ export default async function PerfilPage({
         )}
 
         {cambioObligatorio && (
-          <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-xl">
+          <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-xl space-y-2.5">
             <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-              Cambio de contraseña obligatorio
+              Configuración obligatoria de primer acceso
             </p>
-            <p className="text-xs text-amber-800 dark:text-amber-300 mt-1">
-              Tu cuenta utiliza una contraseña temporal o recién asignada. Debes establecer una nueva contraseña personal y confirmar las condiciones legales antes de acceder a los expedientes clínicos.
+            <p className="text-xs text-amber-800 dark:text-amber-300">
+              Antes de ingresar a los expedientes clínicos debes completar estos 2 pasos de seguridad:
             </p>
+            <div className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 dark:bg-slate-900/40 px-3 py-1.5 border border-amber-200/80 dark:border-amber-800/60">
+                <span className="font-semibold text-slate-800 dark:text-slate-100">
+                  1. Contraseña personal y condiciones legales
+                </span>
+                <span
+                  className={`font-bold ${
+                    passwordOnboardingLista
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {passwordOnboardingLista ? '✓ Completado' : 'Pendiente'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-white/70 dark:bg-slate-900/40 px-3 py-1.5 border border-amber-200/80 dark:border-amber-800/60">
+                <span className="font-semibold text-slate-800 dark:text-slate-100">
+                  2. Recuperación Autónoma de Cuenta (mín. 1 método)
+                </span>
+                <span
+                  className={`font-bold ${
+                    recuperacionOnboardingLista
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {recuperacionOnboardingLista ? '✓ Completado' : 'Pendiente'}
+                </span>
+              </div>
+            </div>
           </div>
         )}
 
@@ -175,20 +208,37 @@ export default async function PerfilPage({
             )}
           </div>
 
-          <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-4">Cambiar Contraseña</h2>
+          {passwordOnboardingLista && !recuperacionOnboardingLista ? (
+            <div className="p-4 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 space-y-1">
+              <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                ✓ Paso 1 completado: contraseña personal guardada
+              </p>
+              <p className="text-xs text-emerald-800 dark:text-emerald-300">
+                Ahora completa el Paso 2 justo debajo para activar tu Recuperación Autónoma de Cuenta y habilitar tu acceso.
+              </p>
+            </div>
+          ) : (
+            <>
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-4">
+                {cambioObligatorio ? 'Paso 1: Cambiar Contraseña' : 'Cambiar Contraseña'}
+              </h2>
 
-          <FormularioCambiarPassword requiereAceptacionLegal={!aceptacionLegal.aceptada} />
+              <FormularioCambiarPassword requiereAceptacionLegal={!aceptacionLegal.aceptada} />
 
-          <div className="mt-6 p-3.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-            <p className="text-xs text-blue-800 dark:text-blue-300 text-center">
-              ¿Quieres evitar depender de un administrador si olvidas tu clave? Activa abajo tus métodos privados de recuperación autónoma.
-            </p>
-          </div>
+              <div className="mt-6 p-3.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+                <p className="text-xs text-blue-800 dark:text-blue-300 text-center">
+                  ¿Quieres evitar depender de un administrador si olvidas tu clave? Activa abajo tus métodos privados de recuperación autónoma.
+                </p>
+              </div>
+            </>
+          )}
         </div>
 
         <ConfiguracionRecuperacionCuenta
           initialState={estadoRecuperacion}
           presetQuestions={PRESET_SECURITY_QUESTIONS}
+          requiereOnboarding={cambioObligatorio && !recuperacionOnboardingLista}
+          passwordYaActualizada={passwordOnboardingLista}
         />
 
         <LegalFooter compact />

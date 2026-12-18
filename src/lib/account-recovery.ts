@@ -37,6 +37,7 @@ export type StoredUserRecoveryConfig = {
   pinUpdatedAt: string | null
   securityQuestions: StoredSecurityQuestion[]
   questionsUpdatedAt: string | null
+  onboardingPasswordUpdated: boolean
 }
 
 export type EstadoRecuperacionUsuario = {
@@ -49,6 +50,7 @@ export type EstadoRecuperacionUsuario = {
   questionPrompts: string[]
   questionsUpdatedAt: string | null
   configuredMethodsCount: number
+  onboardingPasswordUpdated: boolean
 }
 
 export type RecoveryMethod = 'backup_code' | 'pin' | 'questions'
@@ -66,6 +68,7 @@ function createEmptyConfig(): StoredUserRecoveryConfig {
     pinUpdatedAt: null,
     securityQuestions: [],
     questionsUpdatedAt: null,
+    onboardingPasswordUpdated: false,
   }
 }
 
@@ -116,6 +119,7 @@ function parseStoredConfig(raw: unknown): StoredUserRecoveryConfig {
     pinUpdatedAt: typeof obj.pinUpdatedAt === 'string' ? obj.pinUpdatedAt : null,
     securityQuestions,
     questionsUpdatedAt: typeof obj.questionsUpdatedAt === 'string' ? obj.questionsUpdatedAt : null,
+    onboardingPasswordUpdated: obj.onboardingPasswordUpdated === true,
   }
 }
 
@@ -205,6 +209,7 @@ export function toEstadoRecuperacion(config: StoredUserRecoveryConfig): EstadoRe
     questionPrompts: config.securityQuestions.map((q) => q.prompt),
     questionsUpdatedAt: config.questionsUpdatedAt,
     configuredMethodsCount,
+    onboardingPasswordUpdated: config.onboardingPasswordUpdated,
   }
 }
 
@@ -243,6 +248,47 @@ export async function obtenerEstadoRecuperacionUsuario(
   return toEstadoRecuperacion(config)
 }
 
+export async function marcarPasswordOnboardingUsuario(
+  userId: string,
+  completado: boolean
+): Promise<void> {
+  const current = await loadUserRecoveryConfig(userId)
+  if (current.onboardingPasswordUpdated === completado) return
+  await saveUserRecoveryConfig(userId, {
+    ...current,
+    onboardingPasswordUpdated: completado,
+  })
+}
+
+async function completarOnboardingSiCorresponde(
+  userId: string,
+  config: StoredUserRecoveryConfig
+): Promise<{ configFinal: StoredUserRecoveryConfig; onboardingCompleted: boolean }> {
+  if (!config.onboardingPasswordUpdated) {
+    return { configFinal: config, onboardingCompleted: false }
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { mustChangePassword: true },
+  })
+
+  if (!user?.mustChangePassword) {
+    const cleaned = { ...config, onboardingPasswordUpdated: false }
+    await saveUserRecoveryConfig(userId, cleaned)
+    return { configFinal: cleaned, onboardingCompleted: false }
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { mustChangePassword: false },
+  })
+
+  const cleaned = { ...config, onboardingPasswordUpdated: false }
+  await saveUserRecoveryConfig(userId, cleaned)
+  return { configFinal: cleaned, onboardingCompleted: true }
+}
+
 export async function generarCodigosRespaldoUsuario({
   userId,
   actorRole,
@@ -253,7 +299,11 @@ export async function generarCodigosRespaldoUsuario({
   actorRole: string
   ipAddress?: string
   userAgent?: string
-}): Promise<{ codes: string[]; estado: EstadoRecuperacionUsuario }> {
+}): Promise<{
+  codes: string[]
+  estado: EstadoRecuperacionUsuario
+  onboardingCompleted: boolean
+}> {
   const plainCodes = Array.from({ length: 6 }, () => generateSingleBackupCode())
   const hashedCodes: StoredBackupCode[] = await Promise.all(
     plainCodes.map(async (code) => ({
@@ -270,13 +320,22 @@ export async function generarCodigosRespaldoUsuario({
   }
 
   await saveUserRecoveryConfig(userId, updated)
+  const { configFinal, onboardingCompleted } = await completarOnboardingSiCorresponde(
+    userId,
+    updated
+  )
+
   await logAudit({
     actorId: userId,
     actorRole,
     action: 'recovery_config_updated',
     entity: 'auth_recovery',
     entityId: userId,
-    newValue: { method: 'backup_code', totalGenerated: hashedCodes.length },
+    newValue: {
+      method: 'backup_code',
+      totalGenerated: hashedCodes.length,
+      onboardingCompleted,
+    },
     reason: 'Generación personal de códigos de respaldo de un solo uso',
     ipAddress,
     userAgent,
@@ -284,7 +343,8 @@ export async function generarCodigosRespaldoUsuario({
 
   return {
     codes: plainCodes,
-    estado: toEstadoRecuperacion(updated),
+    estado: toEstadoRecuperacion(configFinal),
+    onboardingCompleted,
   }
 }
 
@@ -300,7 +360,7 @@ export async function guardarPinRecuperacionUsuario({
   pin: string
   ipAddress?: string
   userAgent?: string
-}): Promise<EstadoRecuperacionUsuario> {
+}): Promise<{ estado: EstadoRecuperacionUsuario; onboardingCompleted: boolean }> {
   const pinHash = await bcrypt.hash(pin.trim(), 12)
   const current = await loadUserRecoveryConfig(userId)
   const updated: StoredUserRecoveryConfig = {
@@ -310,19 +370,27 @@ export async function guardarPinRecuperacionUsuario({
   }
 
   await saveUserRecoveryConfig(userId, updated)
+  const { configFinal, onboardingCompleted } = await completarOnboardingSiCorresponde(
+    userId,
+    updated
+  )
+
   await logAudit({
     actorId: userId,
     actorRole,
     action: 'recovery_config_updated',
     entity: 'auth_recovery',
     entityId: userId,
-    newValue: { method: 'pin', configured: true },
+    newValue: { method: 'pin', configured: true, onboardingCompleted },
     reason: 'Configuración personal de PIN de recuperación independiente',
     ipAddress,
     userAgent,
   })
 
-  return toEstadoRecuperacion(updated)
+  return {
+    estado: toEstadoRecuperacion(configFinal),
+    onboardingCompleted,
+  }
 }
 
 export async function guardarPreguntasSeguridadUsuario({
@@ -337,7 +405,7 @@ export async function guardarPreguntasSeguridadUsuario({
   questions: Array<{ prompt: string; answer: string }>
   ipAddress?: string
   userAgent?: string
-}): Promise<EstadoRecuperacionUsuario> {
+}): Promise<{ estado: EstadoRecuperacionUsuario; onboardingCompleted: boolean }> {
   const hashedQuestions: StoredSecurityQuestion[] = await Promise.all(
     questions.slice(0, 2).map(async (q) => ({
       prompt: q.prompt.trim(),
@@ -353,19 +421,27 @@ export async function guardarPreguntasSeguridadUsuario({
   }
 
   await saveUserRecoveryConfig(userId, updated)
+  const { configFinal, onboardingCompleted } = await completarOnboardingSiCorresponde(
+    userId,
+    updated
+  )
+
   await logAudit({
     actorId: userId,
     actorRole,
     action: 'recovery_config_updated',
     entity: 'auth_recovery',
     entityId: userId,
-    newValue: { method: 'questions', count: hashedQuestions.length },
+    newValue: { method: 'questions', count: hashedQuestions.length, onboardingCompleted },
     reason: 'Configuración personal de preguntas de seguridad independientes',
     ipAddress,
     userAgent,
   })
 
-  return toEstadoRecuperacion(updated)
+  return {
+    estado: toEstadoRecuperacion(configFinal),
+    onboardingCompleted,
+  }
 }
 
 async function estaCuentaBloqueadaParaRecuperacion(

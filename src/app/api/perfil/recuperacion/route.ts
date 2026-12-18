@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import bcrypt from 'bcryptjs'
 import { obtenerSesionSegura } from '@/auth'
 import { prisma } from '@/lib/prisma'
@@ -97,13 +98,17 @@ export async function POST(req: Request) {
   const meta = await obtenerMetaSolicitudHttp()
 
   if (action === 'generate_backup_codes') {
-    const { codes, estado } = await generarCodigosRespaldoUsuario({
+    const { codes, estado, onboardingCompleted } = await generarCodigosRespaldoUsuario({
       userId: user.id,
       actorRole: String(user.role),
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     })
-    return NextResponse.json({ ok: true, codes, estado })
+    if (onboardingCompleted) {
+      revalidatePath('/dashboard')
+      revalidatePath('/dashboard/perfil')
+    }
+    return NextResponse.json({ ok: true, codes, estado, onboardingCompleted })
   }
 
   if (action === 'set_pin') {
@@ -121,14 +126,18 @@ export async function POST(req: Request) {
       )
     }
 
-    const estado = await guardarPinRecuperacionUsuario({
+    const { estado, onboardingCompleted } = await guardarPinRecuperacionUsuario({
       userId: user.id,
       actorRole: String(user.role),
       pin,
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     })
-    return NextResponse.json({ ok: true, estado })
+    if (onboardingCompleted) {
+      revalidatePath('/dashboard')
+      revalidatePath('/dashboard/perfil')
+    }
+    return NextResponse.json({ ok: true, estado, onboardingCompleted })
   }
 
   if (action === 'set_questions') {
@@ -166,7 +175,7 @@ export async function POST(req: Request) {
       )
     }
 
-    const estado = await guardarPreguntasSeguridadUsuario({
+    const { estado, onboardingCompleted } = await guardarPreguntasSeguridadUsuario({
       userId: user.id,
       actorRole: String(user.role),
       questions: [
@@ -176,7 +185,11 @@ export async function POST(req: Request) {
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     })
-    return NextResponse.json({ ok: true, estado })
+    if (onboardingCompleted) {
+      revalidatePath('/dashboard')
+      revalidatePath('/dashboard/perfil')
+    }
+    return NextResponse.json({ ok: true, estado, onboardingCompleted })
   }
 
   return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })

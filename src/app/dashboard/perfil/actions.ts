@@ -4,6 +4,10 @@ import { prisma } from '@/lib/prisma'
 import { obtenerSesionSegura } from '@/auth'
 import { logAudit } from '@/lib/audit'
 import { obtenerUltimaAceptacionLegal, registrarAceptacionLegal } from '@/lib/legal'
+import {
+  marcarPasswordOnboardingUsuario,
+  obtenerEstadoRecuperacionUsuario,
+} from '@/lib/account-recovery'
 import bcrypt from 'bcryptjs'
 import { revalidatePath } from 'next/cache'
 
@@ -15,9 +19,19 @@ type Campo =
   | 'acceptPrivacy'
 
 export async function cambiarPassword(
-  _estadoAnterior: { ok?: boolean; error?: string; campo?: Campo },
+  _estadoAnterior: {
+    ok?: boolean
+    requiresRecoverySetup?: boolean
+    error?: string
+    campo?: Campo
+  },
   formData: FormData
-): Promise<{ ok?: boolean; error?: string; campo?: Campo }> {
+): Promise<{
+  ok?: boolean
+  requiresRecoverySetup?: boolean
+  error?: string
+  campo?: Campo
+}> {
   const session = await obtenerSesionSegura()
   if (!session?.user?.id) return { error: 'Tu sesión expiró. Vuelve a iniciar sesión.' }
 
@@ -77,15 +91,25 @@ export async function cambiarPassword(
     return { error: 'La nueva contraseña debe ser diferente a la actual', campo: 'newPassword' }
   }
 
+  const estadoRecuperacion = await obtenerEstadoRecuperacionUsuario(user.id)
+  const yaTieneRecuperacion = estadoRecuperacion.configuredMethodsCount >= 1
+  const mantenerObligatorioPorRecuperacion = user.mustChangePassword && !yaTieneRecuperacion
+
   // Encriptar y guardar la nueva
   const newPasswordHash = await bcrypt.hash(newPassword, 12)
   await prisma.user.update({
     where: { id: user.id },
     data: {
       passwordHash: newPasswordHash,
-      mustChangePassword: false, // Quitamos la obligación de cambiarla
+      mustChangePassword: mantenerObligatorioPorRecuperacion,
     },
   })
+
+  if (mantenerObligatorioPorRecuperacion) {
+    await marcarPasswordOnboardingUsuario(user.id, true)
+  } else if (estadoRecuperacion.onboardingPasswordUpdated) {
+    await marcarPasswordOnboardingUsuario(user.id, false)
+  }
 
   // Guardar en auditoría el cambio de clave
   await logAudit({
@@ -108,5 +132,5 @@ export async function cambiarPassword(
 
   revalidatePath('/dashboard')
   revalidatePath('/dashboard/perfil')
-  return { ok: true }
+  return { ok: true, requiresRecoverySetup: mantenerObligatorioPorRecuperacion }
 }
