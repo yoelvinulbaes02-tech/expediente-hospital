@@ -7,7 +7,7 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 
 const INACTIVITY_REENABLE_MS = 5 * 60 * 1000 // 5 minutos sin uso
 
-type CharacterRole = 'sled_puller' | 'acrobat' | 'speed' | 'playful'
+type CharacterRole = 'sled_puller' | 'acrobat' | 'speed' | 'playful' | 'kite_flyer'
 type CharacterAction = 'glide' | 'crouch' | 'jump' | 'spin' | 'brake' | 'throw'
 
 interface WinterCharacter {
@@ -30,6 +30,8 @@ interface WinterCharacter {
   spinAngle: number
   lastTrailX: number
   lastTrailY: number
+  kitePhase?: number
+  kiteColors?: [string, string, string, string]
   // Colores del atuendo
   coatColor: string
   coatShade: string
@@ -38,6 +40,26 @@ interface WinterCharacter {
   scarfColor: string
   pantsColor: string
   skinColor: string
+}
+
+interface SparkleParticle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  size: number
+  life: number
+  color: string
+}
+
+interface SantaCrewState {
+  orbitAngle: number
+  x: number
+  y: number
+  facing: 1 | -1
+  tilt: number
+  gallopPhase: number
+  sparkles: SparkleParticle[]
 }
 
 interface SledState {
@@ -621,25 +643,398 @@ function drawWoodenSledWithPassenger(
   ctx.restore()
 }
 
+function drawKiteAndString(
+  ctx: CanvasRenderingContext2D,
+  ch: WinterCharacter,
+  isDark: boolean
+) {
+  if (ch.role !== 'kite_flyer' || !ch.kiteColors) return
+  const phase = ch.kitePhase ?? 0
+  const handX = ch.x + ch.facing * 4
+  const handY = ch.y - ch.jumpHeight - 16
+  const kiteX = ch.x - ch.facing * 26 + Math.sin(phase * 1.15) * 9
+  const kiteY = ch.y - ch.jumpHeight - 62 + Math.cos(phase * 1.4) * 6
+  const kiteTilt = -ch.facing * 0.24 + Math.sin(phase * 0.9) * 0.12
+
+  // Cuerda tensa con ligera curvatura al viento
+  ctx.save()
+  ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.72)' : 'rgba(51, 65, 85, 0.68)'
+  ctx.lineWidth = 0.95
+  ctx.beginPath()
+  ctx.moveTo(handX, handY)
+  ctx.quadraticCurveTo(
+    (handX + kiteX) * 0.5 + ch.facing * 6,
+    (handY + kiteY) * 0.5 + 9,
+    kiteX,
+    kiteY + 4
+  )
+  ctx.stroke()
+
+  // Cola ondulante de la cometa con moños
+  const tailPts: Array<[number, number]> = []
+  for (let i = 0; i <= 5; i++) {
+    const t = i / 5
+    const tx = kiteX - ch.facing * (t * 20) + Math.sin(phase * 3 + i * 0.9) * (2.5 + t * 3.5)
+    const ty = kiteY + 11 + t * 22
+    tailPts.push([tx, ty])
+  }
+  ctx.strokeStyle = isDark ? 'rgba(248, 250, 252, 0.8)' : 'rgba(30, 41, 59, 0.75)'
+  ctx.lineWidth = 1.1
+  ctx.beginPath()
+  ctx.moveTo(kiteX, kiteY + 11)
+  for (const [tx, ty] of tailPts) {
+    ctx.lineTo(tx, ty)
+  }
+  ctx.stroke()
+
+  for (let i = 1; i < tailPts.length; i += 2) {
+    const [bx, by] = tailPts[i]!
+    ctx.fillStyle = ch.kiteColors[i % 4]!
+    ctx.beginPath()
+    ctx.moveTo(bx - 2.4, by - 1.5)
+    ctx.lineTo(bx + 2.4, by + 1.5)
+    ctx.lineTo(bx + 2.4, by - 1.5)
+    ctx.lineTo(bx - 2.4, by + 1.5)
+    ctx.closePath()
+    ctx.fill()
+  }
+
+  // Cometa romboidal de 4 paneles coloridos
+  ctx.translate(kiteX, kiteY)
+  ctx.rotate(kiteTilt)
+
+  const top = -12
+  const bottom = 12
+  const side = 9.5
+  const panels: Array<{ pts: Array<[number, number]>; color: string }> = [
+    { pts: [[0, 0], [0, top], [-side, 0]], color: ch.kiteColors[0] },
+    { pts: [[0, 0], [0, top], [side, 0]], color: ch.kiteColors[1] },
+    { pts: [[0, 0], [side, 0], [0, bottom]], color: ch.kiteColors[2] },
+    { pts: [[0, 0], [-side, 0], [0, bottom]], color: ch.kiteColors[3] },
+  ]
+  for (const p of panels) {
+    ctx.fillStyle = p.color
+    ctx.beginPath()
+    ctx.moveTo(p.pts[0]![0], p.pts[0]![1])
+    ctx.lineTo(p.pts[1]![0], p.pts[1]![1])
+    ctx.lineTo(p.pts[2]![0], p.pts[2]![1])
+    ctx.closePath()
+    ctx.fill()
+  }
+
+  ctx.strokeStyle = '#0F172A'
+  ctx.lineWidth = 1.1
+  ctx.beginPath()
+  ctx.moveTo(0, top)
+  ctx.lineTo(side, 0)
+  ctx.lineTo(0, bottom)
+  ctx.lineTo(-side, 0)
+  ctx.closePath()
+  ctx.stroke()
+
+  // Varillas cruzadas de madera
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)'
+  ctx.lineWidth = 0.85
+  ctx.beginPath()
+  ctx.moveTo(0, top)
+  ctx.lineTo(0, bottom)
+  ctx.moveTo(-side, 0)
+  ctx.lineTo(side, 0)
+  ctx.stroke()
+
+  ctx.restore()
+}
+
+function drawSantaAndReindeer(
+  ctx: CanvasRenderingContext2D,
+  santa: SantaCrewState,
+  isDark: boolean
+) {
+  // Estela mágica de chispas doradas y celestes
+  for (const sp of santa.sparkles) {
+    ctx.save()
+    ctx.globalAlpha = Math.max(0, Math.min(1, sp.life * 1.4))
+    ctx.fillStyle = sp.color
+    ctx.beginPath()
+    ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  ctx.save()
+  ctx.translate(santa.x, santa.y)
+  ctx.rotate(santa.tilt * santa.facing)
+  ctx.scale(santa.facing, 1)
+
+  const outline = '#0F172A'
+
+  // Sombra sutil debajo de la caravana voladora
+  ctx.save()
+  ctx.fillStyle = isDark ? 'rgba(2, 6, 23, 0.35)' : 'rgba(15, 45, 78, 0.14)'
+  ctx.beginPath()
+  ctx.ellipse(26, 20, 56, 7, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+
+  // Riendas doradas hacia los 3 renos
+  ctx.strokeStyle = '#FACC15'
+  ctx.lineWidth = 1.15
+  ctx.beginPath()
+  ctx.moveTo(10, -14)
+  ctx.quadraticCurveTo(38, -9, 68, -10)
+  ctx.moveTo(10, -12)
+  ctx.quadraticCurveTo(54, -7, 94, -10)
+  ctx.stroke()
+
+  // 3 Renos en formación (el líder lleva nariz roja brillante)
+  const reindeerOffsets = [
+    { x: 44, y: 1, phaseOffset: 0, isRudolph: false },
+    { x: 70, y: -1, phaseOffset: 1.4, isRudolph: false },
+    { x: 96, y: -3, phaseOffset: 2.7, isRudolph: true },
+  ]
+
+  for (const r of reindeerOffsets) {
+    const legSwing = Math.sin(santa.gallopPhase + r.phaseOffset) * 5.2
+    const bob = Math.cos(santa.gallopPhase + r.phaseOffset) * 1.4
+
+    ctx.save()
+    ctx.translate(r.x, r.y + bob)
+
+    // Patas galopando
+    ctx.strokeStyle = '#78350F'
+    ctx.lineWidth = 2.1
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(-6, 1)
+    ctx.lineTo(-9 - legSwing, 9)
+    ctx.moveTo(-3, 1)
+    ctx.lineTo(-2 + legSwing * 0.7, 9)
+    ctx.moveTo(5, 1)
+    ctx.lineTo(7 + legSwing, 9)
+    ctx.moveTo(7, 1)
+    ctx.lineTo(4 - legSwing * 0.7, 9)
+    ctx.stroke()
+
+    // Cuerpo del reno
+    ctx.fillStyle = '#92400E'
+    ctx.strokeStyle = outline
+    ctx.lineWidth = 0.9
+    ctx.beginPath()
+    ctx.ellipse(0, -2, 9.5, 4.8, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Pecho claro + collar rojo con cascabel dorado
+    ctx.fillStyle = '#FDE68A'
+    ctx.beginPath()
+    ctx.ellipse(6.5, -2.5, 3.3, 2.8, -0.3, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.strokeStyle = '#DC2626'
+    ctx.lineWidth = 1.6
+    ctx.beginPath()
+    ctx.moveTo(4.5, -6.5)
+    ctx.lineTo(7.5, -0.5)
+    ctx.stroke()
+    ctx.fillStyle = '#FACC15'
+    ctx.beginPath()
+    ctx.arc(8, -1.5, 1.4, 0, Math.PI * 2)
+    ctx.fill()
+
+    // Cuello y cabeza
+    ctx.fillStyle = '#92400E'
+    ctx.strokeStyle = outline
+    ctx.lineWidth = 0.9
+    ctx.beginPath()
+    ctx.ellipse(9.5, -7.5, 4.4, 3.1, -0.2, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+
+    // Astas ramificadas
+    ctx.strokeStyle = '#D97706'
+    ctx.lineWidth = 1.25
+    ctx.beginPath()
+    ctx.moveTo(8, -10)
+    ctx.lineTo(6.5, -16)
+    ctx.lineTo(3.5, -18.5)
+    ctx.moveTo(6.5, -14.5)
+    ctx.lineTo(10, -17.5)
+    ctx.stroke()
+
+    // Ojo y nariz (roja luminosa si es Rodolfo)
+    ctx.fillStyle = '#0F172A'
+    ctx.beginPath()
+    ctx.arc(10.6, -8.3, 0.75, 0, Math.PI * 2)
+    ctx.fill()
+
+    if (r.isRudolph) {
+      ctx.save()
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.35)'
+      ctx.beginPath()
+      ctx.arc(14.2, -7.3, 4.2, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#EF4444'
+      ctx.beginPath()
+      ctx.arc(14.2, -7.3, 1.65, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    } else {
+      ctx.fillStyle = '#451A03'
+      ctx.beginPath()
+      ctx.arc(13.8, -7.3, 1.15, 0, Math.PI * 2)
+      ctx.fill()
+    }
+
+    ctx.restore()
+  }
+
+  // Trineo de Santa Claus (patines dorados + carrocería roja navideña)
+  ctx.strokeStyle = '#FACC15'
+  ctx.lineWidth = 2.2
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-22, 7)
+  ctx.lineTo(15, 7)
+  ctx.quadraticCurveTo(23, 7, 23, 1)
+  ctx.stroke()
+
+  ctx.strokeStyle = '#CA8A04'
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  ctx.moveTo(-13, 6.5)
+  ctx.lineTo(-13, 2)
+  ctx.moveTo(9, 6.5)
+  ctx.lineTo(9, 2)
+  ctx.stroke()
+
+  // Saco de regalos en la parte trasera
+  ctx.fillStyle = '#B45309'
+  ctx.strokeStyle = outline
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.ellipse(-13, -7, 7.5, 7, -0.2, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  // Cajas de regalo asomando
+  ctx.fillStyle = '#22C55E'
+  ctx.fillRect(-17, -14, 5, 5)
+  ctx.strokeRect(-17, -14, 5, 5)
+  ctx.fillStyle = '#38BDF8'
+  ctx.fillRect(-12, -15, 4.5, 4.5)
+  ctx.strokeRect(-12, -15, 4.5, 4.5)
+
+  // Cuerpo del trineo rojo con borde dorado
+  ctx.fillStyle = '#DC2626'
+  ctx.strokeStyle = outline
+  ctx.lineWidth = 1.1
+  ctx.beginPath()
+  ctx.moveTo(-21, -7)
+  ctx.quadraticCurveTo(-20, 3, -10, 3)
+  ctx.lineTo(14, 3)
+  ctx.quadraticCurveTo(21, 3, 20, -4)
+  ctx.quadraticCurveTo(14, -7, 9, -4)
+  ctx.lineTo(-8, -4)
+  ctx.quadraticCurveTo(-15, -10, -21, -7)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.strokeStyle = '#FDE047'
+  ctx.lineWidth = 1.3
+  ctx.beginPath()
+  ctx.moveTo(-18, -5.5)
+  ctx.quadraticCurveTo(-12, -1.5, 17, -1.5)
+  ctx.stroke()
+
+  // Santa Claus sentado
+  // Abrigo rojo + cinturón negro
+  ctx.fillStyle = '#EF4444'
+  ctx.strokeStyle = outline
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.roundRect(-5, -17, 13, 12, 4)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#0F172A'
+  ctx.fillRect(-5, -9, 13, 2.3)
+  ctx.fillStyle = '#FACC15'
+  ctx.fillRect(1, -9.2, 3.2, 2.7)
+
+  // Cabeza y mejillas de Santa
+  ctx.fillStyle = '#F5CBA7'
+  ctx.beginPath()
+  ctx.arc(1.5, -21, 4.8, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  // Barba blanca esponjosa
+  ctx.fillStyle = '#FFFFFF'
+  ctx.beginPath()
+  ctx.arc(2.5, -18.2, 4.4, 0, Math.PI)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+
+  // Ojo alegre
+  ctx.fillStyle = '#0F172A'
+  ctx.beginPath()
+  ctx.arc(3.4, -21.8, 0.85, 0, Math.PI * 2)
+  ctx.fill()
+
+  // Gorro de Santa con borde blanco y pompón
+  ctx.fillStyle = '#DC2626'
+  ctx.beginPath()
+  ctx.moveTo(-3.5, -23)
+  ctx.quadraticCurveTo(1, -31, 6.5, -25)
+  ctx.lineTo(-5.5, -27)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#FFFFFF'
+  ctx.beginPath()
+  ctx.roundRect(-4, -24.2, 10.6, 2.4, 1.2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(-6, -27, 1.9, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  // Brazo con manopla sosteniendo las riendas
+  ctx.fillStyle = '#EF4444'
+  ctx.beginPath()
+  ctx.roundRect(4.5, -15, 6.2, 3.3, 1.5)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = '#FFFFFF'
+  ctx.beginPath()
+  ctx.arc(10.8, -13.4, 1.8, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+
+  ctx.restore()
+}
+
+const LOGIN_THEME_STORAGE_KEY = 'nexo-login-theme'
+
 export function LoginWinterIceScene({ children }: { children: React.ReactNode }) {
-  // cardFrozen = sobre la tarjeta de login; al hacer clic pasa a false (salen del login y patinan por fuera)
+  // charsInside = sobre la tarjeta de login; al hacer clic la escarcha se queda pero los personajes salen a patinar fuera
   const [winterEnabled, setWinterEnabled] = useState(true)
-  const [cardFrozen, setCardFrozen] = useState(true)
-  const [isDark, setIsDark] = useState(false)
+  const [charsInside, setCharsInside] = useState(true)
+  const [isDark, setIsDark] = useState(true)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
 
   const cardRef = useRef<HTMLDivElement | null>(null)
   const frostCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const worldCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const snowCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const cardFrozenRef = useRef(true)
+  const charsInsideRef = useRef(true)
   const modeJustChangedRef = useRef(false)
   const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    cardFrozenRef.current = cardFrozen
+    charsInsideRef.current = charsInside
     modeJustChangedRef.current = true
-  }, [cardFrozen])
+  }, [charsInside])
 
   const clearInactivityTimer = useCallback(() => {
     if (inactivityTimerRef.current) {
@@ -651,20 +1046,41 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
   const scheduleReturnToCard = useCallback(() => {
     clearInactivityTimer()
     inactivityTimerRef.current = setTimeout(() => {
-      setCardFrozen(true)
+      setCharsInside(true)
     }, INACTIVITY_REENABLE_MS)
   }, [clearInactivityTimer])
 
-  // Detectar tema oscuro/claro y preferencia de movimiento reducido
+  // El login inicia por defecto en modo oscuro con opción a cambiar a modo claro a voluntad
   useEffect(() => {
+    const hadDarkBeforeLogin = document.documentElement.classList.contains('dark')
+    let savedPref: string | null = null
+    try {
+      savedPref = window.sessionStorage.getItem(LOGIN_THEME_STORAGE_KEY)
+    } catch {
+      savedPref = null
+    }
+
+    const startDark = savedPref ? savedPref === 'dark' : true
+    if (startDark) {
+      document.documentElement.classList.add('dark')
+    } else {
+      document.documentElement.classList.remove('dark')
+    }
+
     const syncTheme = () => {
-      setIsDark(document.documentElement.classList.contains('dark'))
+      const darkNow = document.documentElement.classList.contains('dark')
+      setIsDark(darkNow)
+      try {
+        window.sessionStorage.setItem(LOGIN_THEME_STORAGE_KEY, darkNow ? 'dark' : 'light')
+      } catch {
+        // Ignorar si sessionStorage no está disponible
+      }
     }
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
     const syncMotion = () => setPrefersReducedMotion(mq.matches)
 
     const initTimer = setTimeout(() => {
-      syncTheme()
+      setIsDark(startDark)
       syncMotion()
     }, 0)
 
@@ -680,23 +1096,25 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       clearTimeout(initTimer)
       observer.disconnect()
       mq.removeEventListener?.('change', syncMotion)
+      if (!hadDarkBeforeLogin) {
+        document.documentElement.classList.remove('dark')
+      }
     }
   }, [])
 
-  // Al hacer clic en cualquier parte de la pantalla, derrite el hielo de la tarjeta
-  // y los personajes salen a patinar fuera del login; regresan tras 5 min sin uso
+  // Al hacer clic en la pantalla, la escarcha se queda en el login y los personajes salen a patinar fuera; vuelven tras 5 min sin uso
   useEffect(() => {
     if (!winterEnabled) {
       clearInactivityTimer()
       return
     }
 
-    if (cardFrozen) {
+    if (charsInside) {
       clearInactivityTimer()
       const onScreenClick = (e: PointerEvent) => {
         const target = e.target as HTMLElement | null
         if (target?.closest('[data-winter-toggle="true"]')) return
-        setCardFrozen(false)
+        setCharsInside(false)
       }
       window.addEventListener('pointerdown', onScreenClick, true)
       return () => {
@@ -724,16 +1142,16 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       window.removeEventListener('scroll', onUserActivity)
       clearInactivityTimer()
     }
-  }, [winterEnabled, cardFrozen, scheduleReturnToCard, clearInactivityTimer])
+  }, [winterEnabled, charsInside, scheduleReturnToCard, clearInactivityTimer])
 
   const handleToggleButton = () => {
     clearInactivityTimer()
     if (!winterEnabled) {
       setWinterEnabled(true)
-      setCardFrozen(true)
-    } else if (!cardFrozen) {
+      setCharsInside(true)
+    } else if (!charsInside) {
       // Si estaban patinando afuera, 1 clic los regresa al instante al login
-      setCardFrozen(true)
+      setCharsInside(true)
     } else {
       setWinterEnabled(false)
     }
@@ -1024,6 +1442,68 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         pantsColor: '#0F172A',
         skinColor: '#F4C7A1',
       },
+      // 5. Patinador volando cometa esmeralda y dorada
+      {
+        id: 5,
+        role: 'kite_flyer',
+        x: r0.left + Math.max(70, r0.width * 0.28),
+        y: r0.top + Math.max(r0.height - 130, 320),
+        vx: 44,
+        vy: -8,
+        targetX: r0.left + r0.width * 0.76,
+        targetY: r0.top + 220,
+        facing: 1,
+        stridePhase: 1.9,
+        scarfWave: 2.1,
+        action: 'glide',
+        actionTimer: 0,
+        actionCooldown: 99,
+        jumpHeight: 0,
+        jumpDuration: 0.65,
+        spinAngle: 0,
+        lastTrailX: r0.left + Math.max(70, r0.width * 0.28),
+        lastTrailY: r0.top + Math.max(r0.height - 130, 320),
+        kitePhase: 0.4,
+        kiteColors: ['#F59E0B', '#10B981', '#06B6D4', '#F43F5E'],
+        coatColor: '#F97316',
+        coatShade: '#C2410C',
+        hatColor: '#0D9488',
+        hatTrim: '#CCFBF1',
+        scarfColor: '#FDE047',
+        pantsColor: '#1E293B',
+        skinColor: '#F1C29B',
+      },
+      // 6. Patinador volando cometa carmesí y celeste
+      {
+        id: 6,
+        role: 'kite_flyer',
+        x: r0.left + Math.max(140, r0.width * 0.74),
+        y: r0.top + 115,
+        vx: -42,
+        vy: 10,
+        targetX: r0.left + r0.width * 0.24,
+        targetY: r0.top + 245,
+        facing: -1,
+        stridePhase: 3.3,
+        scarfWave: 1.4,
+        action: 'glide',
+        actionTimer: 0,
+        actionCooldown: 99,
+        jumpHeight: 0,
+        jumpDuration: 0.65,
+        spinAngle: 0,
+        lastTrailX: r0.left + Math.max(140, r0.width * 0.74),
+        lastTrailY: r0.top + 115,
+        kitePhase: 2.2,
+        kiteColors: ['#EC4899', '#38BDF8', '#A855F7', '#FACC15'],
+        coatColor: '#2563EB',
+        coatShade: '#1D4ED8',
+        hatColor: '#EC4899',
+        hatTrim: '#FCE7F3',
+        scarfColor: '#F8FAFC',
+        pantsColor: '#0F172A',
+        skinColor: '#F4C7A1',
+      },
     ]
 
     const puller = characters[0]!
@@ -1034,6 +1514,16 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       lastX: puller.x - 42,
       lastY: puller.y + 4,
       passengerScarfWave: 0,
+    }
+
+    const santa: SantaCrewState = {
+      orbitAngle: -0.7,
+      x: vw * 0.5 - 120,
+      y: Math.max(78, r0.top - 26),
+      facing: 1,
+      tilt: 0,
+      gallopPhase: 0,
+      sparkles: [],
     }
 
     const tracks: BladeTrack[] = [
@@ -1091,7 +1581,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       const dt = Math.min((now - lastTime) / 1000, 0.05)
       lastTime = now
 
-      const insideCard = cardFrozenRef.current
+      const insideCard = charsInsideRef.current
       const cardRect = getCardRect()
 
       // Si cambió entre dentro/fuera del login, redirigir a todos inmediatamente
@@ -1117,6 +1607,9 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       if (!prefersReducedMotion) {
         for (const ch of characters) {
           ch.scarfWave += dt * 7.5
+          if (ch.role === 'kite_flyer') {
+            ch.kitePhase = (ch.kitePhase ?? 0) + dt * 2.4
+          }
 
           if (ch.action !== 'glide') {
             ch.actionTimer -= dt
@@ -1302,6 +1795,50 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
           sled.lastX = sled.x
           sled.lastY = sled.y
         }
+
+        // Actualizar órbita de Santa Claus y sus renos dando vuelta alrededor del escenario
+        santa.orbitAngle += dt * 0.42
+        santa.gallopPhase += dt * 11
+        const cx = vw * 0.5
+        const cy = vh * 0.48
+        const rx = insideCard
+          ? Math.min(vw * 0.34, Math.max(210, cardRect.width * 0.58))
+          : Math.min(vw * 0.42, cardRect.width * 0.5 + 165)
+        const ry = insideCard
+          ? Math.min(vh * 0.34, Math.max(195, cardRect.height * 0.44))
+          : Math.min(vh * 0.42, cardRect.height * 0.5 + 88)
+
+        const targetSX = cx + Math.cos(santa.orbitAngle) * rx - 30
+        const targetSY =
+          cy + Math.sin(santa.orbitAngle) * ry + Math.sin(santa.orbitAngle * 2) * 22
+        const sVx = targetSX - santa.x
+        const sVy = targetSY - santa.y
+        santa.x += sVx * Math.min(1, dt * 6)
+        santa.y += sVy * Math.min(1, dt * 6)
+        if (Math.abs(sVx) > 0.25) {
+          santa.facing = sVx >= 0 ? 1 : -1
+        }
+        santa.tilt = Math.max(-0.22, Math.min(0.22, sVy * 0.03))
+
+        if (Math.random() < 0.65) {
+          santa.sparkles.push({
+            x: santa.x - santa.facing * 20 + (Math.random() - 0.5) * 8,
+            y: santa.y + 4 + (Math.random() - 0.5) * 6,
+            vx: -santa.facing * (12 + Math.random() * 16),
+            vy: 6 + Math.random() * 12,
+            size: 1.2 + Math.random() * 1.9,
+            life: 0.75,
+            color: Math.random() > 0.45 ? '#FDE047' : '#BAE6FD',
+          })
+          if (santa.sparkles.length > 60) santa.sparkles.shift()
+        }
+        for (let i = santa.sparkles.length - 1; i >= 0; i--) {
+          const sp = santa.sparkles[i]!
+          sp.x += sp.vx * dt
+          sp.y += sp.vy * dt
+          sp.life -= dt
+          if (sp.life <= 0) santa.sparkles.splice(i, 1)
+        }
       }
 
       // 2. Dibujar estelas de cuchillas y patines del trineo
@@ -1350,14 +1887,18 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         }
       }
 
-      // Personajes y trineo en primer plano
+      // Personajes, cometas y trineo en primer plano
       for (const ent of entities) {
         if (ent.kind === 'sled') {
           drawWoodenSledWithPassenger(ctx, sled, puller, isDark, false)
         } else {
           drawRealisticSkater(ctx, ent.ch, isDark, false)
+          drawKiteAndString(ctx, ent.ch, isDark)
         }
       }
+
+      // Santa Claus con sus 3 renos dando vueltas por el cielo invernal
+      drawSantaAndReindeer(ctx, santa, isDark)
 
       // 4. Bolas de nieve en vuelo
       for (let i = snowballs.length - 1; i >= 0; i--) {
@@ -1459,10 +2000,10 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
             aria-pressed={winterEnabled}
             title={
               !winterEnabled
-                ? 'Activar patinadores de invierno'
-                : cardFrozen
+                ? 'Activar escena de invierno'
+                : charsInside
                   ? 'Desactivar escena de invierno'
-                  : 'Regresar patinadores al recuadro de acceso'
+                  : 'Regresar personajes al recuadro de acceso'
             }
             className={`h-10 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               winterEnabled
@@ -1474,20 +2015,20 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
             <span className="hidden sm:inline">
               {!winterEnabled
                 ? 'Activar invierno'
-                : cardFrozen
+                : charsInside
                   ? 'Invierno'
                   : 'Regresar al centro'}
             </span>
           </button>
-          <ThemeToggle />
+          <ThemeToggle showLabel />
         </div>
       </div>
 
-      {/* Tarjeta principal de Login */}
+      {/* Tarjeta principal de Login (mantiene la escarcha de hielo aunque los personajes salgan fuera) */}
       <div
         ref={cardRef}
         className={`relative z-10 w-full max-w-md p-8 transition-all duration-500 overflow-hidden ${
-          winterEnabled && cardFrozen
+          winterEnabled
             ? 'rounded-[28px] bg-[#eaf5ff]/92 dark:bg-[#0d2238]/92 backdrop-blur-xl border border-sky-300/85 dark:border-sky-300/45 shadow-[0_20px_55px_-12px_rgba(14,116,144,0.32),inset_0_0_28px_rgba(186,230,253,0.48)] dark:shadow-[0_20px_55px_-10px_rgba(2,132,199,0.42),inset_0_0_30px_rgba(125,211,252,0.22)]'
             : 'rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200 dark:border-slate-700'
         }`}
@@ -1495,11 +2036,11 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         {/* Contenido de acceso */}
         <div className="relative z-20 space-y-6">{children}</div>
 
-        {/* Capa helada de la tarjeta (se derrite al hacer clic para despejar el login) */}
+        {/* Capa helada permanente de la tarjeta (la escarcha no se quita al hacer clic) */}
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 z-30 rounded-[28px] transition-opacity duration-500 ${
-            winterEnabled && cardFrozen ? 'opacity-100' : 'opacity-0'
+            winterEnabled ? 'opacity-100' : 'opacity-0'
           }`}
         >
           <div className="absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/75 dark:ring-sky-200/30 bg-[radial-gradient(ellipse_at_center,transparent_48%,rgba(186,230,253,0.28)_100%)] dark:bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(56,189,248,0.16)_100%)]" />
@@ -1507,7 +2048,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         </div>
       </div>
 
-      {/* Pista unificada en pantalla completa: patinan sobre el login y al hacer clic salen fuera y siguen patinando */}
+      {/* Pista unificada en pantalla completa: patinadores, cometas, trineo y Santa con renos */}
       {winterEnabled && (
         <canvas
           ref={worldCanvasRef}

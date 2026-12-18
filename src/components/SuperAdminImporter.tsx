@@ -340,7 +340,11 @@ export function SuperAdminImporter({
     )
   }
 
-  async function parseImportApiResponse(resp: Response, fallbackMsg: string): Promise<{
+  async function parseImportApiResponse(
+    resp: Response,
+    fallbackMsg: string,
+    onStage?: (stage: string) => void
+  ): Promise<{
     ok: boolean
     error?: string
     records?: ImportedClinicalRecord[]
@@ -350,59 +354,61 @@ export function SuperAdminImporter({
     const contentType = (resp.headers.get('content-type') ?? '').toLowerCase()
 
     if (resp.ok && contentType.includes('application/x-ndjson') && resp.body) {
-      const reader = resp.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let finalResult: {
+      type StreamLinePayload = {
+        type?: string
+        stage?: string
         ok?: boolean
         error?: string
         records?: ImportedClinicalRecord[]
         detectedFormat?: string
         warnings?: string[]
-      } | null = null
+      }
+
+      const startedAt = performance.now()
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let pingCount = 0
+      let lastStage = 'Conectando con el servidor...'
+      let finalResult: StreamLinePayload | null = null
+
+      const parseStreamLine = (clean: string): StreamLinePayload | null => {
+        if (!clean) return null
+        try {
+          const msg = JSON.parse(clean) as StreamLinePayload
+          if (msg.type === 'ping') {
+            pingCount++
+          } else if (msg.type === 'status' && msg.stage) {
+            lastStage = msg.stage
+            onStage?.(msg.stage)
+          } else if (msg.type === 'result') {
+            return msg
+          }
+        } catch {
+          // Ignorar fragmentos parciales
+        }
+        return null
+      }
 
       while (true) {
         const { done, value } = await reader.read()
-        if (done) break
+        if (done) {
+          buffer += decoder.decode()
+          break
+        }
         buffer += decoder.decode(value, { stream: true })
         const lines = buffer.split('\n')
         buffer = lines.pop() ?? ''
         for (const line of lines) {
-          const clean = line.trim()
-          if (!clean) continue
-          try {
-            const msg = JSON.parse(clean) as {
-              type?: string
-              ok?: boolean
-              error?: string
-              records?: ImportedClinicalRecord[]
-              detectedFormat?: string
-              warnings?: string[]
-            }
-            if (msg.type === 'result') {
-              finalResult = msg
-            }
-          } catch {
-            // Ignorar fragmentos parciales
-          }
+          const resMsg = parseStreamLine(line.trim())
+          if (resMsg) finalResult = resMsg
         }
       }
 
       if (buffer.trim()) {
-        try {
-          const msg = JSON.parse(buffer.trim()) as {
-            type?: string
-            ok?: boolean
-            error?: string
-            records?: ImportedClinicalRecord[]
-            detectedFormat?: string
-            warnings?: string[]
-          }
-          if (msg.type === 'result') {
-            finalResult = msg
-          }
-        } catch {
-          // Ignorar
+        for (const line of buffer.split('\n')) {
+          const resMsg = parseStreamLine(line.trim())
+          if (resMsg) finalResult = resMsg
         }
       }
 
@@ -414,9 +420,16 @@ export function SuperAdminImporter({
           warnings: finalResult.warnings ?? [],
         }
       }
+      if (finalResult?.error) {
+        return {
+          ok: false,
+          error: finalResult.error,
+        }
+      }
+      const secs = ((performance.now() - startedAt) / 1000).toFixed(1)
       return {
         ok: false,
-        error: finalResult?.error || fallbackMsg,
+        error: `La conexión se cerró antes de completar el análisis (${secs}s · etapa: "${lastStage}" · pings: ${pingCount}). Reintenta o revisa GEMINI_API_KEY en Vercel.`,
       }
     }
 
@@ -498,7 +511,7 @@ export function SuperAdminImporter({
           el.src = objectUrl
         })
 
-        const maxDim = 1350
+        const maxDim = 1280
         const w = img.naturalWidth || img.width
         const h = img.naturalHeight || img.height
         if (isStandardFast && w <= maxDim && h <= maxDim) {
@@ -521,7 +534,7 @@ export function SuperAdminImporter({
         ctx.drawImage(img, 0, 0, targetW, targetH)
 
         const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.8)
         )
         if (!blob) return file
 
@@ -571,7 +584,13 @@ export function SuperAdminImporter({
         })
         const parsed = await parseImportApiResponse(
           resp,
-          `No se pudo reconocer la imagen "${draft.file.name}".`
+          `No se pudo reconocer la imagen "${draft.file.name}".`,
+          (stage) =>
+            setAnalyzeStatusText(
+              imageDrafts.length > 1
+                ? `Imagen ${i + 1}/${imageDrafts.length}: ${stage}`
+                : stage
+            )
         )
         if (!parsed.ok) {
           if (allRecords.length > 0) {
@@ -668,7 +687,11 @@ export function SuperAdminImporter({
         method: 'POST',
         body: fd,
       })
-      const parsed = await parseImportApiResponse(resp, 'No se pudo analizar el archivo seleccionado.')
+      const parsed = await parseImportApiResponse(
+        resp,
+        'No se pudo analizar el archivo seleccionado.',
+        (stage) => setAnalyzeStatusText(stage)
+      )
       if (!parsed.ok) {
         setErrorMsg(parsed.error || 'No se pudo analizar el archivo seleccionado.')
         return

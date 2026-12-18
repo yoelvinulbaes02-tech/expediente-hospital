@@ -19,7 +19,7 @@ import {
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB por archivo
 const MAX_MULTI_FILES = 10
 
-export const maxDuration = 60
+export const maxDuration = 300
 export const dynamic = 'force-dynamic'
 
 const IMAGE_MIME_MAP: Record<string, string> = {
@@ -55,19 +55,26 @@ function resolveMimeType(file: File): string {
   return IMAGE_MIME_MAP[ext] ?? 'image/jpeg'
 }
 
-async function resolveResidencyContext(residencyId?: string | null) {
+async function resolveResidencyContext(
+  residencyId?: string | null,
+  knownResidency?: { id: string; interfaceMode: unknown; surgicalStatsExtra: unknown } | null
+) {
   if (!residencyId) return { interfaceMode: undefined, areasDisponibles: undefined }
-  const res = await prisma.residency
-    .findUnique({
-      where: { id: residencyId },
-      select: { interfaceMode: true, surgicalStatsExtra: true },
-    })
-    .catch(() => null)
+  const res =
+    knownResidency && knownResidency.id === residencyId
+      ? knownResidency
+      : await prisma.residency
+          .findUnique({
+            where: { id: residencyId },
+            select: { id: true, interfaceMode: true, surgicalStatsExtra: true },
+          })
+          .catch(() => null)
   if (!res) return { interfaceMode: undefined, areasDisponibles: undefined }
+  const modeStr = String(res.interfaceMode)
   return {
-    interfaceMode: String(res.interfaceMode),
+    interfaceMode: modeStr,
     areasDisponibles:
-      res.interfaceMode === 'MEDICINA_INTERNA'
+      modeStr === 'MEDICINA_INTERNA'
         ? extraerAreasMedicinaInterna(res.surgicalStatsExtra)
         : undefined,
   }
@@ -131,33 +138,41 @@ export async function POST(req: NextRequest) {
       const forceAi = String(formData.get('forceAi') ?? '') === '1'
       const wantsStream = String(formData.get('stream') ?? '') === '1'
 
-      const processMultipartFiles = async (onProgress?: () => void) => {
-        const resInfo = await resolveResidencyContext(residencyId)
+      const processMultipartFiles = async (
+        onProgress?: () => void,
+        onStatus?: (stage: string) => void
+      ) => {
         const mediaFiles = rawFiles.filter((f) => isImageFile(f) || isPdfFile(f))
         const docFiles = rawFiles.filter((f) => !isImageFile(f) && !isPdfFile(f))
+
+        onStatus?.('Preparando imagen y contexto...')
+        const [resInfo, mediaInputs] = await Promise.all([
+          resolveResidencyContext(residencyId, ctx.residency),
+          Promise.all(
+            mediaFiles.map(async (mf): Promise<AiMediaInput> => {
+              const buf = Buffer.from(await mf.arrayBuffer())
+              return {
+                base64: buf.toString('base64'),
+                mimeType: resolveMimeType(mf),
+                filename: mf.name,
+                kind: isPdfFile(mf) ? 'document' : 'image',
+              }
+            })
+          ),
+        ])
 
         const combinedRecords: ImportedClinicalRecord[] = []
         const combinedWarnings: string[] = []
         const formatLabels: string[] = []
 
         // 1. Procesar imágenes y/o PDFs con Gemini Vision
-        if (mediaFiles.length > 0) {
-          const mediaInputs: AiMediaInput[] = []
-          for (const mf of mediaFiles) {
-            const buf = Buffer.from(await mf.arrayBuffer())
-            mediaInputs.push({
-              base64: buf.toString('base64'),
-              mimeType: resolveMimeType(mf),
-              filename: mf.name,
-              kind: isPdfFile(mf) ? 'document' : 'image',
-            })
-          }
-
+        if (mediaInputs.length > 0) {
           const aiRes = await extraerRegistrosClinicosConIA({
             media: mediaInputs,
             targetInterfaceMode: resInfo.interfaceMode,
             areasDisponibles: resInfo.areasDisponibles,
             onProgress,
+            onStatus,
           })
           combinedRecords.push(...aiRes.records)
           combinedWarnings.push(...aiRes.warnings)
@@ -170,6 +185,7 @@ export async function POST(req: NextRequest) {
 
         // 2. Procesar archivos estructurados (Word/Excel/CSV/TXT/JSON)
         for (const df of docFiles) {
+          onStatus?.(`Leyendo archivo ${df.name}...`)
           const buffer = Buffer.from(await df.arrayBuffer())
           const parsed = await parseClinicalBufferOrText({
             buffer,
@@ -187,6 +203,7 @@ export async function POST(req: NextRequest) {
               targetInterfaceMode: resInfo.interfaceMode,
               areasDisponibles: resInfo.areasDisponibles,
               onProgress,
+              onStatus,
             })
             if (aiDoc.records.length > 0) {
               combinedRecords.push(...aiDoc.records)
@@ -221,7 +238,7 @@ export async function POST(req: NextRequest) {
               }
             }
 
-            // Primer byte inmediato + latidos cada 1.5s para evitar timeout de 10s en Vercel
+            // Primer byte inmediato + latidos cada 1.5s para evitar timeout en Vercel
             let lastPingAt = Date.now()
             emit({ type: 'ping' })
             const heartbeat = setInterval(() => {
@@ -238,11 +255,13 @@ export async function POST(req: NextRequest) {
             }
 
             try {
-              const result = await processMultipartFiles(emitThrottledPing)
+              const result = await processMultipartFiles(emitThrottledPing, (stage) =>
+                emit({ type: 'status', stage })
+              )
               emit({ type: 'result', ...result })
             } catch (streamErr) {
               const msg =
-                streamErr instanceof Error
+                streamErr instanceof Error && streamErr.message.trim()
                   ? streamErr.message
                   : 'Ocurrió un error al procesar las imágenes.'
               emit({ type: 'result', ok: false, error: msg })

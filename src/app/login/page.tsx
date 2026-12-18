@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
 import { LegalFooter } from '@/components/LegalFooter'
 import { LoginWinterIceScene } from '@/components/LoginWinterIceScene'
+import { LoginForgotPassword } from '@/components/LoginForgotPassword'
 
 export default async function LoginPage({
   searchParams,
@@ -110,8 +111,9 @@ export default async function LoginPage({
       )}
 
       {error && (
-        <div className="bg-red-50/95 dark:bg-red-950/75 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 px-4 py-2.5 rounded-lg text-xs font-semibold text-center">
-          ⚠️ {error}
+        <div className="bg-red-50/95 dark:bg-red-950/75 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 px-4 py-3 rounded-lg text-xs font-semibold text-center">
+          <p>⚠️ {error}</p>
+          <LoginForgotPassword />
         </div>
       )}
 

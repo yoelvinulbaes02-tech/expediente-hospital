@@ -1,23 +1,32 @@
 'use client'
 
+import type { ChangeEventHandler, HTMLAttributes } from 'react'
 import { useState } from 'react'
 
 export function InputPassword({
   name,
   required = false,
   minLength,
+  maxLength,
   placeholder = '••••••••',
   className = '',
   defaultValue,
+  value,
+  onChange,
   autoComplete,
+  inputMode,
 }: {
   name: string
   required?: boolean
   minLength?: number
+  maxLength?: number
   placeholder?: string
   className?: string
   defaultValue?: string
+  value?: string
+  onChange?: ChangeEventHandler<HTMLInputElement>
   autoComplete?: string
+  inputMode?: HTMLAttributes<HTMLInputElement>['inputMode']
 }) {
   const [visible, setVisible] = useState(false)
 
@@ -28,9 +37,13 @@ export function InputPassword({
         type={visible ? 'text' : 'password'}
         required={required}
         minLength={minLength}
+        maxLength={maxLength}
         placeholder={placeholder}
-        defaultValue={defaultValue}
+        defaultValue={value === undefined ? defaultValue : undefined}
+        value={value}
+        onChange={onChange}
         autoComplete={autoComplete}
+        inputMode={inputMode}
         className={`pr-10 ${className}`}
       />
       <button

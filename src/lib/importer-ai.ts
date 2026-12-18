@@ -139,23 +139,44 @@ function parseJsonPayloadSafely(rawText: string): {
   records?: Array<Record<string, unknown>>
   warnings?: string[]
 } {
+  const normalizeParsed = (val: unknown): {
+    records?: Array<Record<string, unknown>>
+    warnings?: string[]
+  } => {
+    if (Array.isArray(val)) {
+      return {
+        records: val.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object')),
+      }
+    }
+    if (val && typeof val === 'object') {
+      return val as {
+        records?: Array<Record<string, unknown>>
+        warnings?: string[]
+      }
+    }
+    return { records: [] }
+  }
+
   const trimmed = rawText.trim()
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
   const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed
 
   try {
-    return JSON.parse(candidate) as {
-      records?: Array<Record<string, unknown>>
-      warnings?: string[]
-    }
+    return normalizeParsed(JSON.parse(candidate))
   } catch {
     const firstBrace = candidate.indexOf('{')
     const lastBrace = candidate.lastIndexOf('}')
     if (firstBrace !== -1 && lastBrace > firstBrace) {
-      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as {
-        records?: Array<Record<string, unknown>>
-        warnings?: string[]
+      try {
+        return normalizeParsed(JSON.parse(candidate.slice(firstBrace, lastBrace + 1)))
+      } catch {
+        // Intentar extraer arreglo JSON directo si no es objeto
       }
+    }
+    const firstBracket = candidate.indexOf('[')
+    const lastBracket = candidate.lastIndexOf(']')
+    if (firstBracket !== -1 && lastBracket > firstBracket) {
+      return normalizeParsed(JSON.parse(candidate.slice(firstBracket, lastBracket + 1)))
     }
     throw new Error('No se pudo interpretar la respuesta estructurada de la IA.')
   }
@@ -176,10 +197,24 @@ function formatGeminiErrorMessage(err: unknown): string {
   if (lower.includes('unsupported') && lower.includes('mime')) {
     return 'El formato de la imagen no es compatible. Intenta convertir o pegar la captura como JPG o PNG.'
   }
+  if (lower.includes('timeout') || lower.includes('aborted')) {
+    return 'Gemini tardó demasiado en responder. Intenta nuevamente con 1 imagen a la vez.'
+  }
   if (raw.trim()) {
     return `Error al analizar con IA: ${raw.slice(0, 220)}`
   }
   return 'La IA no pudo procesar las imágenes enviadas.'
+}
+
+function isFatalAuthError(err: unknown): boolean {
+  const raw = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase()
+  return (
+    raw.includes('api_key_invalid') ||
+    raw.includes('api key not valid') ||
+    raw.includes('401') ||
+    raw.includes('403') ||
+    raw.includes('permission_denied')
+  )
 }
 
 export async function extraerRegistrosClinicosConIA(params: {
@@ -188,6 +223,7 @@ export async function extraerRegistrosClinicosConIA(params: {
   targetInterfaceMode?: string
   areasDisponibles?: string[]
   onProgress?: () => void
+  onStatus?: (stage: string) => void
 }): Promise<{
   records: ImportedClinicalRecord[]
   warnings: string[]
@@ -214,19 +250,67 @@ export async function extraerRegistrosClinicosConIA(params: {
       : ''
 
   const systemInstruction = `Eres un asistente médico experto en digitalización de censos hospitalarios, pases de guardia, hojas de evolución y listas de consulta de hospitales en República Dominicana y Latinoamérica.
-Tu trabajo es extraer TODOS los datos clínicos reales de cada paciente presente en las imágenes, PDFs o texto y ubicarlos con precisión en el JSON estructurado.
+Tu trabajo es extraer TODOS los datos clínicos reales de cada paciente presente en las imágenes, PDFs o texto y devolver exclusivamente JSON válido con la forma:
+{
+  "records": [
+    {
+      "expedienteNumber": "",
+      "firstName": "",
+      "lastName": "",
+      "age": 0,
+      "sex": "Femenino | Masculino | No especificado",
+      "phone": "",
+      "cedula": "",
+      "bloodType": "",
+      "serviceType": "propio | interconsulta | consulta | hemodialisis | biopsia",
+      "inpatientArea": "",
+      "consultingDepartment": "",
+      "room": "",
+      "bed": "",
+      "admissionDate": "YYYY-MM-DD",
+      "admissionType": "",
+      "attendingDoctor": "",
+      "chiefComplaint": "",
+      "primaryDiagnosis": "",
+      "secondaryDiagnoses": "",
+      "allergies": "",
+      "pathologicalHistory": "",
+      "surgicalHistory": "",
+      "familyHistory": "",
+      "otherHistory": "",
+      "habitsHistory": "",
+      "currentMedications": "",
+      "currentTreatment": "",
+      "pendingTasks": "",
+      "vitalsSummary": "",
+      "labsSummary": "",
+      "studiesSummary": "",
+      "gfrValue": null,
+      "clinicalStatus": "",
+      "oxygenSupport": "",
+      "procedureName": "",
+      "affectedLimb": "",
+      "triageLevel": "",
+      "amc": "",
+      "viralSerology": "",
+      "vascularAccess": "",
+      "clinicalNotes": ""
+    }
+  ],
+  "warnings": []
+}
 
 Reglas estrictas de extracción:
 1. Nombres y edad: Si aparece "MARTINA POCHE, 72A" o "ZOILIA PUELLO 93A", separa firstName ("Zoilia"), lastName ("Puello") y age (93). Si el sexo es evidente por nombre o texto indícalo ("Femenino" / "Masculino"), de lo contrario "No especificado".
 2. Habitación, Cama y Dpto de base: Si dice "127 C1" o "210 C2", room="127", bed="Cama 1". Si dice "MED INTERNA" o "CIRUGIA", normaliza consultingDepartment ("Medicina Interna", "Cirugía General", "Neurología", "Neurocirugía", "Nefrología", "Cardiología", "Ortopedia y Traumatología").
 3. Fechas DD/MM/YY: En censos hispanos "6/12/26" significa 6 de diciembre de 2026 -> admissionDate="2026-12-06". Convierte siempre fechas de ingreso a formato ISO YYYY-MM-DD.
 4. Antecedentes exactos:
-   - AMC (Antecedentes Médicos / Patológicos) -> pathologicalHistory (y amc).
+   - AMC (Antecedentes Médicos / Patológicos) -> pathologicalHistory y amc.
    - MED (Medicamentos habituales) -> currentMedications.
    - QX / CX (Quirúrgicos) -> surgicalHistory.
    - HOSP, TRAUM, TRANSF, OTROS -> otherHistory (ej. "Traum: Negados · Transf: Negados"). Si dice una línea combinada como "QX, TRAUM, TRANSF, ALERG: NEGADOS", asigna surgicalHistory="Negados", otherHistory="Traum: Negados · Transf: Negados" y allergies="Niega alergias".
    - HB TOX (Hábitos tóxicos) -> habitsHistory.
-   - HF / Familiares -> familyHistory (si aplica).
+   - HF / Familiares -> familyHistory.
    - ALERG -> allergies (si dice NEGADOS / NIEGA / NO REFIERE pon "Niega alergias").
    - MC (Motivo de Consulta) -> chiefComplaint.
 5. Diagnósticos: El diagnóstico principal va en primaryDiagnosis; los demás diagnósticos o comorbilidades van en secondaryDiagnoses separados por " · ".
@@ -236,14 +320,14 @@ Reglas estrictas de extracción:
    - Órdenes o cultivos pendientes -> pendingTasks separados por "; ".
    - Reportes/hallazgos de estudios ya realizados (TAC, RMN, Sonografía, RX con hallazgo) -> studiesSummary separados por "\\n".
 9. TFG: Si aparece TFG / Filtración glomerular numérica, pon el número en gfrValue.
-10. Nunca inventes información que no esté en la fuente; deja vacío "" si un dato no aparece. Devuelve exclusivamente JSON con las claves { "records": [...], "warnings": [...] }.`
+10. Nunca inventes información que no esté en la fuente; deja "" o null si un dato no aparece.`
 
   const promptText = [
     `Interfaz destino: ${params.targetInterfaceMode || 'Hospitalización General'}.`,
     areasHint,
     params.rawText?.trim()
       ? `Contenido textual adicional a analizar:\n"""\n${params.rawText.trim().slice(0, 35000)}\n"""`
-      : 'Analiza las imágenes o documentos adjuntos y extrae TODOS los pacientes y todos sus datos clínicos en formato JSON con las claves { "records": [...], "warnings": [...] }.',
+      : 'Analiza las imágenes o documentos adjuntos y extrae TODOS los pacientes y todos sus datos clínicos en el JSON indicado.',
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -275,27 +359,35 @@ Reglas estrictas de extracción:
     model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'
     thinkingLevel: 'low' | 'minimal'
     useSchema: boolean
+    timeoutMs: number
   }): Promise<string> => {
-    const stream = await ai.interactions.create({
-      model: opts.model,
-      input: inputParts,
-      system_instruction: systemInstruction,
-      generation_config: {
-        thinking_level: opts.thinkingLevel,
+    params.onStatus?.(`Analizando con ${opts.model}...`)
+    const stream = await ai.interactions.create(
+      {
+        model: opts.model,
+        input: inputParts,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: opts.thinkingLevel,
+        },
+        response_format: opts.useSchema
+          ? {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: CLINICAL_EXTRACTION_SCHEMA,
+            }
+          : {
+              type: 'text',
+              mime_type: 'application/json',
+            },
+        stream: true,
+        store: false,
       },
-      response_format: opts.useSchema
-        ? {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: CLINICAL_EXTRACTION_SCHEMA,
-          }
-        : {
-            type: 'text',
-            mime_type: 'application/json',
-          },
-      stream: true,
-      store: false,
-    })
+      {
+        retries: { strategy: 'none' },
+        timeout_ms: opts.timeoutMs,
+      }
+    )
 
     const textChunks: string[] = []
     let completedInteraction: unknown = null
@@ -318,72 +410,78 @@ Reglas estrictas de extracción:
     return joined || extractTextFromInteraction(completedInteraction)
   }
 
-  let rawOut = ''
-  try {
-    rawOut = await runStreamingAttempt({
-      model: 'gemini-4-hydrogen',
-      thinkingLevel: 'low',
-      useSchema: true,
-    })
-  } catch (primaryErr) {
-    const errText = primaryErr instanceof Error ? primaryErr.message : String(primaryErr ?? '')
-    const lowerErr = errText.toLowerCase()
-    const isAuthOrPermission =
-      lowerErr.includes('api_key_invalid') ||
-      lowerErr.includes('api key not valid') ||
-      lowerErr.includes('401') ||
-      lowerErr.includes('403') ||
-      lowerErr.includes('permission_denied')
-
-    if (isAuthOrPermission) {
-      throw new Error(formatGeminiErrorMessage(primaryErr))
-    }
-
-    const maybeSchemaOrConfig =
-      /schema|response_format|thinking_level|invalid_argument/i.test(errText)
-
-    if (maybeSchemaOrConfig) {
-      try {
-        rawOut = await runStreamingAttempt({
-          model: 'gemini-4-hydrogen',
-          thinkingLevel: 'low',
-          useSchema: false,
-        })
-      } catch {
-        rawOut = ''
-      }
-    }
-
-    if (!rawOut.trim()) {
-      try {
-        rawOut = await runStreamingAttempt({
+  const hasMedia = (params.media?.length ?? 0) > 0
+  const attempts: Array<{
+    model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'
+    thinkingLevel: 'low' | 'minimal'
+    useSchema: boolean
+    timeoutMs: number
+  }> = hasMedia
+    ? [
+        // Priorizar velocidad en imágenes/PDFs para completar en ~2-5s dentro de cualquier límite de Vercel
+        {
           model: 'gemini-3.5-flash-lite',
           thinkingLevel: 'minimal',
           useSchema: false,
-        })
-      } catch (fallbackErr) {
-        throw new Error(formatGeminiErrorMessage(fallbackErr))
-      }
-    }
-  }
+          timeoutMs: 9000,
+        },
+        {
+          model: 'gemini-4-hydrogen',
+          thinkingLevel: 'low',
+          useSchema: false,
+          timeoutMs: 18000,
+        },
+      ]
+    : [
+        {
+          model: 'gemini-4-hydrogen',
+          thinkingLevel: 'low',
+          useSchema: false,
+          timeoutMs: 9000,
+        },
+        {
+          model: 'gemini-3.5-flash-lite',
+          thinkingLevel: 'minimal',
+          useSchema: false,
+          timeoutMs: 12000,
+        },
+      ]
 
-  if (!rawOut.trim()) {
+  let parsedJson: {
+    records?: Array<Record<string, unknown>>
+    warnings?: string[]
+  } | null = null
+  let lastError: unknown = null
+
+  for (const attempt of attempts) {
     try {
-      rawOut = await runStreamingAttempt({
-        model: 'gemini-3.5-flash-lite',
-        thinkingLevel: 'minimal',
-        useSchema: false,
-      })
-    } catch (fallbackErr) {
-      throw new Error(formatGeminiErrorMessage(fallbackErr))
+      const rawOut = await runStreamingAttempt(attempt)
+      if (!rawOut.trim()) {
+        continue
+      }
+      const parsed = parseJsonPayloadSafely(rawOut)
+      if (Array.isArray(parsed.records) && parsed.records.length > 0) {
+        parsedJson = parsed
+        break
+      }
+      // Guardar respuesta válida aunque sea vacía por si el siguiente intento también devuelve vacío
+      if (!parsedJson) {
+        parsedJson = parsed
+      }
+    } catch (err) {
+      if (isFatalAuthError(err)) {
+        throw new Error(formatGeminiErrorMessage(err))
+      }
+      lastError = err
     }
   }
 
-  if (!rawOut.trim()) {
+  if (!parsedJson) {
+    if (lastError) {
+      throw new Error(formatGeminiErrorMessage(lastError))
+    }
     throw new Error('La IA no devolvió datos reconocibles de la fuente proporcionada.')
   }
-
-  const parsedJson = parseJsonPayloadSafely(rawOut)
   const rawList = Array.isArray(parsedJson.records) ? parsedJson.records : []
   const records: ImportedClinicalRecord[] = []
 

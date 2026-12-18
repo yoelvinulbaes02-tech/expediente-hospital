@@ -3,9 +3,14 @@ import {
   obtenerTarifaIndividualUsuario,
 } from '@/lib/tenant'
 import { obtenerUltimaAceptacionLegal } from '@/lib/legal'
+import {
+  obtenerEstadoRecuperacionUsuario,
+  PRESET_SECURITY_QUESTIONS,
+} from '@/lib/account-recovery'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { FormularioCambiarPassword } from '@/components/FormularioCambiarPassword'
+import { ConfiguracionRecuperacionCuenta } from '@/components/ConfiguracionRecuperacionCuenta'
 import { LegalFooter } from '@/components/LegalFooter'
 
 const fmtFecha = (d: Date) =>
@@ -34,9 +39,10 @@ export default async function PerfilPage({
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
 
-  const [{ force }, aceptacionLegal] = await Promise.all([
+  const [{ force }, aceptacionLegal, estadoRecuperacion] = await Promise.all([
     searchParams,
     obtenerUltimaAceptacionLegal(ctx.user.id),
+    obtenerEstadoRecuperacionUsuario(ctx.user.id),
   ])
   const cambioObligatorio = ctx.user.mustChangePassword
   const recienActualizada = force === 'true' && !ctx.user.mustChangePassword
@@ -173,13 +179,17 @@ export default async function PerfilPage({
 
           <FormularioCambiarPassword requiereAceptacionLegal={!aceptacionLegal.aceptada} />
 
-          {/* AVISO DE CONTRASEÑA OLVIDADA */}
-          <div className="mt-6 p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+          <div className="mt-6 p-3.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
             <p className="text-xs text-blue-800 dark:text-blue-300 text-center">
-              ¿Olvidaste tu contraseña? Contacta al administrador del sistema para que te asigne una temporal.
+              ¿Quieres evitar depender de un administrador si olvidas tu clave? Activa abajo tus métodos privados de recuperación autónoma.
             </p>
           </div>
         </div>
+
+        <ConfiguracionRecuperacionCuenta
+          initialState={estadoRecuperacion}
+          presetQuestions={PRESET_SECURITY_QUESTIONS}
+        />
 
         <LegalFooter compact />
       </div>
