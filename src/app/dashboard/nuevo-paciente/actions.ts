@@ -14,6 +14,10 @@ import {
   normalizarTextoAreaMI,
   resolverAreaCanonicaMI,
 } from '@/lib/medicina-interna-constants'
+import {
+  esResidenciaHRJPPEnDb,
+  sincronizarExpedientesHRJPP,
+} from '@/lib/hrjpp-expediente'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 
@@ -35,12 +39,13 @@ export async function crearPaciente(
     if (!ctx?.user || !ctx.residency) {
       return { ok: false, error: 'Tu sesión expiró. Inicia sesión nuevamente.' }
     }
+    const residencyId = ctx.residency.id
     if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
     if (!ROLES_CLINICOS.includes(String(ctx.user.role))) {
       return { ok: false, error: 'No tienes permisos clínicos para registrar pacientes.' }
     }
 
-    const checkSuscripcion = await verificarEscrituraResidencia(ctx.residency.id)
+    const checkSuscripcion = await verificarEscrituraResidencia(residencyId)
     if (!checkSuscripcion.ok) {
       return { ok: false, error: checkSuscripcion.error }
     }
@@ -73,6 +78,7 @@ export async function crearPaciente(
     const initialWeightUnit =
       String(formData.get('initialWeightUnit') ?? 'kg').trim() === 'lb' ? 'lb' : 'kg'
 
+    const esAutoExpedienteHRJPP = await esResidenciaHRJPPEnDb(ctx.residency)
     const selectedPatientId = String(formData.get('selectedPatientId') ?? '').trim()
     const expedienteNumberInput = String(formData.get('expedienteNumber') ?? '').trim()
     const cedula = String(formData.get('cedula') ?? '').trim() || null
@@ -96,10 +102,12 @@ export async function crearPaciente(
           ? 'mantener_previas'
           : 'no_evaluada'
 
-    if (!expedienteNumberInput || firstName.length < 2 || lastName.length < 2) {
+    if ((!esAutoExpedienteHRJPP && !expedienteNumberInput) || firstName.length < 2 || lastName.length < 2) {
       return {
         ok: false,
-        error: 'Completa el número de expediente, nombre y apellido del paciente.',
+        error: esAutoExpedienteHRJPP
+          ? 'Completa el nombre y apellido del paciente.'
+          : 'Completa el número de expediente, nombre y apellido del paciente.',
       }
     }
 
@@ -159,21 +167,25 @@ export async function crearPaciente(
             select: selectPacienteLookup,
           })
         : Promise.resolve(null),
-      prisma.patient.findFirst({
-        where: { expedienteNumber: expedienteNumberInput, residencyId: ctx.residency.id },
-        select: selectPacienteLookup,
-      }),
+      !esAutoExpedienteHRJPP && expedienteNumberInput
+        ? prisma.patient.findFirst({
+            where: { expedienteNumber: expedienteNumberInput, residencyId: ctx.residency.id },
+            select: selectPacienteLookup,
+          })
+        : Promise.resolve(null),
     ])
 
     const pacientePorExp =
       pacientePorExpExacto ??
-      (await prisma.patient.findFirst({
-        where: {
-          expedienteNumber: { equals: expedienteNumberInput, mode: 'insensitive' },
-          residencyId: ctx.residency.id,
-        },
-        select: selectPacienteLookup,
-      }))
+      (!esAutoExpedienteHRJPP && expedienteNumberInput
+        ? await prisma.patient.findFirst({
+            where: {
+              expedienteNumber: { equals: expedienteNumberInput, mode: 'insensitive' },
+              residencyId: ctx.residency.id,
+            },
+            select: selectPacienteLookup,
+          })
+        : null)
 
     if (pacientePorId && pacientePorExp && pacientePorId.id !== pacientePorExp.id) {
       return {
@@ -183,7 +195,10 @@ export async function crearPaciente(
     }
 
     const pacienteExistente = pacientePorId ?? pacientePorExp
-    const expedienteFinal = pacientePorExp?.expedienteNumber ?? expedienteNumberInput
+    const tempHrjppExp = `__TMP_NEW_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+    let expedienteFinal = esAutoExpedienteHRJPP
+      ? tempHrjppExp
+      : (pacientePorExp?.expedienteNumber ?? expedienteNumberInput)
 
     let patientId = ''
     let episodeId = ''
@@ -203,21 +218,22 @@ export async function crearPaciente(
       esReingreso = true
       patientId = pacienteExistente.id
 
-      const [, nuevoEpisodio] = await prisma.$transaction([
-        prisma.patient.update({
+      const { nuevoEpisodio, syncedExp } = await prisma.$transaction(async (tx) => {
+        await tx.patient.update({
           where: { id: pacienteExistente.id },
           data: {
-            expedienteNumber: expedienteFinal,
+            expedienteNumber: esAutoExpedienteHRJPP ? tempHrjppExp : expedienteFinal,
             firstName,
             lastName,
             age: Number.isNaN(age) ? pacienteExistente.age : age,
             sex: sex || pacienteExistente.sex,
             cedula: cedula ?? pacienteExistente.cedula,
           },
-        }),
-        prisma.episode.create({
+        })
+
+        const epCreado = await tx.episode.create({
           data: {
-            residencyId: ctx.residency.id,
+            residencyId,
             patientId: pacienteExistente.id,
             serviceType,
             consultingDepartment: consultingDepartment || null,
@@ -243,9 +259,18 @@ export async function crearPaciente(
                 }
               : {}),
           },
-        }),
-      ])
+        })
 
+        let expAsignado = expedienteFinal
+        if (esAutoExpedienteHRJPP) {
+          const syncRes = await sincronizarExpedientesHRJPP(tx, residencyId)
+          expAsignado = syncRes.expedientesPorPaciente.get(pacienteExistente.id) ?? expAsignado
+        }
+
+        return { nuevoEpisodio: epCreado, syncedExp: expAsignado }
+      })
+
+      expedienteFinal = syncedExp
       episodeId = nuevoEpisodio.id
 
       // Conservar alergias reales registradas previamente si aplica
@@ -292,48 +317,60 @@ export async function crearPaciente(
         })
       }
     } else {
-      let nuevoPaciente
+      let nuevoPaciente: { id: string; episodes: Array<{ id: string }> }
       try {
-        nuevoPaciente = await prisma.patient.create({
-          data: {
-            residencyId: ctx.residency.id,
-            expedienteNumber: expedienteFinal,
-            cedula,
-            firstName,
-            lastName,
-            age: Number.isNaN(age) ? null : age,
-            sex,
-            episodes: {
-              create: {
-                residencyId: ctx.residency.id,
-                serviceType,
-                consultingDepartment: consultingDepartment || null,
-                consultingResident: consultingResident || null,
-                hospitalAdmissionDate,
-                admissionDate,
-                admissionType,
-                chiefComplaint,
-                room,
-                bed,
-                admittingDoctor: admittingDoctor || null,
-                attendingDoctor: attendingDoctor || consultingResident || null,
-                primaryDiagnosis: primaryDiagnosis || null,
-                secondaryDiagnoses: secondaryDiagnoses || null,
-                initialWeight,
-                initialWeightUnit,
-                ...(initialWeight !== null && !Number.isNaN(initialWeight)
-                  ? {
-                      anthropometryWeight: initialWeight,
-                      anthropometryWeightUnit: initialWeightUnit,
-                      anthropometryUpdatedBy: ctx.user.email,
-                      anthropometryUpdatedAt: admissionDate,
-                    }
-                  : {}),
+        const resCreacion = await prisma.$transaction(async (tx) => {
+          const creado = await tx.patient.create({
+            data: {
+              residencyId,
+              expedienteNumber: expedienteFinal,
+              cedula,
+              firstName,
+              lastName,
+              age: Number.isNaN(age) ? null : age,
+              sex,
+              episodes: {
+                create: {
+                  residencyId,
+                  serviceType,
+                  consultingDepartment: consultingDepartment || null,
+                  consultingResident: consultingResident || null,
+                  hospitalAdmissionDate,
+                  admissionDate,
+                  admissionType,
+                  chiefComplaint,
+                  room,
+                  bed,
+                  admittingDoctor: admittingDoctor || null,
+                  attendingDoctor: attendingDoctor || consultingResident || null,
+                  primaryDiagnosis: primaryDiagnosis || null,
+                  secondaryDiagnoses: secondaryDiagnoses || null,
+                  initialWeight,
+                  initialWeightUnit,
+                  ...(initialWeight !== null && !Number.isNaN(initialWeight)
+                    ? {
+                        anthropometryWeight: initialWeight,
+                        anthropometryWeightUnit: initialWeightUnit,
+                        anthropometryUpdatedBy: ctx.user.email,
+                        anthropometryUpdatedAt: admissionDate,
+                      }
+                    : {}),
+                },
               },
             },
-          },
-          include: { episodes: true },
+            include: { episodes: true },
+          })
+
+          let expAsignado = expedienteFinal
+          if (esAutoExpedienteHRJPP) {
+            const syncRes = await sincronizarExpedientesHRJPP(tx, residencyId)
+            expAsignado = syncRes.expedientesPorPaciente.get(creado.id) ?? expAsignado
+          }
+
+          return { creado, expAsignado }
         })
+        nuevoPaciente = resCreacion.creado
+        expedienteFinal = resCreacion.expAsignado
       } catch (err: unknown) {
         if ((err as { code?: string })?.code === 'P2002') {
           return {

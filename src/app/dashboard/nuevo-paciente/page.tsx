@@ -9,6 +9,10 @@ import {
   extraerAreasMedicinaInterna,
   normalizarTextoAreaMI,
 } from '@/lib/medicina-interna-constants'
+import {
+  esResidenciaHRJPPEnDb,
+  obtenerSiguienteNumeroExpedienteHRJPP,
+} from '@/lib/hrjpp-expediente'
 
 export default async function NuevoPacientePage({
   searchParams,
@@ -32,6 +36,11 @@ export default async function NuevoPacientePage({
           (a) => normalizarTextoAreaMI(a) === normalizarTextoAreaMI(area)
         ) ?? areasMedicinaInterna[0] ?? ''
       : areasMedicinaInterna[0] ?? ''
+
+  const esAutoExpediente = await esResidenciaHRJPPEnDb(ctx.residency)
+  const siguienteExpediente = esAutoExpediente
+    ? await obtenerSiguienteNumeroExpedienteHRJPP(ctx.residency.id)
+    : ''
 
   const pacientesCerradosDb = await prisma.patient
     .findMany({
@@ -114,6 +123,8 @@ export default async function NuevoPacientePage({
       pacientesPrevios={pacientesPrevios}
       areasMedicinaInterna={areasMedicinaInterna}
       areaInicial={areaInicial}
+      esAutoExpediente={esAutoExpediente}
+      siguienteExpediente={siguienteExpediente}
     />
   )
 }

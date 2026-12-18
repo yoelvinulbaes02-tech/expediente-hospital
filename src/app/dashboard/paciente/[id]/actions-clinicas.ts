@@ -18,6 +18,7 @@ import {
 import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { marcarResultadoLab, parseResultadoLab } from '@/lib/texto-clinico'
+import { sincronizarExpedientesHRJPPSiAplica } from '@/lib/hrjpp-expediente'
 
 // ─── 1. ANTECEDENTES ───
 export async function guardarAntecedentes(formData: FormData): Promise<void> {
@@ -1001,7 +1002,7 @@ export async function finalizarInterconsulta(formData: FormData): Promise<void> 
 
   const episodePrevio = await prisma.episode.findUnique({
     where: { id: episodeId },
-    select: { patientId: true },
+    select: { patientId: true, residencyId: true },
   })
   if (!episodePrevio) redirect('/dashboard')
 
@@ -1021,6 +1022,14 @@ export async function finalizarInterconsulta(formData: FormData): Promise<void> 
     data: { status: 'closed', dischargeType },
   })
 
+  if (episodePrevio.residencyId) {
+    await sincronizarExpedientesHRJPPSiAplica(episodePrevio.residencyId, {
+      forzarArchivarPatientIds: [episodePrevio.patientId],
+    }).catch((err) => {
+      console.error('[finalizarInterconsulta] Error sincronizando expedientes HRJPP:', err)
+    })
+  }
+
   await logAudit({
     actorId: userId,
     actorRole: role,
@@ -1034,6 +1043,8 @@ export async function finalizarInterconsulta(formData: FormData): Promise<void> 
   })
 
   revalidatePath('/dashboard')
+  revalidatePath('/dashboard/archivo')
+  revalidatePath('/dashboard/nuevo-paciente')
   redirect('/dashboard')
 }
 

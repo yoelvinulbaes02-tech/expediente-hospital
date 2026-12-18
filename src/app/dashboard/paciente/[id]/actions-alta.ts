@@ -3,6 +3,7 @@
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import { exigirPermiso, volverAlExpediente } from '@/lib/permisos'
+import { sincronizarExpedientesHRJPPSiAplica } from '@/lib/hrjpp-expediente'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
@@ -28,6 +29,14 @@ export async function cerrarExpediente(formData: FormData): Promise<void> {
   ])
   if (cerrado.count === 0) volverAlExpediente(episodeId, 'El expediente ya estaba cerrado')
 
+  if (episode.residencyId) {
+    await sincronizarExpedientesHRJPPSiAplica(episode.residencyId, {
+      forzarArchivarPatientIds: [episode.patientId],
+    }).catch((err) => {
+      console.error('[cerrarExpediente] Error sincronizando expedientes HRJPP:', err)
+    })
+  }
+
   await logAudit({
     actorId: userId,
     actorRole: role,
@@ -41,5 +50,7 @@ export async function cerrarExpediente(formData: FormData): Promise<void> {
   })
 
   revalidatePath('/dashboard')
+  revalidatePath('/dashboard/archivo')
+  revalidatePath('/dashboard/nuevo-paciente')
   redirect('/dashboard')
 }

@@ -1407,4 +1407,138 @@ export async function togglePermisoImportadorFormAction(formData: FormData): Pro
   redirect(`${baseRedirect}?ok=${encodeURIComponent(res.message || 'Permiso actualizado.')}`)
 }
 
+function generarClaveTemporalSuperAdmin(largo = 10): string {
+  const letrasMayus = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+  const letrasMinus = 'abcdefghijkmnopqrstuvwxyz'
+  const digitos = '23456789'
+  const todos = letrasMayus + letrasMinus + digitos
+  const chars = [
+    letrasMayus[randomInt(letrasMayus.length)]!,
+    letrasMinus[randomInt(letrasMinus.length)]!,
+    digitos[randomInt(digitos.length)]!,
+  ]
+  while (chars.length < largo) {
+    chars.push(todos[randomInt(todos.length)]!)
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    const tmp = chars[i]!
+    chars[i] = chars[j]!
+    chars[j] = tmp
+  }
+  return chars.join('')
+}
+
+export async function restablecerPasswordUsuarioSuperAdminAction(params: {
+  userId: string
+  newPassword?: string
+  generateRandom?: boolean
+  requireChange?: boolean
+}): Promise<{
+  ok: boolean
+  error?: string
+  message?: string
+  password?: string
+  fullName?: string
+  email?: string
+  role?: string
+  residencyName?: string
+  requireChange?: boolean
+}> {
+  const superAdmin = await exigirSuperAdmin()
+  const userId = String(params?.userId ?? '').trim()
+  if (!userId) {
+    return { ok: false, error: 'Selecciona un usuario válido.' }
+  }
+
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      role: true,
+      isActive: true,
+      residencyId: true,
+      residency: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+  })
+
+  if (!target) {
+    return { ok: false, error: 'Usuario no encontrado.' }
+  }
+  if (target.role === 'SUPERADMIN') {
+    return {
+      ok: false,
+      error: 'No se puede restablecer una cuenta SUPERADMIN desde este formulario; usa "Mi Perfil".',
+    }
+  }
+
+  const usarAleatoria = Boolean(params?.generateRandom)
+  const rawPassword = String(params?.newPassword ?? '').trim()
+  const passwordFinal = usarAleatoria || !rawPassword ? generarClaveTemporalSuperAdmin(10) : rawPassword
+
+  if (
+    passwordFinal.length < 8 ||
+    !/[a-zA-Z]/.test(passwordFinal) ||
+    !/\d/.test(passwordFinal)
+  ) {
+    return {
+      ok: false,
+      error: 'La contraseña debe tener al menos 8 caracteres, incluyendo letras y números.',
+    }
+  }
+
+  const requireChange = params?.requireChange !== false
+  const passwordHash = await bcrypt.hash(passwordFinal, 12)
+
+  await prisma.user.update({
+    where: { id: target.id },
+    data: {
+      passwordHash,
+      mustChangePassword: requireChange,
+    },
+  })
+
+  await logAudit({
+    actorId: superAdmin.id,
+    actorRole: 'SUPERADMIN',
+    action: 'update',
+    entity: 'user_password_reset',
+    entityId: target.id,
+    newValue: {
+      userId: target.id,
+      email: target.email,
+      role: String(target.role),
+      residencyId: target.residencyId,
+      residencyName: target.residency?.name ?? null,
+      requireChange,
+      generatedRandom: usarAleatoria || !rawPassword,
+    },
+    reason: `SuperAdmin restableció la contraseña de ${target.fullName} (${target.email} · ${target.role})`,
+  })
+
+  revalidatePath('/dashboard/plataforma')
+  if (target.residencyId) {
+    revalidatePath(`/dashboard/plataforma/residencia/${target.residencyId}`)
+  }
+  revalidatePath('/dashboard/usuarios')
+
+  return {
+    ok: true,
+    password: passwordFinal,
+    fullName: target.fullName,
+    email: target.email,
+    role: String(target.role),
+    residencyName: target.residency?.name ?? 'Sin residencia',
+    requireChange,
+    message: `Contraseña restablecida para ${target.fullName} (${target.email}).`,
+  }
+}
+
 

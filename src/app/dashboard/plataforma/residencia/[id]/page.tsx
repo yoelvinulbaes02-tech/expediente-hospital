@@ -20,6 +20,7 @@ import {
   togglePermisoImportadorFormAction,
 } from '../../actions'
 import { usuarioEnListaImportador } from '@/lib/importer-permissions'
+import { SuperAdminUserPasswordButton } from '@/components/SuperAdminUserPasswordButton'
 
 const INTERFACES_DISPONIBLES = [
   {
@@ -796,6 +797,13 @@ export default async function ControlResidenciaSuperAdminPage({
                             </button>
                           </form>
                         )}
+
+                        <SuperAdminUserPasswordButton
+                          userId={u.id}
+                          fullName={u.fullName}
+                          email={u.email}
+                          role={String(u.role)}
+                        />
                       </div>
                     </td>
                   </tr>

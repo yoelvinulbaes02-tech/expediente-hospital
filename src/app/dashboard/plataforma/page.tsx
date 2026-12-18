@@ -18,6 +18,7 @@ import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
 import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
 import { SuperAdminImporter } from '@/components/SuperAdminImporter'
 import { SuperAdminImporterAccessPanel } from '@/components/SuperAdminImporterAccessPanel'
+import { SuperAdminAdminPasswordResetPanel } from '@/components/SuperAdminAdminPasswordResetPanel'
 import { BotonEliminarResidencia } from '@/components/BotonEliminarResidencia'
 import { extraerAreasMedicinaInterna } from '@/lib/medicina-interna-constants'
 import { extraerUsuariosImportador } from '@/lib/importer-permissions'
@@ -26,7 +27,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { CheckCircle2, ChevronDown, Layers, Palette, ShieldAlert } from 'lucide-react'
+import { BarChart3, CheckCircle2, ChevronDown, Layers, Palette, ShieldAlert } from 'lucide-react'
 import {
   actualizarResidencia,
   crearResidenciaConAdmin,
@@ -180,6 +181,7 @@ export default async function PlataformaPage({
     resumenCuentasCompartidas,
     temaActual,
     modeloUsuarioActual,
+    usuariosReset,
   ] = await Promise.all([
     prisma.residency.findMany({
       orderBy: { createdAt: 'desc' },
@@ -299,6 +301,29 @@ export default async function PlataformaPage({
       },
       select: { email: true },
     }),
+    prisma.user.findMany({
+      where: {
+        role: { not: 'SUPERADMIN' },
+        residencyId: { not: null },
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        isActive: true,
+        residencyId: true,
+        residency: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            interfaceMode: true,
+          },
+        },
+      },
+      orderBy: [{ role: 'asc' }, { fullName: 'asc' }],
+    }),
   ])
 
   const mapaMeses = new Map<string, { total: number; count: number }>()
@@ -408,113 +433,185 @@ export default async function PlataformaPage({
         )}
 
         {/* METRICAS DE PLATAFORMA */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Residencias activas</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
-              {residenciasActivas.length} / {residencias.length}
-            </p>
+        <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+          <summary className="list-none cursor-pointer px-6 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-700/30 transition-colors">
+            <div className="flex items-start gap-2.5">
+              <BarChart3 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  Métricas Generales de Plataforma
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Resumen ejecutivo de residencias activas, MRR estimado, pagos recibidos y usuarios.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs tabular-nums">
+              <span className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold">
+                {residenciasActivas.length}/{residencias.length} residencias
+              </span>
+              <span className="px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-bold">
+                MRR: ${mrrEstimado.toFixed(2)}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-semibold">
+                <ChevronDown className="w-4 h-4 transition-transform -rotate-90 group-open:rotate-0" />
+                <span className="group-open:hidden">Expandir</span>
+                <span className="hidden group-open:inline">Contraer</span>
+              </span>
+            </div>
+          </summary>
+
+          <div className="border-t border-slate-200 dark:border-slate-700 p-5">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+              <div className="bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400">Residencias activas</p>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+                  {residenciasActivas.length} / {residencias.length}
+                </p>
+              </div>
+              <div className="bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400">MRR mensual estimado</p>
+                <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
+                  ${mrrEstimado.toFixed(2)} USD
+                </p>
+              </div>
+              <div className="bg-slate-50/70 dark:bg-slate-900/50 border border-emerald-200 dark:border-emerald-800 rounded-xl p-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {filtroMes === 'todos'
+                    ? 'Pagos recibidos (histórico)'
+                    : `Pagos recibidos (${formatearMesLabel(filtroMes)})`}
+                </p>
+                <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
+                  ${ingresosFiltroUsd.toFixed(2)} USD
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                  {pagosFiltroCount} pago(s) · Mes actual ({formatearMesLabel(mesActual)}): $
+                  {ingresosMesActualUsd.toFixed(2)} ({pagosMesActualCount}) · Total acumulado: $
+                  {totalIngresosUsd.toFixed(2)} ({totalPagosAprobados})
+                </p>
+              </div>
+              <div className="bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400">Usuarios activos totales</p>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
+                  {totalUsuarios}
+                </p>
+              </div>
+              <div className="bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400">Residencias cobro individual</p>
+                <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1 tabular-nums">
+                  {residencias.filter((r) => r.billingMode === 'INDIVIDUAL').length}
+                </p>
+              </div>
+            </div>
           </div>
-          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">MRR mensual estimado</p>
-            <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">
-              ${mrrEstimado.toFixed(2)} USD
-            </p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 rounded-xl p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {filtroMes === 'todos'
-                ? 'Pagos recibidos (histórico)'
-                : `Pagos recibidos (${formatearMesLabel(filtroMes)})`}
-            </p>
-            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 tabular-nums">
-              ${ingresosFiltroUsd.toFixed(2)} USD
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-              {pagosFiltroCount} pago(s) · Mes actual ({formatearMesLabel(mesActual)}): $
-              {ingresosMesActualUsd.toFixed(2)} ({pagosMesActualCount}) · Total acumulado: $
-              {totalIngresosUsd.toFixed(2)} ({totalPagosAprobados})
-            </p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Usuarios activos totales</p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
-              {totalUsuarios}
-            </p>
-          </div>
-          <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">Residencias cobro individual</p>
-            <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1 tabular-nums">
-              {residencias.filter((r) => r.billingMode === 'INDIVIDUAL').length}
-            </p>
-          </div>
-        </div>
+        </details>
 
         {/* MODELO ÚNICO DE PRESENTACIÓN PARA COMPRADORES */}
-        <section className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-6 space-y-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <Layers className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Modelo Único de Presentación para Compradores ({MODELO_INTERFACES.length} interfaces unificadas)
-              </h2>
+        <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+          <summary className="list-none cursor-pointer px-6 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-700/30 transition-colors">
+            <div className="flex items-start gap-2.5">
+              <Layers className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  Modelo Único de Presentación para Compradores ({MODELO_INTERFACES.length} interfaces unificadas)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Acceso demo unificado para compradores (las cuentas protegidas permanecen intactas).
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Acceso único con selector en vivo para cambiar entre Nefrología (Nueva), Medicina Interna, Cirugía, Ortopedia, Emergencia, Hematología, Hemodiálisis, Cardiología, Consultas y Psiquiatría sin cerrar sesión. Las cuentas protegidas (Residencia Principal, HRJPP@minterna.com, loydaparedes@psiquiatria.com) y demás demos individuales permanecen intactas.
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-700 dark:text-slate-200">
-              <span>
-                Correo activo:{' '}
-                <strong className="font-mono select-all">
-                  {modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || 'Sin configurar aún'}
-                </strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="text-slate-500 dark:text-slate-400">
-                Contraseña cifrada en servidor (usa el formulario debajo para asignarla o rotarla)
-              </span>
+
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0">
+              <ChevronDown className="w-4 h-4 transition-transform -rotate-90 group-open:rotate-0" />
+              <span className="group-open:hidden">Expandir</span>
+              <span className="hidden group-open:inline">Contraer</span>
+            </span>
+          </summary>
+
+          <div className="border-t border-slate-200 dark:border-slate-700 p-6 space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Acceso único con selector en vivo para cambiar entre Nefrología (Nueva), Medicina Interna, Cirugía, Ortopedia, Emergencia, Hematología, Hemodiálisis, Cardiología, Consultas y Psiquiatría sin cerrar sesión. Las cuentas protegidas (Residencia Principal, HRJPP@minterna.com, loydaparedes@psiquiatria.com) y demás demos individuales permanecen intactas.
+              </p>
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-700 dark:text-slate-200">
+                <span>
+                  Correo activo:{' '}
+                  <strong className="font-mono select-all">
+                    {modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || 'Sin configurar aún'}
+                  </strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  Contraseña cifrada en servidor (usa el formulario debajo para asignarla o rotarla)
+                </span>
+              </div>
             </div>
+
+            <form
+              action={sincronizarModeloDemoAction}
+              className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-3 border-t border-slate-200 dark:border-slate-700"
+            >
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Correo del Modelo (opcional para actualizar)
+                </label>
+                <input
+                  type="email"
+                  name="modelEmail"
+                  defaultValue={modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || ''}
+                  placeholder="correo@ejemplo.com"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Nueva contraseña del Modelo (opcional · mín. 8 caracteres)
+                </label>
+                <InputPassword
+                  name="modelPassword"
+                  minLength={8}
+                  placeholder="Dejar vacío para conservar actual"
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  className="w-full md:w-auto px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  Guardar / Sincronizar Modelo
+                </button>
+              </div>
+            </form>
           </div>
+        </details>
 
-          <form
-            action={sincronizarModeloDemoAction}
-            className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end pt-2 border-t border-slate-200 dark:border-slate-700"
-          >
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Correo del Modelo (opcional para actualizar)
-              </label>
-              <input
-                type="email"
-                name="modelEmail"
-                defaultValue={modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || ''}
-                placeholder="correo@ejemplo.com"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Nueva contraseña del Modelo (opcional · mín. 8 caracteres)
-              </label>
-              <InputPassword
-                name="modelPassword"
-                minLength={8}
-                placeholder="Dejar vacío para conservar actual"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                className="w-full md:w-auto px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
-              >
-                Guardar / Sincronizar Modelo
-              </button>
-            </div>
-          </form>
-        </section>
+        {/* RESTABLECER CONTRASEÑAS DE ADMINISTRADORES DE INTERFACES */}
+        <SuperAdminAdminPasswordResetPanel
+          residencias={residencias.map((r) => ({
+            id: r.id,
+            name: r.name,
+            slug: r.slug,
+            interfaceMode: r.interfaceMode,
+            isDemoModel: esResidenciaModeloDemo(r.slug),
+          }))}
+          users={usuariosReset
+            .filter((u) => u.residency && u.residencyId)
+            .map((u) => ({
+              id: u.id,
+              fullName: u.fullName,
+              email: u.email,
+              role: String(u.role),
+              isActive: u.isActive,
+              residencyId: u.residencyId!,
+              residencyName: u.residency!.name,
+              interfaceMode: u.residency!.interfaceMode,
+              isDemoModel: esResidenciaModeloDemo(u.residency!.slug),
+            }))}
+        />
 
         {/* PERMISOS DELEGADOS DE IMPORTACIÓN POR USUARIO */}
         <SuperAdminImporterAccessPanel
@@ -701,11 +798,18 @@ export default async function PlataformaPage({
 
         {/* COLA DE PAGOS PENDIENTES (SI EXISTIERA ALGUNO LEGACY) */}
         {pagosPendientes.length > 0 && (
-          <div className="bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-xl p-5 space-y-3">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Pagos pendientes de aprobación ({pagosPendientes.length})
-            </h2>
-            <div className="divide-y divide-slate-200 dark:divide-slate-700">
+          <details open className="group bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 rounded-xl overflow-hidden">
+            <summary className="list-none cursor-pointer px-6 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-amber-50/40 dark:hover:bg-slate-700/30 transition-colors">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Pagos pendientes de aprobación ({pagosPendientes.length})
+              </h2>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-slate-900 text-xs font-semibold text-amber-900 dark:text-amber-200 shrink-0">
+                <ChevronDown className="w-4 h-4 transition-transform -rotate-90 group-open:rotate-0" />
+                <span className="group-open:hidden">Expandir</span>
+                <span className="hidden group-open:inline">Contraer</span>
+              </span>
+            </summary>
+            <div className="border-t border-amber-200 dark:border-amber-800 px-6 py-4 divide-y divide-slate-200 dark:divide-slate-700">
               {pagosPendientes.map((pago) => (
                 <div
                   key={pago.id}
@@ -752,7 +856,7 @@ export default async function PlataformaPage({
                 </div>
               ))}
             </div>
-          </div>
+          </details>
         )}
 
         {/* HISTORIAL GLOBAL DE PAGOS RECIBIDOS (MENSUAL AUTOMÁTICO + FILTRO POR MES + REINICIO DE PRUEBAS) */}

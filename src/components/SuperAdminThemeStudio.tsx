@@ -1395,6 +1395,17 @@ export function SuperAdminThemeStudio({
     }
   }, [savedTheme])
 
+  useEffect(() => {
+    const abrirSiHash = () => {
+      if (window.location.hash === '#tema-plataforma') {
+        setAbierto(true)
+      }
+    }
+    abrirSiHash()
+    window.addEventListener('hashchange', abrirSiHash)
+    return () => window.removeEventListener('hashchange', abrirSiHash)
+  }, [])
+
   const hayCambiosSinGuardar = useMemo(
     () =>
       JSON.stringify(sanitizarTemaPlataforma(draft)) !==

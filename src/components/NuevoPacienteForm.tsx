@@ -68,6 +68,8 @@ export function NuevoPacienteForm({
   pacientesPrevios = [],
   areasMedicinaInterna = [],
   areaInicial = '',
+  esAutoExpediente = false,
+  siguienteExpediente = '',
 }: {
   interfaceMode: string
   residencyName: string
@@ -76,6 +78,8 @@ export function NuevoPacienteForm({
   pacientesPrevios?: PacientePrevioReingreso[]
   areasMedicinaInterna?: string[]
   areaInicial?: string
+  esAutoExpediente?: boolean
+  siguienteExpediente?: string
 }) {
   const esEmergencia = interfaceMode === 'EMERGENCIA'
   const esHematologia = interfaceMode === 'HEMATOLOGIA'
@@ -97,7 +101,9 @@ export function NuevoPacienteForm({
 
   // Campos de identificación (controlados para permitir autocompletar al reingresar)
   const [selectedPatientId, setSelectedPatientId] = useState('')
-  const [expedienteNumber, setExpedienteNumber] = useState('')
+  const [expedienteNumber, setExpedienteNumber] = useState(
+    esAutoExpediente ? siguienteExpediente : ''
+  )
   const [age, setAge] = useState('')
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -139,7 +145,7 @@ export function NuevoPacienteForm({
 
   const seleccionarPacienteParaReingreso = (p: PacientePrevioReingreso) => {
     setSelectedPatientId(p.id)
-    setExpedienteNumber(p.expedienteNumber)
+    setExpedienteNumber(esAutoExpediente ? siguienteExpediente : p.expedienteNumber)
     setFirstName(p.firstName)
     setLastName(p.lastName)
     setAge(p.age !== null && p.age !== undefined ? String(p.age) : '')
@@ -152,7 +158,7 @@ export function NuevoPacienteForm({
 
   const limpiarReingreso = () => {
     setSelectedPatientId('')
-    setExpedienteNumber('')
+    setExpedienteNumber(esAutoExpediente ? siguienteExpediente : '')
     setFirstName('')
     setLastName('')
     setAge('')
@@ -365,20 +371,38 @@ export function NuevoPacienteForm({
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Número de Expediente / Registro *
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-sm font-medium text-slate-700">
+                    Número de Expediente / Registro *
+                  </label>
+                  {esAutoExpediente && (
+                    <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[11px] font-bold">
+                      Automático (#{siguienteExpediente || '1'})
+                    </span>
+                  )}
+                </div>
                 <input
                   name="expedienteNumber"
                   required
+                  readOnly={esAutoExpediente}
                   value={expedienteNumber}
                   onChange={(e) => {
+                    if (esAutoExpediente) return
                     setExpedienteNumber(e.target.value)
                     if (selectedPatientId) setSelectedPatientId('')
                   }}
-                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-slate-900 placeholder:text-slate-400"
-                  placeholder="Ej. EXP-2026-0003"
+                  className={`w-full px-3 py-2 border rounded-lg outline-none text-slate-900 placeholder:text-slate-400 tabular-nums ${
+                    esAutoExpediente
+                      ? 'bg-sky-50/70 border-sky-300 font-bold cursor-not-allowed'
+                      : 'focus:ring-2 focus:ring-blue-500'
+                  }`}
+                  placeholder={esAutoExpediente ? siguienteExpediente || '1' : 'Ej. EXP-2026-0003'}
                 />
+                {esAutoExpediente && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Se asigna automáticamente según el orden activo y se actualiza al cerrar expedientes.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Edad *</label>

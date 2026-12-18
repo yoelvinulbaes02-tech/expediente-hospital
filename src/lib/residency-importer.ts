@@ -9,6 +9,7 @@ import {
   extraerMapaAreasPacientesMI,
   resolverAreaCanonicaMI,
 } from '@/lib/medicina-interna-constants'
+import { sincronizarExpedientesHRJPPSiAplica } from '@/lib/hrjpp-expediente'
 import type { InterfaceMode } from '@/generated/prisma'
 
 const MAX_REMOTE_BYTES = 10 * 1024 * 1024 // 10 MB
@@ -2505,6 +2506,10 @@ export async function importarRegistrosAResidencia(params: {
       }
     })
   }
+
+  await sincronizarExpedientesHRJPPSiAplica(residency.id).catch((err) => {
+    console.error('[importarRegistrosClinicosResidencia] Error sincronizando HRJPP:', err)
+  })
 
   await logAudit({
     actorId: params.actorId,
