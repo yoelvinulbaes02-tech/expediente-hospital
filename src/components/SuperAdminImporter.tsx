@@ -167,6 +167,7 @@ export function SuperAdminImporter({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [analyzeStatusText, setAnalyzeStatusText] = useState<string | null>(null)
   const [isCommitting, setIsCommitting] = useState(false)
 
   const imageDraftsRef = useRef<ImageDraft[]>([])
@@ -339,45 +340,195 @@ export function SuperAdminImporter({
     )
   }
 
+  async function parseImportApiResponse(resp: Response, fallbackMsg: string): Promise<{
+    ok: boolean
+    error?: string
+    records?: ImportedClinicalRecord[]
+    detectedFormat?: string
+    warnings?: string[]
+  }> {
+    const rawText = await resp.text().catch(() => '')
+    let parsed: {
+      ok?: boolean
+      error?: string
+      records?: ImportedClinicalRecord[]
+      detectedFormat?: string
+      warnings?: string[]
+    } | null = null
+
+    if (rawText.trim()) {
+      try {
+        parsed = JSON.parse(rawText) as {
+          ok?: boolean
+          error?: string
+          records?: ImportedClinicalRecord[]
+          detectedFormat?: string
+          warnings?: string[]
+        }
+      } catch {
+        parsed = null
+      }
+    }
+
+    if (resp.ok && parsed?.ok) {
+      return {
+        ok: true,
+        records: parsed.records ?? [],
+        detectedFormat: parsed.detectedFormat,
+        warnings: parsed.warnings ?? [],
+      }
+    }
+
+    if (parsed?.error) {
+      return { ok: false, error: parsed.error }
+    }
+    if (resp.status === 413) {
+      return {
+        ok: false,
+        error:
+          'Las imágenes o archivos superan el límite de tamaño del servidor (4.5 MB). Intenta subir menos imágenes a la vez.',
+      }
+    }
+    if (resp.status === 504 || resp.status === 502) {
+      return {
+        ok: false,
+        error:
+          'El servidor tardó demasiado en responder (timeout). Prueba analizar de 1 a 2 imágenes por vez.',
+      }
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      return {
+        ok: false,
+        error: 'Sesión expirada o sin permisos para importar. Recarga la página e intenta de nuevo.',
+      }
+    }
+
+    const snippet = rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
+    return {
+      ok: false,
+      error: snippet ? `${fallbackMsg} (HTTP ${resp.status}: ${snippet})` : `${fallbackMsg} (HTTP ${resp.status})`,
+    }
+  }
+
+  async function optimizarImagenParaIA(file: File): Promise<File> {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return file
+    const isStandardFast =
+      (file.type === 'image/jpeg' || file.type === 'image/png') && file.size <= 750 * 1024
+
+    try {
+      const objectUrl = URL.createObjectURL(file)
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image()
+          el.onload = () => resolve(el)
+          el.onerror = () => reject(new Error('No se pudo leer la imagen'))
+          el.src = objectUrl
+        })
+
+        const maxDim = 1800
+        const w = img.naturalWidth || img.width
+        const h = img.naturalHeight || img.height
+        if (isStandardFast && w <= maxDim && h <= maxDim) {
+          return file
+        }
+
+        const scale = Math.min(1, maxDim / Math.max(w || 1, h || 1))
+        const targetW = Math.max(1, Math.round(w * scale))
+        const targetH = Math.max(1, Math.round(h * scale))
+
+        const canvas = document.createElement('canvas')
+        canvas.width = targetW
+        canvas.height = targetH
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return file
+
+        // Fondo blanco por si la captura PNG tiene transparencia
+        ctx.fillStyle = '#FFFFFF'
+        ctx.fillRect(0, 0, targetW, targetH)
+        ctx.drawImage(img, 0, 0, targetW, targetH)
+
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.88)
+        )
+        if (!blob) return file
+
+        const baseName = file.name.replace(/\.[^.]+$/, '') || 'captura'
+        return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' })
+      } finally {
+        URL.revokeObjectURL(objectUrl)
+      }
+    } catch {
+      return file
+    }
+  }
+
   async function analizarImagenesIA() {
     if (imageDrafts.length === 0) {
       setErrorMsg('Sube o pega al menos una imagen o captura de pantalla de pacientes.')
       return
     }
     setIsAnalyzing(true)
+    setAnalyzeStatusText(null)
     setErrorMsg(null)
     setSuccessMsg(null)
     setWarnings([])
+
+    const allRecords: ImportedClinicalRecord[] = []
+    const allWarnings: string[] = []
+
     try {
-      const fd = new FormData()
-      fd.append('residencyId', targetResidencyId)
-      fd.append('forceAi', '1')
-      for (const draft of imageDrafts) {
-        fd.append('files', draft.file)
+      for (let i = 0; i < imageDrafts.length; i++) {
+        const draft = imageDrafts[i]
+        setAnalyzeStatusText(
+          imageDrafts.length > 1
+            ? `Analizando imagen ${i + 1} de ${imageDrafts.length} con IA...`
+            : 'Optimizando y analizando imagen con IA...'
+        )
+        const optimizedFile = await optimizarImagenParaIA(draft.file)
+
+        const fd = new FormData()
+        fd.append('residencyId', targetResidencyId)
+        fd.append('forceAi', '1')
+        fd.append('files', optimizedFile)
+
+        const resp = await fetch('/api/plataforma/import', {
+          method: 'POST',
+          body: fd,
+        })
+        const parsed = await parseImportApiResponse(
+          resp,
+          `No se pudo reconocer la imagen "${draft.file.name}".`
+        )
+        if (!parsed.ok) {
+          if (allRecords.length > 0) {
+            setStagingRecords(aplicarAreaPorDefecto(allRecords))
+            setDetectedFormat(`Imágenes IA (${i}/${imageDrafts.length})`)
+          }
+          setErrorMsg(parsed.error || 'No se pudieron reconocer las imágenes.')
+          return
+        }
+
+        if (parsed.records && parsed.records.length > 0) {
+          allRecords.push(...parsed.records)
+        } else {
+          allWarnings.push(`No se detectaron pacientes en "${draft.file.name}".`)
+        }
+        if (parsed.warnings?.length) {
+          allWarnings.push(...parsed.warnings)
+        }
       }
-      const resp = await fetch('/api/plataforma/import', {
-        method: 'POST',
-        body: fd,
-      })
-      const data = (await resp.json().catch(() => null)) as {
-        ok?: boolean
-        error?: string
-        records?: ImportedClinicalRecord[]
-        detectedFormat?: string
-        warnings?: string[]
-      } | null
-      if (!resp.ok || !data?.ok) {
-        setErrorMsg(data?.error || 'No se pudieron reconocer las imágenes.')
-        return
-      }
-      setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
-      setDetectedFormat(data.detectedFormat ?? 'Imágenes (IA)')
-      setWarnings(data.warnings ?? [])
+
+      setStagingRecords(aplicarAreaPorDefecto(allRecords))
+      setDetectedFormat(
+        `Reconocimiento IA (${imageDrafts.length} ${imageDrafts.length === 1 ? 'imagen' : 'imágenes'})`
+      )
+      setWarnings(allWarnings)
       setSourceLabel(`Imágenes IA (${imageDrafts.length})`)
     } catch {
       setErrorMsg('Error de conexión al analizar las imágenes con IA.')
     } finally {
       setIsAnalyzing(false)
+      setAnalyzeStatusText(null)
     }
   }
 
@@ -387,6 +538,7 @@ export function SuperAdminImporter({
       return
     }
     setIsAnalyzing(true)
+    setAnalyzeStatusText('Descargando y analizando archivo desde OneDrive...')
     setErrorMsg(null)
     setSuccessMsg(null)
     setWarnings([])
@@ -401,25 +553,20 @@ export function SuperAdminImporter({
           useAi: forceAiOnDocs,
         }),
       })
-      const data = (await resp.json().catch(() => null)) as {
-        ok?: boolean
-        error?: string
-        records?: ImportedClinicalRecord[]
-        detectedFormat?: string
-        warnings?: string[]
-      } | null
-      if (!resp.ok || !data?.ok) {
-        setErrorMsg(data?.error || 'No se pudo leer el archivo desde OneDrive.')
+      const parsed = await parseImportApiResponse(resp, 'No se pudo leer el archivo desde OneDrive.')
+      if (!parsed.ok) {
+        setErrorMsg(parsed.error || 'No se pudo leer el archivo desde OneDrive.')
         return
       }
-      setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
-      setDetectedFormat(data.detectedFormat ?? 'OneDrive')
-      setWarnings(data.warnings ?? [])
-      setSourceLabel(`OneDrive · ${data.detectedFormat ?? 'archivo'}`)
+      setStagingRecords(aplicarAreaPorDefecto(parsed.records ?? []))
+      setDetectedFormat(parsed.detectedFormat ?? 'OneDrive')
+      setWarnings(parsed.warnings ?? [])
+      setSourceLabel(`OneDrive · ${parsed.detectedFormat ?? 'archivo'}`)
     } catch {
       setErrorMsg('Error de conexión al analizar el enlace de OneDrive.')
     } finally {
       setIsAnalyzing(false)
+      setAnalyzeStatusText(null)
     }
   }
 
@@ -429,6 +576,7 @@ export function SuperAdminImporter({
       return
     }
     setIsAnalyzing(true)
+    setAnalyzeStatusText('Analizando archivo(s)...')
     setErrorMsg(null)
     setSuccessMsg(null)
     setWarnings([])
@@ -437,31 +585,28 @@ export function SuperAdminImporter({
       fd.append('residencyId', targetResidencyId)
       if (forceAiOnDocs) fd.append('forceAi', '1')
       for (const f of selectedFiles) {
-        fd.append('files', f)
+        const esImagen =
+          f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|heic|heif)$/i.test(f.name)
+        fd.append('files', esImagen ? await optimizarImagenParaIA(f) : f)
       }
       const resp = await fetch('/api/plataforma/import', {
         method: 'POST',
         body: fd,
       })
-      const data = (await resp.json().catch(() => null)) as {
-        ok?: boolean
-        error?: string
-        records?: ImportedClinicalRecord[]
-        detectedFormat?: string
-        warnings?: string[]
-      } | null
-      if (!resp.ok || !data?.ok) {
-        setErrorMsg(data?.error || 'No se pudo analizar el archivo seleccionado.')
+      const parsed = await parseImportApiResponse(resp, 'No se pudo analizar el archivo seleccionado.')
+      if (!parsed.ok) {
+        setErrorMsg(parsed.error || 'No se pudo analizar el archivo seleccionado.')
         return
       }
-      setStagingRecords(aplicarAreaPorDefecto(data.records ?? []))
-      setDetectedFormat(data.detectedFormat ?? selectedFiles.map((f) => f.name).join(', '))
-      setWarnings(data.warnings ?? [])
+      setStagingRecords(aplicarAreaPorDefecto(parsed.records ?? []))
+      setDetectedFormat(parsed.detectedFormat ?? selectedFiles.map((f) => f.name).join(', '))
+      setWarnings(parsed.warnings ?? [])
       setSourceLabel(`Archivo: ${selectedFiles.map((f) => f.name).join(', ')}`)
     } catch {
       setErrorMsg('Error de red al subir y analizar el archivo.')
     } finally {
       setIsAnalyzing(false)
+      setAnalyzeStatusText(null)
     }
   }
 
@@ -902,7 +1047,11 @@ export function SuperAdminImporter({
                     ) : (
                       <Sparkles className="w-4 h-4" />
                     )}
-                    <span>Reconocer información ({imageDrafts.length})</span>
+                    <span>
+                      {isAnalyzing && analyzeStatusText
+                        ? analyzeStatusText
+                        : `Reconocer información (${imageDrafts.length})`}
+                    </span>
                   </button>
                 </div>
               </div>

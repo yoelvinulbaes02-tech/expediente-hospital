@@ -19,6 +19,9 @@ import {
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB por archivo
 const MAX_MULTI_FILES = 10
 
+export const maxDuration = 60
+export const dynamic = 'force-dynamic'
+
 const IMAGE_MIME_MAP: Record<string, string> = {
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -44,7 +47,9 @@ function isPdfFile(file: File): boolean {
 }
 
 function resolveMimeType(file: File): string {
-  if (file.type) return file.type
+  const rawType = (file.type || '').split(';')[0].trim().toLowerCase()
+  if (rawType === 'image/jpg') return 'image/jpeg'
+  if (rawType && rawType !== 'application/octet-stream') return rawType
   const ext = getFileExtension(file.name)
   if (ext === 'pdf') return 'application/pdf'
   return IMAGE_MIME_MAP[ext] ?? 'image/jpeg'
