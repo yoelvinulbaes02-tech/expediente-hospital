@@ -165,27 +165,20 @@ export function FormularioCambiarPassword({
         </p>
       )}
 
-      {state.ok && state.requiresRecoverySetup && (
-        <div className="rounded-xl border border-blue-300 dark:border-sky-700 bg-blue-50 dark:bg-sky-950/50 p-3.5 space-y-1.5">
-          <div className="flex items-start gap-2 text-blue-900 dark:text-sky-200">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-blue-600 dark:text-sky-400" />
-            <p className="text-sm font-semibold">
-              Paso 1 completado: tu nueva contraseña quedó guardada.
-            </p>
-          </div>
-          <p className="text-xs text-blue-800 dark:text-sky-300">
-            Ahora completa el Paso 2 abajo configurando al menos 1 método de Recuperación Autónoma de Cuenta para habilitar tu acceso.
-          </p>
-        </div>
-      )}
-
-      {state.ok && !state.requiresRecoverySetup && (
-        <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 space-y-3">
-          <div className="flex items-start gap-2 text-emerald-800">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-            <p className="text-sm font-semibold">
-              Contraseña actualizada correctamente.
-            </p>
+      {state.ok && (
+        <div className="rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-700 p-3.5 space-y-3">
+          <div className="flex items-start gap-2 text-emerald-800 dark:text-emerald-200">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">
+                Contraseña actualizada correctamente.
+              </p>
+              {state.requiresRecoverySetup && (
+                <p className="text-xs text-emerald-800/90 dark:text-emerald-300">
+                  Ya puedes entrar al sistema. Tendrás un aviso activo en <strong>Notificaciones</strong> hasta que configures al menos 1 método de Recuperación Autónoma de Cuenta (también puedes completarlo abajo ahora mismo).
+                </p>
+              )}
+            </div>
           </div>
           <Link
             href="/dashboard"

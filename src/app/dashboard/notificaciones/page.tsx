@@ -1,0 +1,222 @@
+import { prisma } from '@/lib/prisma'
+import { obtenerContextoResidencia } from '@/lib/tenant'
+import {
+  obtenerEstadoRecuperacionUsuario,
+  PRESET_SECURITY_QUESTIONS,
+} from '@/lib/account-recovery'
+import { redirect } from 'next/navigation'
+import Link from 'next/link'
+import { AlertTriangle, Bell, CheckCircle2, Clock } from 'lucide-react'
+import { aceptarEntregaTurno } from '@/app/dashboard/turnos-pendientes/actions'
+import { ConfiguracionRecuperacionCuenta } from '@/components/ConfiguracionRecuperacionCuenta'
+
+export default async function NotificacionesPage() {
+  const ctx = await obtenerContextoResidencia()
+  if (!ctx?.user) redirect('/login')
+  if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
+
+  const nombreMedico = ctx.user.fullName || ''
+  const emailMedico = ctx.user.email || ''
+  const esModoSinTurnos =
+    ctx.interfaceMode === 'CONSULTAS' ||
+    ctx.interfaceMode === 'PSIQUIATRIA' ||
+    ctx.interfaceMode === 'HEMODIALISIS' ||
+    ctx.esSuperAdmin
+
+  const [estadoRecuperacion, handoffs] = await Promise.all([
+    obtenerEstadoRecuperacionUsuario(ctx.user.id),
+    esModoSinTurnos
+      ? Promise.resolve([])
+      : prisma.handoff.findMany({
+          where: {
+            status: 'PENDIENTE',
+            ...(ctx.residency ? { episode: { residencyId: ctx.residency.id } } : {}),
+            recibidoPor: { equals: emailMedico, mode: 'insensitive' },
+          },
+          include: {
+            episode: {
+              include: { patient: true },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+  ])
+
+  const recuperacionPendiente =
+    !ctx.esModeloDemo && estadoRecuperacion.configuredMethodsCount === 0
+  const totalNotificaciones = handoffs.length + (recuperacionPendiente ? 1 : 0)
+  const backHref = ctx.esSuperAdmin ? '/dashboard/plataforma' : '/dashboard'
+  const backLabel = ctx.esSuperAdmin ? '← Volver a Plataforma' : '← Volver al Dashboard'
+
+  return (
+    <div
+      data-nexo-interface={ctx.interfaceMode}
+      className="min-h-screen bg-slate-50 dark:bg-slate-900 p-4 md:p-8"
+    >
+      <div className="max-w-4xl mx-auto space-y-6">
+        <div className="flex flex-wrap justify-between items-start gap-4">
+          <div>
+            <Link
+              href={backHref}
+              className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline mb-2 inline-block"
+            >
+              {backLabel}
+            </Link>
+            <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2.5">
+              <Bell className="w-6 h-6 text-amber-500" />
+              <span>Notificaciones</span>
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              Avisos de seguridad y turnos pendientes para: {nombreMedico}
+            </p>
+          </div>
+
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-bold border ${
+              totalNotificaciones > 0
+                ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800'
+                : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+            }`}
+          >
+            {totalNotificaciones > 0
+              ? `${totalNotificaciones} ${totalNotificaciones === 1 ? 'pendiente' : 'pendientes'}`
+              : 'Todo al día'}
+          </span>
+        </div>
+
+        {/* AVISO DE SEGURIDAD: RECUPERACIÓN AUTÓNOMA DE CUENTA */}
+        {recuperacionPendiente && (
+          <section className="space-y-4">
+            <div className="bg-amber-50 dark:bg-amber-950/35 border-2 border-amber-300 dark:border-amber-700 rounded-xl p-5 flex items-start gap-3 shadow-xs">
+              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-amber-950 dark:text-amber-100">
+                    Acción requerida: Recuperación Autónoma de Cuenta
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-200 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200 text-[10px] font-bold uppercase tracking-wide">
+                    Pendiente
+                  </span>
+                </div>
+                <p className="text-xs text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                  Ya puedes usar el sistema con normalidad, pero debes configurar <strong>al menos 1 método privado</strong> (PIN personal, códigos de respaldo o preguntas de seguridad) para recuperar tu acceso si algún día olvidas tu contraseña.{' '}
+                  <strong>El signo de Notificaciones no se quitará hasta que completes este paso.</strong>
+                </p>
+              </div>
+            </div>
+
+            <ConfiguracionRecuperacionCuenta
+              initialState={estadoRecuperacion}
+              presetQuestions={PRESET_SECURITY_QUESTIONS}
+              requiereAvisoPendiente
+            />
+          </section>
+        )}
+
+        {!recuperacionPendiente && (
+          <div className="bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/70 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-emerald-800 dark:text-emerald-200">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                Recuperación Autónoma de Cuenta configurada ({estadoRecuperacion.configuredMethodsCount}/3 métodos activos).
+              </span>
+            </div>
+            <Link
+              href="/dashboard/perfil"
+              className="text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline whitespace-nowrap"
+            >
+              Gestionar en Mi Perfil →
+            </Link>
+          </div>
+        )}
+
+        {/* TURNOS PENDIENTES POR RECIBIR */}
+        {(!esModoSinTurnos || handoffs.length > 0) && (
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-500" />
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                Turnos Pendientes por Recibir
+              </h2>
+              {handoffs.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-bold">
+                  {handoffs.length}
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {handoffs.map((handoff) => (
+                <div
+                  key={handoff.id}
+                  className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-amber-200 dark:border-amber-900/50"
+                >
+                  <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
+                    <div>
+                      <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                        {handoff.episode.patient.firstName} {handoff.episode.patient.lastName}
+                      </h3>
+                      <p className="text-sm text-slate-500 dark:text-slate-400">
+                        Exp: {handoff.episode.patient.expedienteNumber} • Hab: {handoff.episode.room}
+                      </p>
+                      <p className="text-sm mt-2 text-slate-600 dark:text-slate-300">
+                        Entregado por: <strong>{handoff.entregadoPor}</strong>
+                      </p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Fecha:{' '}
+                        {handoff.createdAt.toLocaleString('es-DO', {
+                          timeZone: 'America/Santo_Domingo',
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex flex-col sm:items-end gap-2 w-full sm:w-auto">
+                      <span className="self-start sm:self-end bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full border border-amber-200">
+                        PENDIENTE
+                      </span>
+
+                      <form
+                        action={async () => {
+                          'use server'
+                          const formData = new FormData()
+                          formData.append('handoffId', handoff.id)
+                          formData.append('episodeId', handoff.episodeId)
+                          await aceptarEntregaTurno(formData)
+                        }}
+                      >
+                        <button
+                          type="submit"
+                          className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 transition-colors shadow-sm mt-1 cursor-pointer"
+                        >
+                          ✅ Aceptar Turno
+                        </button>
+                      </form>
+
+                      <Link
+                        href={`/dashboard/paciente/${handoff.episodeId}/turno`}
+                        className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-800 mt-1"
+                      >
+                        Ver Reporte SBAR →
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ))}
+
+              {handoffs.length === 0 && (
+                <div className="text-center py-8 text-sm text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+                  No tienes turnos pendientes por recibir.
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {esModoSinTurnos && !recuperacionPendiente && handoffs.length === 0 && (
+          <div className="text-center py-12 text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+            No tienes notificaciones pendientes en este momento.
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

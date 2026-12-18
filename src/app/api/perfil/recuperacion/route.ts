@@ -104,10 +104,10 @@ export async function POST(req: Request) {
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     })
-    if (onboardingCompleted) {
-      revalidatePath('/dashboard')
-      revalidatePath('/dashboard/perfil')
-    }
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/notificaciones')
+    revalidatePath('/dashboard/turnos-pendientes')
+    revalidatePath('/dashboard/perfil')
     return NextResponse.json({ ok: true, codes, estado, onboardingCompleted })
   }
 
@@ -133,10 +133,10 @@ export async function POST(req: Request) {
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     })
-    if (onboardingCompleted) {
-      revalidatePath('/dashboard')
-      revalidatePath('/dashboard/perfil')
-    }
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/notificaciones')
+    revalidatePath('/dashboard/turnos-pendientes')
+    revalidatePath('/dashboard/perfil')
     return NextResponse.json({ ok: true, estado, onboardingCompleted })
   }
 
@@ -185,10 +185,10 @@ export async function POST(req: Request) {
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     })
-    if (onboardingCompleted) {
-      revalidatePath('/dashboard')
-      revalidatePath('/dashboard/perfil')
-    }
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/notificaciones')
+    revalidatePath('/dashboard/turnos-pendientes')
+    revalidatePath('/dashboard/perfil')
     return NextResponse.json({ ok: true, estado, onboardingCompleted })
   }
 

@@ -93,7 +93,6 @@ export async function cambiarPassword(
 
   const estadoRecuperacion = await obtenerEstadoRecuperacionUsuario(user.id)
   const yaTieneRecuperacion = estadoRecuperacion.configuredMethodsCount >= 1
-  const mantenerObligatorioPorRecuperacion = user.mustChangePassword && !yaTieneRecuperacion
 
   // Encriptar y guardar la nueva
   const newPasswordHash = await bcrypt.hash(newPassword, 12)
@@ -101,13 +100,11 @@ export async function cambiarPassword(
     where: { id: user.id },
     data: {
       passwordHash: newPasswordHash,
-      mustChangePassword: mantenerObligatorioPorRecuperacion,
+      mustChangePassword: false,
     },
   })
 
-  if (mantenerObligatorioPorRecuperacion) {
-    await marcarPasswordOnboardingUsuario(user.id, true)
-  } else if (estadoRecuperacion.onboardingPasswordUpdated) {
+  if (estadoRecuperacion.onboardingPasswordUpdated) {
     await marcarPasswordOnboardingUsuario(user.id, false)
   }
 
@@ -131,6 +128,8 @@ export async function cambiarPassword(
   }
 
   revalidatePath('/dashboard')
+  revalidatePath('/dashboard/notificaciones')
+  revalidatePath('/dashboard/turnos-pendientes')
   revalidatePath('/dashboard/perfil')
-  return { ok: true, requiresRecoverySetup: mantenerObligatorioPorRecuperacion }
+  return { ok: true, requiresRecoverySetup: !yaTieneRecuperacion }
 }

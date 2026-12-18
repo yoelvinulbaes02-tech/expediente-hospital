@@ -10,15 +10,19 @@ import { asegurarResidenciaCardiologiaDemo } from '@/lib/cardiologia-bootstrap'
 import {
   MODELO_DEMO_EMAIL,
   MODELO_DEMO_SLUG_PREFIX,
-  MODELO_INTERFACES,
+  PROTECTED_RESIDENCY_SLUGS,
+  PROTECTED_SOURCE_EMAILS,
   asegurarModeloPresentacionDemo,
   esResidenciaModeloDemo,
+  extraerMetaModeloDemo,
 } from '@/lib/modelo-demo-bootstrap'
 import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
 import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
 import { SuperAdminImporter } from '@/components/SuperAdminImporter'
 import { SuperAdminImporterAccessPanel } from '@/components/SuperAdminImporterAccessPanel'
 import { SuperAdminAdminPasswordResetPanel } from '@/components/SuperAdminAdminPasswordResetPanel'
+import { SuperAdminCrearResidenciaForm } from '@/components/SuperAdminCrearResidenciaForm'
+import { SuperAdminModeloTransferButton } from '@/components/SuperAdminModeloTransferButton'
 import { BotonEliminarResidencia } from '@/components/BotonEliminarResidencia'
 import { extraerAreasMedicinaInterna } from '@/lib/medicina-interna-constants'
 import { extraerUsuariosImportador } from '@/lib/importer-permissions'
@@ -27,10 +31,13 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { BarChart3, CheckCircle2, ChevronDown, Layers, Palette, ShieldAlert } from 'lucide-react'
+import { BarChart3, Bell, CheckCircle2, ChevronDown, Layers, Palette, PlusCircle, ShieldAlert } from 'lucide-react'
+import {
+  marcarPasswordOnboardingUsuario,
+  obtenerEstadoRecuperacionUsuario,
+} from '@/lib/account-recovery'
 import {
   actualizarResidencia,
-  crearResidenciaConAdmin,
   extenderSuscripcion,
   procesarPagoSuscripcion,
   reiniciarPagosPrueba,
@@ -118,8 +125,20 @@ export default async function PlataformaPage({
 }) {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
-  if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
+  const estadoRecuperacionAdmin = await obtenerEstadoRecuperacionUsuario(ctx.user.id)
+  if (ctx.user.mustChangePassword) {
+    if (estadoRecuperacionAdmin.onboardingPasswordUpdated) {
+      await prisma.user.update({
+        where: { id: ctx.user.id },
+        data: { mustChangePassword: false },
+      })
+      await marcarPasswordOnboardingUsuario(ctx.user.id, false)
+    } else {
+      redirect('/dashboard/perfil?force=true')
+    }
+  }
   if (ctx.user.role !== 'SUPERADMIN') redirect('/dashboard')
+  const notifRecuperacionPendiente = estadoRecuperacionAdmin.configuredMethodsCount === 0 ? 1 : 0
 
   const { ok, error, resId, alcance, pq, mes, verPruebas } = await searchParams
   const mesActual = obtenerMesClaveDo(new Date())
@@ -296,7 +315,8 @@ export default async function PlataformaPage({
     obtenerTemaPlataforma(),
     prisma.user.findFirst({
       where: {
-        residency: { slug: { startsWith: MODELO_DEMO_SLUG_PREFIX } },
+        isActive: true,
+        residency: { isActive: true, slug: { startsWith: MODELO_DEMO_SLUG_PREFIX } },
         role: { not: 'SUPERADMIN' },
       },
       select: { email: true },
@@ -319,12 +339,35 @@ export default async function PlataformaPage({
             name: true,
             slug: true,
             interfaceMode: true,
+            surgicalStatsExtra: true,
           },
         },
       },
       orderBy: [{ role: 'asc' }, { fullName: 'asc' }],
     }),
   ])
+
+  const modeloEmailActivo = modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || null
+  const residenciasModelo = residencias.filter((r) =>
+    esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra)
+  )
+  const residenciasNormales = residencias.filter(
+    (r) => !esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra)
+  )
+
+  const usuariosPorResidenciaMap = new Map<string, { ids: Set<string>; hasProtectedEmail: boolean }>()
+  for (const u of usuariosReset) {
+    if (!u.residencyId) continue
+    const entry = usuariosPorResidenciaMap.get(u.residencyId) ?? {
+      ids: new Set<string>(),
+      hasProtectedEmail: false,
+    }
+    entry.ids.add(u.id)
+    if (PROTECTED_SOURCE_EMAILS.has(u.email.trim().toLowerCase())) {
+      entry.hasProtectedEmail = true
+    }
+    usuariosPorResidenciaMap.set(u.residencyId, entry)
+  }
 
   const mapaMeses = new Map<string, { total: number; count: number }>()
   mapaMeses.set(mesActual, { total: 0, count: 0 })
@@ -403,6 +446,18 @@ export default async function PlataformaPage({
             Colores de la App
           </a>
           <ThemeToggle />
+          <Link
+            href="/dashboard/notificaciones"
+            className="relative inline-flex items-center gap-1.5 bg-amber-400 text-slate-900 px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-amber-300 transition-colors shadow-sm whitespace-nowrap"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span>Notificaciones</span>
+            {notifRecuperacionPendiente > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full border-2 border-white dark:border-slate-800 shadow-md">
+                {notifRecuperacionPendiente}
+              </span>
+            )}
+          </Link>
           <Link
             href="/dashboard/auditoria"
             className="text-xs font-semibold text-slate-700 dark:text-slate-200 hover:underline px-2 py-1"
@@ -514,10 +569,10 @@ export default async function PlataformaPage({
               <Layers className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
               <div>
                 <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Modelo Único de Presentación para Compradores ({MODELO_INTERFACES.length} interfaces unificadas)
+                  Modelo Único de Presentación para Compradores ({residenciasModelo.length} interfaces unificadas)
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Acceso demo unificado para compradores (las cuentas protegidas permanecen intactas).
+                  Acceso demo unificado para compradores: crea nuevas interfaces aquí o pasa residencias existentes a normal o al Modelo.
                 </p>
               </div>
             </div>
@@ -529,21 +584,21 @@ export default async function PlataformaPage({
             </span>
           </summary>
 
-          <div className="border-t border-slate-200 dark:border-slate-700 p-6 space-y-4">
+          <div className="border-t border-slate-200 dark:border-slate-700 p-6 space-y-5">
             <div className="space-y-1.5">
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                Acceso único con selector en vivo para cambiar entre Nefrología (Nueva), Medicina Interna, Cirugía, Ortopedia, Emergencia, Hematología, Hemodiálisis, Cardiología, Consultas y Psiquiatría sin cerrar sesión. Las cuentas protegidas (Residencia Principal, HRJPP@minterna.com, loydaparedes@psiquiatria.com) y demás demos individuales permanecen intactas.
+                Acceso único con selector en vivo para cambiar entre todas las interfaces incluidas en el Modelo sin cerrar sesión. Las cuentas protegidas (Residencia Principal, HRJPP@minterna.com, loydaparedes@psiquiatria.com) y demás residencias normales permanecen aisladas.
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-700 dark:text-slate-200">
                 <span>
                   Correo activo:{' '}
                   <strong className="font-mono select-all">
-                    {modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || 'Sin configurar aún'}
+                    {modeloEmailActivo || 'Sin configurar aún'}
                   </strong>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  Contraseña cifrada en servidor (usa el formulario debajo para asignarla o rotarla)
+                  Todas las interfaces listadas debajo adoptan automáticamente esta credencial única
                 </span>
               </div>
             </div>
@@ -559,7 +614,7 @@ export default async function PlataformaPage({
                 <input
                   type="email"
                   name="modelEmail"
-                  defaultValue={modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || ''}
+                  defaultValue={modeloEmailActivo || ''}
                   placeholder="correo@ejemplo.com"
                   className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
@@ -586,6 +641,131 @@ export default async function PlataformaPage({
                 </button>
               </div>
             </form>
+
+            {/* CREAR NUEVA INTERFAZ DIRECTAMENTE DENTRO DEL MODELO */}
+            <details className="rounded-xl border border-sky-200 dark:border-sky-800/80 bg-sky-50/40 dark:bg-sky-950/20 overflow-hidden">
+              <summary className="list-none cursor-pointer px-4 py-3 flex items-center justify-between gap-2 text-xs font-bold text-sky-900 dark:text-sky-200 hover:bg-sky-50 dark:hover:bg-sky-950/40">
+                <span className="inline-flex items-center gap-1.5">
+                  <PlusCircle className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                  <span>Crear nueva interfaz directamente dentro del Modelo</span>
+                </span>
+                <span className="text-[11px] font-semibold opacity-80">Abrir formulario</span>
+              </summary>
+              <div className="p-4 border-t border-sky-200 dark:border-sky-800/80 bg-white dark:bg-slate-900/60">
+                <SuperAdminCrearResidenciaForm
+                  defaultTarget="MODELO"
+                  modeloEmail={modeloEmailActivo}
+                  compact
+                />
+              </div>
+            </details>
+
+            {/* INTERFACES ACTUALES DEL MODELO */}
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-100/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  Interfaces activas dentro del Modelo ({residenciasModelo.length})
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Usa &quot;Poner normal&quot; para convertir cualquiera en residencia independiente con su propio acceso.
+                </p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="px-4 py-2.5">Interfaz / Especialidad</th>
+                      <th className="px-4 py-2.5">Módulo</th>
+                      <th className="px-4 py-2.5">Registros</th>
+                      <th className="px-4 py-2.5 text-right">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                    {residenciasModelo.map((r) => {
+                      const meta = extraerMetaModeloDemo(r.surgicalStatsExtra)
+                      const userIdsSet = usuariosPorResidenciaMap.get(r.id)?.ids
+                      const restorableIds = (meta.demoOrigin?.suspendedUserIds ?? []).filter((uid) =>
+                        userIdsSet?.has(uid)
+                      )
+                      const esAgregadaDesdeNormal = Boolean(meta.demoOrigin)
+                      const esBaseModelo = Boolean(meta.interfaceKey)
+
+                      return (
+                        <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/20">
+                          <td className="px-4 py-2.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-slate-900 dark:text-white">{r.name}</span>
+                              {meta.demoShortLabel && (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 text-[10px] font-bold">
+                                  {meta.demoShortLabel}
+                                </span>
+                              )}
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  esAgregadaDesdeNormal
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                                    : esBaseModelo
+                                      ? 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                }`}
+                              >
+                                {esAgregadaDesdeNormal
+                                  ? 'Movida desde normal'
+                                  : esBaseModelo
+                                    ? 'Base del Modelo'
+                                    : 'Creada en Modelo'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                              {r.specialty} · <span className="font-mono">{r.slug}</span>
+                            </p>
+                          </td>
+                          <td className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-200">
+                            {r.interfaceMode}
+                          </td>
+                          <td className="px-4 py-2.5 tabular-nums text-slate-600 dark:text-slate-300">
+                            {r._count.patients} pac. ·{' '}
+                            {r.interfaceMode === 'CONSULTAS' || r.interfaceMode === 'PSIQUIATRIA'
+                              ? `${r._count.consultations} cons.`
+                              : `${r._count.episodes} ep.`}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <Link
+                                href={`/dashboard/plataforma/residencia/${r.id}`}
+                                className="px-2.5 py-1 rounded border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold whitespace-nowrap"
+                              >
+                                Gestionar
+                              </Link>
+                              <SuperAdminModeloTransferButton
+                                mode="TO_NORMAL"
+                                residencyId={r.id}
+                                residencyName={r.name}
+                                residencySlug={r.slug}
+                                hasRestorableUsers={restorableIds.length > 0}
+                                restorableUsersCount={restorableIds.length}
+                                isLastModeloInterface={residenciasModelo.length <= 1}
+                              />
+                              {residenciasModelo.length > 1 && (
+                                <BotonEliminarResidencia
+                                  residencyId={r.id}
+                                  residencyName={r.name}
+                                  residencySlug={r.slug}
+                                  usersCount={r._count.users}
+                                  patientsCount={r._count.patients}
+                                  episodesCount={r._count.episodes}
+                                  consultationsCount={r._count.consultations}
+                                />
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </details>
 
@@ -596,7 +776,7 @@ export default async function PlataformaPage({
             name: r.name,
             slug: r.slug,
             interfaceMode: r.interfaceMode,
-            isDemoModel: esResidenciaModeloDemo(r.slug),
+            isDemoModel: esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra),
           }))}
           users={usuariosReset
             .filter((u) => u.residency && u.residencyId)
@@ -609,7 +789,10 @@ export default async function PlataformaPage({
               residencyId: u.residencyId!,
               residencyName: u.residency!.name,
               interfaceMode: u.residency!.interfaceMode,
-              isDemoModel: esResidenciaModeloDemo(u.residency!.slug),
+              isDemoModel: esResidenciaModeloDemo(
+                u.residency!.slug,
+                u.residency!.surgicalStatsExtra
+              ),
             }))}
         />
 
@@ -620,11 +803,11 @@ export default async function PlataformaPage({
             name: r.name,
             slug: r.slug,
             interfaceMode: r.interfaceMode,
-            isDemoModel: esResidenciaModeloDemo(r.slug),
+            isDemoModel: esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra),
           }))}
           initialUsers={residencias.flatMap((r) => {
             const enabledIds = new Set(extraerUsuariosImportador(r.surgicalStatsExtra))
-            const isDemo = esResidenciaModeloDemo(r.slug)
+            const isDemo = esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra)
             return r.users.map((u) => ({
               id: u.id,
               fullName: u.fullName,
@@ -648,7 +831,7 @@ export default async function PlataformaPage({
             slug: r.slug,
             specialty: r.specialty,
             interfaceMode: r.interfaceMode,
-            isDemoModel: esResidenciaModeloDemo(r.slug),
+            isDemoModel: esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra),
             medicinaInternaAreas:
               r.interfaceMode === 'MEDICINA_INTERNA'
                 ? extraerAreasMedicinaInterna(r.surgicalStatsExtra)
@@ -1139,7 +1322,7 @@ export default async function PlataformaPage({
           </div>
         </details>
 
-        {/* DAR DE ALTA NUEVA RESIDENCIA + ADMIN INICIAL */}
+        {/* DAR DE ALTA NUEVA RESIDENCIA + ADMIN INICIAL O INTERFAZ DEL MODELO */}
         <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
           <summary className="list-none cursor-pointer px-6 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-700/30 transition-colors">
             <div>
@@ -1147,7 +1330,7 @@ export default async function PlataformaPage({
                 Registrar Nueva Residencia / Servicio
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Crea un espacio aislado con su propia interfaz, su modalidad de cobro (Grupal o Individual por usuario) y su cuenta administradora inicial.
+                Crea una residencia independiente con su administrador y cobro, o crea una interfaz directamente dentro del Modelo de Presentación.
               </p>
             </div>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0">
@@ -1158,241 +1341,19 @@ export default async function PlataformaPage({
           </summary>
 
           <div className="border-t border-slate-200 dark:border-slate-700 p-6">
-          <form action={crearResidenciaConAdmin} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Nombre de la Residencia / Clínica *
-              </label>
-              <input
-                name="name"
-                required
-                placeholder="Ej. Consulta Externa Medicina Interna"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Especialidad *
-              </label>
-              <input
-                name="specialty"
-                required
-                placeholder="Ej. Consulta Externa, Nefrología, Ortopedia..."
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Interfaz Asignada *
-              </label>
-              <select
-                name="interfaceMode"
-                defaultValue="CONSULTAS"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
-              >
-                <option value="CONSULTAS">Consulta de Nefrología (Ambulatorio)</option>
-                <option value="PSIQUIATRIA">Psiquiatría (Consulta Individual)</option>
-                <option value="HOSPITALIZACION">Interfaz de Hospitalización / Nefrología</option>
-                <option value="MEDICINA_INTERNA">Interfaz de Medicina Interna (Hospitalización)</option>
-                <option value="CIRUGIA">Interfaz de Cirugía (Quirúrgico y Curas)</option>
-                <option value="ORTOPEDIA">Interfaz de Ortopedia y Traumatología</option>
-                <option value="EMERGENCIA">Interfaz de Emergencia (Trauma Shock / Observación)</option>
-                <option value="HEMATOLOGIA">Interfaz de Hematología (Sala y Pase)</option>
-                <option value="HEMODIALISIS">Interfaz de Hemodiálisis (Unidad Ambulatoria)</option>
-                <option value="CARDIOLOGIA">Interfaz de Cardiología (Sala, UCI y Pase)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Modalidad de Cobro *
-              </label>
-              <select
-                name="billingMode"
-                defaultValue="RESIDENCY"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
-              >
-                <option value="RESIDENCY">🏢 Grupal (Paga la residencia)</option>
-                <option value="INDIVIDUAL">👤 Individual (Paga cada usuario)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Nombre del Plan
-              </label>
-              <input
-                name="planName"
-                defaultValue="Plan Residencia Mensual"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div className="grid grid-cols-4 gap-2">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  USD Grupal
-                </label>
-                <input
-                  name="monthlyPriceUsd"
-                  type="number"
-                  defaultValue={49}
-                  min={0}
-                  className="w-full px-2 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  USD Ind.
-                </label>
-                <input
-                  name="individualPriceUsd"
-                  type="number"
-                  defaultValue={15}
-                  min={0}
-                  className="w-full px-2 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Máx. users
-                </label>
-                <input
-                  name="maxActiveUsers"
-                  type="number"
-                  defaultValue={25}
-                  min={1}
-                  className="w-full px-2 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Días
-                </label>
-                <input
-                  name="diasVigencia"
-                  type="number"
-                  defaultValue={30}
-                  min={1}
-                  className="w-full px-2 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Estado inicial
-              </label>
-              <select
-                name="planStatus"
-                defaultValue="ACTIVE"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              >
-                <option value="ACTIVE">Activa (Pagada)</option>
-                <option value="TRIAL">Período de prueba</option>
-              </select>
-            </div>
-
-            <div className="md:col-span-3 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 p-3.5 grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
-              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer md:col-span-2">
-                <input
-                  type="checkbox"
-                  name="groupPricingEnabled"
-                  value="true"
-                  className="w-4 h-4 rounded"
-                />
-                <span>
-                  Cobro grupal dinámico (sube automáticamente si se agregan más usuarios activos)
-                </span>
-              </label>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Usuarios incluidos en tarifa base
-                </label>
-                <input
-                  name="groupIncludedUsers"
-                  type="number"
-                  min={0}
-                  defaultValue={10}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  USD extra por usuario adicional
-                </label>
-                <input
-                  name="groupPricePerUserUsd"
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  defaultValue={5}
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Nombre del Admin Inicial *
-              </label>
-              <input
-                name="adminName"
-                required
-                placeholder="Ej. Dra. Carla Jiménez"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Correo del Admin Inicial *
-              </label>
-              <input
-                name="adminEmail"
-                type="email"
-                required
-                placeholder="jefe.consulta@hospital.com"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Contraseña temporal *
-              </label>
-              <InputPassword
-                name="adminPassword"
-                required
-                minLength={8}
-                placeholder="Mín. 8 caracteres (letras y números)"
-                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div className="md:col-span-2 flex items-end justify-end">
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold cursor-pointer"
-              >
-                + Crear Residencia y Usuario Admin
-              </button>
-            </div>
-          </form>
+            <SuperAdminCrearResidenciaForm defaultTarget="NORMAL" modeloEmail={modeloEmailActivo} />
           </div>
         </details>
 
-        {/* LISTADO DE RESIDENCIAS */}
+        {/* LISTADO DE RESIDENCIAS NORMALES */}
         <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
           <summary className="list-none cursor-pointer px-6 py-4 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/70 dark:hover:bg-slate-700/30 transition-colors">
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Residencias y Servicios Registrados ({residencias.length})
+                Residencias y Servicios Registrados ({residenciasNormales.length})
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Cada residencia mantiene sus usuarios, pagos y modalidad completamente aislados. Pulsa &quot;Gestionar Usuarios&quot; para controlar suscripciones individuales dentro de esa residencia.
+                Cada residencia normal mantiene sus usuarios, pagos y modalidad aislados. También puedes mover cualquiera al Modelo Único de Presentación.
               </p>
             </div>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0">
@@ -1414,10 +1375,13 @@ export default async function PlataformaPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-              {residencias.map((r) => {
+              {residenciasNormales.map((r) => {
                 const esIndividual = r.billingMode === 'INDIVIDUAL'
                 const usuariosVigentes = r.users.filter((u) => u.planStatus === 'ACTIVE').length
                 const tarifaGrupal = calcularTarifaGrupalResidencia(r, r._count.users)
+                const esProtegida =
+                  PROTECTED_RESIDENCY_SLUGS.has(r.slug) ||
+                  Boolean(usuariosPorResidenciaMap.get(r.id)?.hasProtectedEmail)
                 return (
                   <tr key={r.id}>
                     <td className="px-4 py-3">
@@ -1581,6 +1545,15 @@ export default async function PlataformaPage({
                               +30 días
                             </button>
                           </form>
+                        )}
+                        {!esProtegida && (
+                          <SuperAdminModeloTransferButton
+                            mode="TO_MODELO"
+                            residencyId={r.id}
+                            residencyName={r.name}
+                            residencySlug={r.slug}
+                            modeloEmail={modeloEmailActivo}
+                          />
                         )}
                         <BotonEliminarResidencia
                           residencyId={r.id}

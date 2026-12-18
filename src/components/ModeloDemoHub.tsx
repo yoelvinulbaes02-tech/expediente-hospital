@@ -162,7 +162,7 @@ export function ModeloDemoHub({
                         {etiquetaLimpia(item)}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {DESCRIPCION_POR_SLUG[item.slug] ?? item.specialty}
+                        {item.description ?? DESCRIPCION_POR_SLUG[item.slug] ?? item.specialty}
                       </p>
                     </div>
 
@@ -240,7 +240,7 @@ export function ModeloDemoHub({
                         {etiquetaLimpia(item)}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {DESCRIPCION_POR_SLUG[item.slug] ?? item.specialty}
+                        {item.description ?? DESCRIPCION_POR_SLUG[item.slug] ?? item.specialty}
                       </p>
                     </div>
 

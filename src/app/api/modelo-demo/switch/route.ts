@@ -41,10 +41,17 @@ export async function POST(req: NextRequest) {
 
     const target = await prisma.residency.findFirst({
       where: residencyIdRaw ? { id: residencyIdRaw } : { slug: slugRaw },
-      select: { id: true, slug: true, name: true, interfaceMode: true },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        interfaceMode: true,
+        isActive: true,
+        surgicalStatsExtra: true,
+      },
     })
 
-    if (!target || !esResidenciaModeloDemo(target.slug)) {
+    if (!target || !target.isActive || !esResidenciaModeloDemo(target.slug, target.surgicalStatsExtra)) {
       return NextResponse.json(
         { ok: false, error: 'Interfaz de presentación no encontrada o fuera del modelo.' },
         { status: 404 }

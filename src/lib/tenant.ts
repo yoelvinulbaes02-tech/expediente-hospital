@@ -413,7 +413,11 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
     }
   }
 
-  const esModelo = esUsuarioModeloDemo(user.email, user.residency?.slug)
+  const esModelo = esUsuarioModeloDemo(
+    user.email,
+    user.residency?.slug,
+    user.residency?.surgicalStatsExtra
+  )
   let residency = user.residency
   let modeloCookieSeleccionada = false
 
@@ -431,17 +435,28 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
       const targetResidency = await prisma.residency
         .findUnique({ where: { id: cookieResidencyId } })
         .catch(() => null)
-      if (targetResidency && esResidenciaModeloDemo(targetResidency.slug)) {
+      if (
+        targetResidency &&
+        targetResidency.isActive &&
+        esResidenciaModeloDemo(targetResidency.slug, targetResidency.surgicalStatsExtra)
+      ) {
         residency = targetResidency
         modeloCookieSeleccionada = true
       }
     }
 
-    if (!residency || !esResidenciaModeloDemo(residency.slug)) {
+    if (!residency || !esResidenciaModeloDemo(residency.slug, residency.surgicalStatsExtra)) {
       await asegurarModeloPresentacionDemo()
-      const defaultModelo = await prisma.residency
-        .findUnique({ where: { slug: 'modelo-demo-nefrologia' } })
-        .catch(() => null)
+      const defaultModelo =
+        (await prisma.residency
+          .findUnique({ where: { slug: 'modelo-demo-nefrologia' } })
+          .catch(() => null)) ??
+        (await prisma.residency
+          .findFirst({
+            where: { isActive: true, slug: { startsWith: 'modelo-demo-' } },
+            orderBy: { createdAt: 'asc' },
+          })
+          .catch(() => null))
       if (defaultModelo) {
         residency = defaultModelo
       }

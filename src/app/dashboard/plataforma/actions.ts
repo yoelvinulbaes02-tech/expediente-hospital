@@ -8,6 +8,7 @@ import {
   actualizarSurgicalStatsExtraConLock,
   calcularTarifaGrupalResidencia,
   contarUsuariosActivosResidencia,
+  fusionarSurgicalStatsExtra,
   obtenerContextoResidencia,
 } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
@@ -16,7 +17,16 @@ import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
 import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
-import { asegurarModeloPresentacionDemo } from '@/lib/modelo-demo-bootstrap'
+import {
+  MODELO_DEMO_EMAIL,
+  MODELO_DEMO_SLUG_PREFIX,
+  PROTECTED_RESIDENCY_SLUGS,
+  PROTECTED_SOURCE_EMAILS,
+  asegurarModeloPresentacionDemo,
+  esResidenciaModeloDemo,
+  extraerMetaModeloDemo,
+  listarResidenciasModeloDemo,
+} from '@/lib/modelo-demo-bootstrap'
 import {
   DEFAULT_PLATFORM_THEME,
   sanitizarTemaPlataforma,
@@ -69,12 +79,152 @@ function parsePlanStatus(raw: string): PlanStatus {
   return 'ACTIVE'
 }
 
+async function obtenerUsuarioPrincipalModelo(
+  client: Prisma.TransactionClient | typeof prisma = prisma,
+  excludeResidencyId?: string
+) {
+  const rows = await client.user.findMany({
+    where: {
+      isActive: true,
+      role: { not: 'SUPERADMIN' },
+      residencyId: { not: null },
+    },
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      residencyId: true,
+      residency: {
+        select: {
+          id: true,
+          slug: true,
+          isActive: true,
+          surgicalStatsExtra: true,
+        },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  })
+
+  const modeloUsers = rows.filter(
+    (u) =>
+      u.residency &&
+      u.residency.isActive &&
+      esResidenciaModeloDemo(u.residency.slug, u.residency.surgicalStatsExtra)
+  )
+
+  if (excludeResidencyId) {
+    return modeloUsers.find((u) => u.residencyId !== excludeResidencyId) ?? modeloUsers[0] ?? null
+  }
+  return (
+    modeloUsers.find((u) => u.residency?.slug === 'modelo-demo-nefrologia') ??
+    modeloUsers[0] ??
+    null
+  )
+}
+
 export async function crearResidenciaConAdmin(formData: FormData): Promise<void> {
   const superAdmin = await exigirSuperAdmin()
 
+  const targetGroup = String(formData.get('targetGroup') ?? 'NORMAL').trim() === 'MODELO' ? 'MODELO' : 'NORMAL'
   const name = String(formData.get('name') ?? '').trim()
   const specialty = String(formData.get('specialty') ?? '').trim() || 'General'
   const interfaceMode = parseInterfaceMode(String(formData.get('interfaceMode') ?? 'CONSULTAS').trim())
+
+  if (targetGroup === 'MODELO') {
+    if (name.length < 3) {
+      redirect(
+        '/dashboard/plataforma?error=' +
+          encodeURIComponent('Ingresa un nombre válido de al menos 3 caracteres para la interfaz del Modelo.')
+      )
+    }
+
+    const demoShortLabel =
+      String(formData.get('demoShortLabel') ?? '').trim() ||
+      name.replace(/^Modelo Demo\s*[—-]\s*/i, '').trim()
+    const demoDescription = String(formData.get('demoDescription') ?? '').trim() || specialty
+
+    if (interfaceMode === 'HEMODIALISIS') {
+      await asegurarEnumHemodialisis()
+    } else if (interfaceMode === 'CARDIOLOGIA') {
+      await asegurarEnumCardiologia()
+    } else if (interfaceMode === 'PSIQUIATRIA') {
+      await asegurarEnumPsiquiatria()
+    }
+
+    await asegurarModeloPresentacionDemo().catch(() => false)
+    const modeloUser = await obtenerUsuarioPrincipalModelo()
+
+    const cleanBase =
+      crearSlug(name)
+        .replace(/^modelo-demo-/, '')
+        .trim() || `interfaz-${Date.now()}`
+    const slugBase = `${MODELO_DEMO_SLUG_PREFIX}${cleanBase}`
+    const slugExiste = await prisma.residency.findUnique({ where: { slug: slugBase }, select: { id: true } })
+    const slug = slugExiste ? `${slugBase}-${randomInt(100, 1000)}` : slugBase
+
+    const extra: Record<string, unknown> = {
+      isDemoModelInterface: true,
+      demoModelGroup: 'PRESENTACION_COMPRADORES',
+      demoShortLabel,
+      demoDescription,
+    }
+    if (interfaceMode === 'PSIQUIATRIA') {
+      extra.psiquiatriaSedes = {
+        sede1: 'Clínica Semeco',
+        sede2: 'Clínica San Cristóbal',
+        sede3: 'Consulta Privada',
+      }
+    }
+
+    const creada = await prisma.residency.create({
+      data: {
+        name,
+        slug,
+        specialty,
+        interfaceMode,
+        planName: 'Plan Presentación Comercial',
+        billingMode: 'RESIDENCY',
+        monthlyPriceUsd: 0,
+        individualPriceUsd: 0,
+        maxActiveUsers: 25,
+        planStatus: 'ACTIVE',
+        isActive: true,
+        subscriptionEndsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+        billingContactEmail: modeloUser?.email || MODELO_DEMO_EMAIL || 'sistema@modelo.local',
+        surgicalStatsExtra: extra as Prisma.InputJsonValue,
+      },
+    })
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'create',
+      entity: 'residency_modelo_demo',
+      entityId: creada.id,
+      newValue: {
+        name,
+        slug,
+        interfaceMode,
+        specialty,
+        demoShortLabel,
+        adoptedCredential: modeloUser?.email || MODELO_DEMO_EMAIL || null,
+      },
+      reason: `Nueva interfaz "${name}" creada directamente dentro del Modelo Único de Presentación`,
+    })
+
+    revalidatePath('/dashboard/plataforma')
+    revalidatePath('/dashboard')
+    redirect(
+      '/dashboard/plataforma?ok=' +
+        encodeURIComponent(
+          modeloUser?.email
+            ? `Interfaz "${name}" creada dentro del Modelo Único de Presentación (adopta la credencial ${modeloUser.email}).`
+            : `Interfaz "${name}" creada dentro del Modelo Único de Presentación (usará la credencial única del Modelo).`
+        )
+    )
+  }
+
   const billingMode = parseBillingMode(String(formData.get('billingMode') ?? 'RESIDENCY').trim())
   const planName = String(formData.get('planName') ?? 'Plan Residencia Mensual').trim()
   const monthlyPriceUsd = Math.max(0, parseInt(String(formData.get('monthlyPriceUsd') ?? '49'), 10) || 49)
@@ -969,6 +1119,7 @@ export async function sincronizarModeloDemoAction(formData?: FormData): Promise<
     ...(modelEmailRaw ? { modelEmail: modelEmailRaw } : {}),
     ...(modelPasswordRaw ? { modelPassword: modelPasswordRaw } : {}),
   })
+  const modeloCount = ok ? (await listarResidenciasModeloDemo()).length : 0
 
   await logAudit({
     actorId: superAdmin.id,
@@ -978,6 +1129,7 @@ export async function sincronizarModeloDemoAction(formData?: FormData): Promise<
     entityId: 'modelo-demo-group',
     newValue: {
       ok,
+      modeloCount,
       modelEmailUpdated: Boolean(modelEmailRaw),
       modelPasswordRotated: Boolean(modelPasswordRaw),
     },
@@ -994,12 +1146,423 @@ export async function sincronizarModeloDemoAction(formData?: FormData): Promise<
       ? '/dashboard/plataforma?ok=' +
           encodeURIComponent(
             modelPasswordRaw
-              ? 'Credenciales del Modelo Único actualizadas de forma segura y 11 interfaces sincronizadas.'
-              : 'Modelo Único de Presentación verificado y sincronizado (11 interfaces listas sin alterar las cuentas protegidas).'
+              ? `Credenciales del Modelo Único actualizadas de forma segura y ${modeloCount} interfaces sincronizadas.`
+              : `Modelo Único de Presentación verificado y sincronizado (${modeloCount} interfaces activas sin alterar las cuentas protegidas).`
           )
       : '/dashboard/plataforma?error=' +
           encodeURIComponent('No se pudo inicializar el Modelo de Presentación.')
   )
+}
+
+export async function agregarResidenciaAModeloAction(params: {
+  residencyId: string
+  shortLabel?: string
+  description?: string
+}): Promise<{ ok: boolean; error?: string; message?: string }> {
+  const superAdmin = await exigirSuperAdmin()
+  const residencyId = String(params?.residencyId ?? '').trim()
+  if (!residencyId) {
+    return { ok: false, error: 'Residencia inválida.' }
+  }
+
+  const target = await prisma.residency.findUnique({
+    where: { id: residencyId },
+    include: {
+      users: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          role: true,
+          isActive: true,
+        },
+      },
+    },
+  })
+
+  if (!target) {
+    return { ok: false, error: 'La residencia no existe.' }
+  }
+
+  if (esResidenciaModeloDemo(target.slug, target.surgicalStatsExtra)) {
+    return { ok: false, error: 'Esta interfaz ya pertenece al Modelo Único de Presentación.' }
+  }
+
+  if (PROTECTED_RESIDENCY_SLUGS.has(target.slug)) {
+    return {
+      ok: false,
+      error: 'La residencia principal del sistema está protegida y no puede moverse al Modelo.',
+    }
+  }
+
+  const tieneSuperAdmin = target.users.some((u) => u.role === 'SUPERADMIN')
+  const tieneCorreoProtegido = target.users.some((u) =>
+    PROTECTED_SOURCE_EMAILS.has(u.email.trim().toLowerCase())
+  )
+  if (tieneSuperAdmin || tieneCorreoProtegido) {
+    return {
+      ok: false,
+      error: 'Esta residencia contiene cuentas protegidas y no puede moverse al Modelo.',
+    }
+  }
+
+  await asegurarModeloPresentacionDemo().catch(() => false)
+  const modeloUser = await obtenerUsuarioPrincipalModelo()
+
+  const baseSuffix =
+    target.slug.replace(/^modelo-demo-/, '').trim() || crearSlug(target.name) || `interfaz-${Date.now()}`
+  let newSlug = `${MODELO_DEMO_SLUG_PREFIX}${baseSuffix}`
+  const slugEnUso = await prisma.residency.findFirst({
+    where: { slug: newSlug, id: { not: target.id } },
+    select: { id: true },
+  })
+  if (slugEnUso) {
+    newSlug = `${newSlug}-${randomInt(100, 1000)}`
+  }
+
+  const usersToSuspend = target.users
+    .filter((u) => u.isActive && u.role !== 'SUPERADMIN' && (!modeloUser || u.id !== modeloUser.id))
+    .map((u) => u.id)
+
+  const prevMeta = extraerMetaModeloDemo(target.surgicalStatsExtra)
+  const shortLabel =
+    String(params?.shortLabel ?? '').trim() ||
+    prevMeta.demoShortLabel ||
+    target.name.replace(/^Modelo Demo\s*[—-]\s*/i, '').trim()
+  const description =
+    String(params?.description ?? '').trim() || prevMeta.demoDescription || target.specialty
+
+  const demoOrigin = {
+    originalSlug: target.slug,
+    originalPlanName: target.planName,
+    originalBillingMode: target.billingMode,
+    originalMonthlyPriceUsd: target.monthlyPriceUsd,
+    originalIndividualPriceUsd: target.individualPriceUsd,
+    originalPlanStatus: target.planStatus,
+    originalBillingContactEmail: target.billingContactEmail,
+    suspendedUserIds: usersToSuspend,
+    movedAt: new Date().toISOString(),
+  }
+
+  const nuevoExtra = fusionarSurgicalStatsExtra(target.surgicalStatsExtra, {
+    isDemoModelInterface: true,
+    demoModelGroup: 'PRESENTACION_COMPRADORES',
+    demoShortLabel: shortLabel,
+    demoDescription: description,
+    demoOrigin,
+  })
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (usersToSuspend.length > 0) {
+        await tx.user.updateMany({
+          where: { id: { in: usersToSuspend } },
+          data: { isActive: false },
+        })
+      }
+
+      await tx.residency.update({
+        where: { id: target.id },
+        data: {
+          slug: newSlug,
+          planName: 'Plan Presentación Comercial',
+          billingMode: 'RESIDENCY',
+          monthlyPriceUsd: 0,
+          individualPriceUsd: 0,
+          planStatus: 'ACTIVE',
+          isActive: true,
+          subscriptionEndsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+          billingContactEmail: modeloUser?.email || MODELO_DEMO_EMAIL || 'sistema@modelo.local',
+          surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+        },
+      })
+    })
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'update',
+      entity: 'residency_move_to_modelo',
+      entityId: target.id,
+      oldValue: {
+        slug: target.slug,
+        planName: target.planName,
+        billingMode: target.billingMode,
+        suspendedUsers: usersToSuspend.length,
+      },
+      newValue: {
+        slug: newSlug,
+        adoptedCredential: modeloUser?.email || MODELO_DEMO_EMAIL || null,
+        shortLabel,
+      },
+      reason: `Residencia "${target.name}" movida exclusivamente al Modelo Único de Presentación (${usersToSuspend.length} cuenta(s) previa(s) pausada(s))`,
+    })
+
+    revalidatePath('/dashboard/plataforma')
+    revalidatePath(`/dashboard/plataforma/residencia/${target.id}`)
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/usuarios')
+    revalidatePath('/dashboard/importar')
+    revalidatePath('/dashboard/suscripcion')
+
+    return {
+      ok: true,
+      message: modeloUser?.email
+        ? `"${target.name}" ahora está exclusivamente dentro del Modelo de Presentación y usa la credencial ${modeloUser.email}.`
+        : `"${target.name}" ahora está exclusivamente dentro del Modelo de Presentación.`,
+    }
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[agregarResidenciaAModeloAction]', err)
+    return {
+      ok: false,
+      error: 'Ocurrió un error al mover la interfaz al Modelo de Presentación.',
+    }
+  }
+}
+
+export async function sacarResidenciaDeModeloAction(params: {
+  residencyId: string
+  adminName?: string
+  adminEmail?: string
+  adminPassword?: string
+  billingMode?: string
+  monthlyPriceUsd?: number
+  individualPriceUsd?: number
+}): Promise<{ ok: boolean; error?: string; message?: string }> {
+  const superAdmin = await exigirSuperAdmin()
+  const residencyId = String(params?.residencyId ?? '').trim()
+  if (!residencyId) {
+    return { ok: false, error: 'Residencia inválida.' }
+  }
+
+  const target = await prisma.residency.findUnique({
+    where: { id: residencyId },
+    include: {
+      users: {
+        where: { role: { not: 'SUPERADMIN' } },
+        select: { id: true, email: true, fullName: true, role: true, isActive: true },
+      },
+    },
+  })
+
+  if (!target) {
+    return { ok: false, error: 'La interfaz no existe.' }
+  }
+
+  if (!esResidenciaModeloDemo(target.slug, target.surgicalStatsExtra)) {
+    return { ok: false, error: 'Esta residencia ya es una residencia normal independiente.' }
+  }
+
+  const todasResidencias = await prisma.residency.findMany({
+    where: { isActive: true },
+    select: { id: true, slug: true, surgicalStatsExtra: true },
+  })
+  const otrasModelo = todasResidencias.filter(
+    (r) => r.id !== target.id && esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra)
+  )
+  if (otrasModelo.length === 0) {
+    return {
+      ok: false,
+      error: 'No puedes convertir a normal la última interfaz activa del Modelo Único de Presentación.',
+    }
+  }
+
+  const modeloUser = await obtenerUsuarioPrincipalModelo()
+  const fallbackModelo =
+    otrasModelo.find((r) => r.slug === 'modelo-demo-nefrologia') ?? otrasModelo[0]!
+
+  const meta = extraerMetaModeloDemo(target.surgicalStatsExtra)
+  const restorableIds = new Set(meta.demoOrigin?.suspendedUserIds ?? [])
+  const usersToReactivate = target.users.filter(
+    (u) => restorableIds.has(u.id) && (!modeloUser || u.id !== modeloUser.id)
+  )
+  const activeStandaloneUsers = target.users.filter(
+    (u) => u.isActive && (!modeloUser || u.id !== modeloUser.id)
+  )
+
+  const adminName = String(params?.adminName ?? '').trim()
+  const adminEmail = String(params?.adminEmail ?? '').trim().toLowerCase()
+  const adminPassword = String(params?.adminPassword ?? '')
+  const wantsNewAdmin =
+    usersToReactivate.length === 0 && activeStandaloneUsers.length === 0
+
+  if (wantsNewAdmin || adminEmail || adminName || adminPassword) {
+    const passwordValida =
+      adminPassword.length >= 8 && /[a-zA-Z]/.test(adminPassword) && /\d/.test(adminPassword)
+    if (
+      adminName.length < 3 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) ||
+      !passwordValida
+    ) {
+      return {
+        ok: false,
+        error:
+          'Completa el nombre, correo válido y contraseña (mín. 8 caracteres con letras y números) del administrador inicial para convertirla en residencia normal.',
+      }
+    }
+
+    const emailEnUso = await prisma.user.findFirst({
+      where: { email: { equals: adminEmail, mode: 'insensitive' } },
+      select: { id: true },
+    })
+    if (emailEnUso) {
+      return {
+        ok: false,
+        error: 'Ya existe un usuario registrado con ese correo electrónico.',
+      }
+    }
+  }
+
+  const cleanNormalSlugBase =
+    (meta.demoOrigin?.originalSlug && !meta.demoOrigin.originalSlug.startsWith(MODELO_DEMO_SLUG_PREFIX)
+      ? meta.demoOrigin.originalSlug
+      : target.slug.replace(/^modelo-demo-/, '').trim()) ||
+    crearSlug(target.name) ||
+    `residencia-${Date.now()}`
+
+  let normalSlug = cleanNormalSlugBase
+  const slugOcupado = await prisma.residency.findFirst({
+    where: { slug: normalSlug, id: { not: target.id } },
+    select: { id: true },
+  })
+  if (slugOcupado) {
+    normalSlug = `${cleanNormalSlugBase}-${randomInt(100, 1000)}`
+  }
+
+  const hasOrigin = Boolean(meta.demoOrigin)
+  const restoredPlanName = meta.demoOrigin?.originalPlanName || 'Plan Residencia Mensual'
+  const restoredBillingMode = hasOrigin && meta.demoOrigin?.originalBillingMode
+    ? parseBillingMode(meta.demoOrigin.originalBillingMode)
+    : parseBillingMode(String(params?.billingMode ?? 'RESIDENCY'))
+  const restoredMonthlyPrice =
+    hasOrigin && typeof meta.demoOrigin?.originalMonthlyPriceUsd === 'number'
+      ? meta.demoOrigin.originalMonthlyPriceUsd
+      : Math.max(0, Math.round(Number(params?.monthlyPriceUsd ?? 49) || 0))
+  const restoredIndividualPrice =
+    hasOrigin && typeof meta.demoOrigin?.originalIndividualPriceUsd === 'number'
+      ? meta.demoOrigin.originalIndividualPriceUsd
+      : Math.max(0, Math.round(Number(params?.individualPriceUsd ?? 15) || 0))
+  const restoredPlanStatus =
+    hasOrigin && meta.demoOrigin?.originalPlanStatus
+      ? parsePlanStatus(meta.demoOrigin.originalPlanStatus)
+      : 'ACTIVE'
+  const restoredContactEmail =
+    (adminEmail || meta.demoOrigin?.originalBillingContactEmail || usersToReactivate[0]?.email || activeStandaloneUsers[0]?.email) ??
+    target.billingContactEmail
+
+  const extraCopy =
+    target.surgicalStatsExtra &&
+    typeof target.surgicalStatsExtra === 'object' &&
+    !Array.isArray(target.surgicalStatsExtra)
+      ? { ...(target.surgicalStatsExtra as Record<string, unknown>) }
+      : {}
+  extraCopy.isDemoModelInterface = false
+  delete extraCopy.demoModelGroup
+  delete extraCopy.demoOrigin
+  delete extraCopy.demoShortLabel
+  delete extraCopy.demoDescription
+
+  const cleanDisplayName = target.name.replace(/^Modelo Demo\s*[—-]\s*/i, '').trim() || target.name
+
+  try {
+    const newHash = adminEmail && adminPassword ? await bcrypt.hash(adminPassword, 12) : null
+    const en30Dias = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+
+    await prisma.$transaction(async (tx) => {
+      // Si el usuario único del Modelo estaba apuntando a esta residencia, reubicarlo a otra interfaz del Modelo
+      if (modeloUser && modeloUser.residencyId === target.id) {
+        await tx.user.update({
+          where: { id: modeloUser.id },
+          data: { residencyId: fallbackModelo.id },
+        })
+      }
+
+      if (usersToReactivate.length > 0) {
+        await tx.user.updateMany({
+          where: { id: { in: usersToReactivate.map((u) => u.id) } },
+          data: { isActive: true },
+        })
+      }
+
+      if (newHash && adminEmail && adminName) {
+        await tx.user.create({
+          data: {
+            fullName: adminName,
+            email: adminEmail,
+            passwordHash: newHash,
+            role: 'ADMIN',
+            residencyId: target.id,
+            isActive: true,
+            mustChangePassword: true,
+            planStatus: 'ACTIVE',
+            subscriptionEndsAt: restoredBillingMode === 'INDIVIDUAL' ? en30Dias : null,
+          },
+        })
+      }
+
+      await tx.residency.update({
+        where: { id: target.id },
+        data: {
+          name: cleanDisplayName,
+          slug: normalSlug,
+          planName: restoredPlanName,
+          billingMode: restoredBillingMode,
+          monthlyPriceUsd: restoredMonthlyPrice,
+          individualPriceUsd: restoredIndividualPrice,
+          planStatus: restoredPlanStatus,
+          isActive: restoredPlanStatus !== 'SUSPENDED',
+          subscriptionEndsAt: en30Dias,
+          billingContactEmail: restoredContactEmail,
+          surgicalStatsExtra: extraCopy as Prisma.InputJsonValue,
+        },
+      })
+    })
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'update',
+      entity: 'residency_remove_from_modelo',
+      entityId: target.id,
+      oldValue: {
+        slug: target.slug,
+        name: target.name,
+      },
+      newValue: {
+        slug: normalSlug,
+        name: cleanDisplayName,
+        billingMode: restoredBillingMode,
+        reactivatedUsers: usersToReactivate.length,
+        createdAdminEmail: adminEmail || null,
+      },
+      reason: `Interfaz "${target.name}" convertida a residencia normal independiente`,
+    })
+
+    revalidatePath('/dashboard/plataforma')
+    revalidatePath(`/dashboard/plataforma/residencia/${target.id}`)
+    revalidatePath('/dashboard')
+    revalidatePath('/dashboard/usuarios')
+    revalidatePath('/dashboard/importar')
+    revalidatePath('/dashboard/suscripcion')
+
+    return {
+      ok: true,
+      message:
+        usersToReactivate.length > 0
+          ? `"${cleanDisplayName}" volvió a ser una residencia normal (${usersToReactivate.length} usuario(s) previo(s) reactivado(s)).`
+          : adminEmail
+            ? `"${cleanDisplayName}" ahora es una residencia normal independiente con administrador ${adminEmail}.`
+            : `"${cleanDisplayName}" ahora es una residencia normal independiente.`,
+    }
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[sacarResidenciaDeModeloAction]', err)
+    return {
+      ok: false,
+      error: 'Ocurrió un error al convertir la interfaz en residencia normal.',
+    }
+  }
 }
 
 export async function eliminarResidenciaCompletaAction(params: {
@@ -1048,6 +1611,7 @@ export async function eliminarResidenciaCompletaAction(params: {
       slug: true,
       interfaceMode: true,
       specialty: true,
+      surgicalStatsExtra: true,
       _count: {
         select: {
           users: { where: { role: { not: 'SUPERADMIN' } } },
@@ -1065,7 +1629,35 @@ export async function eliminarResidenciaCompletaAction(params: {
   }
 
   try {
+    const esTargetModelo = esResidenciaModeloDemo(target.slug, target.surgicalStatsExtra)
     await prisma.$transaction(async (tx) => {
+      if (esTargetModelo) {
+        const todasActivas = await tx.residency.findMany({
+          where: { isActive: true, id: { not: target.id } },
+          select: { id: true, slug: true, surgicalStatsExtra: true },
+        })
+        const otraModelo =
+          todasActivas.find((r) => r.slug === 'modelo-demo-nefrologia') ??
+          todasActivas.find((r) => esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra))
+
+        if (otraModelo) {
+          const modeloUserEnTarget = await tx.user.findFirst({
+            where: {
+              residencyId: target.id,
+              isActive: true,
+              role: { not: 'SUPERADMIN' },
+            },
+            select: { id: true },
+          })
+          if (modeloUserEnTarget) {
+            await tx.user.update({
+              where: { id: modeloUserEnTarget.id },
+              data: { residencyId: otraModelo.id },
+            })
+          }
+        }
+      }
+
       const [usersRows, patientsRows, episodesRows] = await Promise.all([
         tx.user.findMany({
           where: { residencyId, role: { not: 'SUPERADMIN' } },

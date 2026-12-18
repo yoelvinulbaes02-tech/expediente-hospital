@@ -205,7 +205,7 @@ export function LandingPreviewBanners() {
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-900 text-xs font-bold">
                 <Bell className="w-3.5 h-3.5" />
-                Turnos Pendientes
+                Notificaciones
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold">
                 <UserCog className="w-3.5 h-3.5" />

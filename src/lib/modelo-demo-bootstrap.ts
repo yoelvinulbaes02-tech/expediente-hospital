@@ -138,16 +138,88 @@ export const MODELO_INTERFACES: ModeloInterfaceDef[] = [
 
 const ALLOWED_SLUGS_SET = new Set(MODELO_INTERFACES.map((m) => m.slug))
 
+export function extraerMetaModeloDemo(surgicalStatsExtra: unknown): {
+  isDemoModelInterface?: boolean
+  demoModelGroup?: string
+  interfaceKey?: string
+  demoShortLabel?: string
+  demoDescription?: string
+  demoOrigin?: {
+    originalSlug?: string
+    originalPlanName?: string
+    originalBillingMode?: string
+    originalMonthlyPriceUsd?: number
+    originalIndividualPriceUsd?: number
+    originalPlanStatus?: string
+    originalBillingContactEmail?: string | null
+    suspendedUserIds?: string[]
+    movedAt?: string
+  }
+} {
+  if (!surgicalStatsExtra || typeof surgicalStatsExtra !== 'object' || Array.isArray(surgicalStatsExtra)) {
+    return {}
+  }
+  const obj = surgicalStatsExtra as Record<string, unknown>
+  const rawOrigin =
+    obj.demoOrigin && typeof obj.demoOrigin === 'object' && !Array.isArray(obj.demoOrigin)
+      ? (obj.demoOrigin as Record<string, unknown>)
+      : null
+
+  return {
+    isDemoModelInterface:
+      typeof obj.isDemoModelInterface === 'boolean' ? obj.isDemoModelInterface : undefined,
+    demoModelGroup: typeof obj.demoModelGroup === 'string' ? obj.demoModelGroup : undefined,
+    interfaceKey: typeof obj.interfaceKey === 'string' ? obj.interfaceKey : undefined,
+    demoShortLabel: typeof obj.demoShortLabel === 'string' ? obj.demoShortLabel : undefined,
+    demoDescription: typeof obj.demoDescription === 'string' ? obj.demoDescription : undefined,
+    demoOrigin: rawOrigin
+      ? {
+          originalSlug: typeof rawOrigin.originalSlug === 'string' ? rawOrigin.originalSlug : undefined,
+          originalPlanName:
+            typeof rawOrigin.originalPlanName === 'string' ? rawOrigin.originalPlanName : undefined,
+          originalBillingMode:
+            typeof rawOrigin.originalBillingMode === 'string' ? rawOrigin.originalBillingMode : undefined,
+          originalMonthlyPriceUsd:
+            typeof rawOrigin.originalMonthlyPriceUsd === 'number'
+              ? rawOrigin.originalMonthlyPriceUsd
+              : undefined,
+          originalIndividualPriceUsd:
+            typeof rawOrigin.originalIndividualPriceUsd === 'number'
+              ? rawOrigin.originalIndividualPriceUsd
+              : undefined,
+          originalPlanStatus:
+            typeof rawOrigin.originalPlanStatus === 'string' ? rawOrigin.originalPlanStatus : undefined,
+          originalBillingContactEmail:
+            typeof rawOrigin.originalBillingContactEmail === 'string' ||
+            rawOrigin.originalBillingContactEmail === null
+              ? rawOrigin.originalBillingContactEmail
+              : undefined,
+          suspendedUserIds: Array.isArray(rawOrigin.suspendedUserIds)
+            ? rawOrigin.suspendedUserIds.filter((x): x is string => typeof x === 'string' && x.length > 0)
+            : undefined,
+          movedAt: typeof rawOrigin.movedAt === 'string' ? rawOrigin.movedAt : undefined,
+        }
+      : undefined,
+  }
+}
+
 export function esUsuarioModeloDemo(
   email?: string | null,
-  residencySlug?: string | null
+  residencySlug?: string | null,
+  surgicalStatsExtra?: unknown
 ): boolean {
-  if (esResidenciaModeloDemo(residencySlug)) return true
+  if (esResidenciaModeloDemo(residencySlug, surgicalStatsExtra)) return true
   if (!email || !MODELO_DEMO_EMAIL) return false
   return email.trim().toLowerCase() === MODELO_DEMO_EMAIL
 }
 
-export function esResidenciaModeloDemo(slug?: string | null): boolean {
+export function esResidenciaModeloDemo(
+  slug?: string | null,
+  surgicalStatsExtra?: unknown
+): boolean {
+  const meta = extraerMetaModeloDemo(surgicalStatsExtra)
+  if (meta.isDemoModelInterface === true) return true
+  if (meta.isDemoModelInterface === false) return false
   if (!slug) return false
   return ALLOWED_SLUGS_SET.has(slug) || slug.startsWith(MODELO_DEMO_SLUG_PREFIX)
 }
@@ -227,7 +299,19 @@ export async function asegurarModeloPresentacionDemo(opts?: {
       const passwordObjetivo = (opts?.modelPassword || MODELO_DEMO_PASSWORD).trim()
       const en365Dias = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
 
-      // 1. Garantizar las 11 residencias aisladas del Modelo de Presentación
+      // 1. Garantizar las interfaces base aisladas del Modelo de Presentación (sin duplicar las pasadas a normal)
+      const existentesModelo = await prisma.residency.findMany({
+        select: { id: true, slug: true, surgicalStatsExtra: true },
+      })
+      const porSlug = new Map(existentesModelo.map((r) => [r.slug, r]))
+      const porInterfaceKey = new Map<string, (typeof existentesModelo)[number]>()
+      for (const r of existentesModelo) {
+        const meta = extraerMetaModeloDemo(r.surgicalStatsExtra)
+        if (meta.interfaceKey) {
+          porInterfaceKey.set(meta.interfaceKey, r)
+        }
+      }
+
       const mapResidencias = new Map<string, string>()
 
       for (const def of MODELO_INTERFACES) {
@@ -244,13 +328,13 @@ export async function asegurarModeloPresentacionDemo(opts?: {
           }
         }
 
-        const existing = await prisma.residency.findUnique({
-          where: { slug: def.slug },
-          select: { id: true, surgicalStatsExtra: true },
-        })
+        const existing = porSlug.get(def.slug) ?? porInterfaceKey.get(def.slug)
 
         if (existing) {
-          mapResidencias.set(def.slug, existing.id)
+          const meta = extraerMetaModeloDemo(existing.surgicalStatsExtra)
+          if (meta.isDemoModelInterface !== false) {
+            mapResidencias.set(def.slug, existing.id)
+          }
         } else {
           const created = await prisma.residency.create({
             data: {
@@ -275,13 +359,17 @@ export async function asegurarModeloPresentacionDemo(opts?: {
         }
       }
 
-      const nefroId = mapResidencias.get('modelo-demo-nefrologia')!
+      const nefroId =
+        mapResidencias.get('modelo-demo-nefrologia') ??
+        Array.from(mapResidencias.values())[0] ??
+        existentesModelo.find((r) => esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra))?.id
 
       // 2. Garantizar el usuario único del Modelo (si hay credenciales configuradas o ya existe en BD)
       const existingByResidency = await prisma.user.findFirst({
         where: {
           residency: { slug: { startsWith: MODELO_DEMO_SLUG_PREFIX } },
           role: { not: 'SUPERADMIN' },
+          isActive: true,
         },
         select: { id: true, email: true, residencyId: true, mustChangePassword: true, isActive: true },
       })
@@ -296,7 +384,7 @@ export async function asegurarModeloPresentacionDemo(opts?: {
       const existingUser = existingByResidency ?? existingByEmail
 
       if (!existingUser) {
-        if (emailObjetivo && passwordObjetivo) {
+        if (emailObjetivo && passwordObjetivo && nefroId) {
           const passwordHash = await bcrypt.hash(passwordObjetivo, 12)
           await prisma.user.create({
             data: {
@@ -314,7 +402,7 @@ export async function asegurarModeloPresentacionDemo(opts?: {
         }
       } else {
         const updateData: Prisma.UserUpdateInput = {}
-        if (!existingUser.residencyId) {
+        if (!existingUser.residencyId && nefroId) {
           updateData.residency = { connect: { id: nefroId } }
         }
         if (existingUser.mustChangePassword) {
@@ -1461,37 +1549,73 @@ export type ModeloInterfaceResumen = {
   shortLabel: string
   name: string
   specialty: string
+  description?: string
   interfaceMode: InterfaceMode
   isNewNephrology?: boolean
+  isCustom?: boolean
 }
 
 export async function listarResidenciasModeloDemo(): Promise<ModeloInterfaceResumen[]> {
   if (!process.env.DATABASE_URL) return []
   const rows = await prisma.residency.findMany({
-    where: { slug: { in: MODELO_INTERFACES.map((m) => m.slug) } },
+    where: {
+      isActive: true,
+      slug: { startsWith: MODELO_DEMO_SLUG_PREFIX },
+    },
     select: {
       id: true,
       slug: true,
       name: true,
       specialty: true,
       interfaceMode: true,
+      surgicalStatsExtra: true,
+      createdAt: true,
     },
+    orderBy: { createdAt: 'asc' },
   })
 
-  const bySlug = new Map(rows.map((r) => [r.slug, r]))
+  const activeModelRows = rows.filter((r) => esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra))
+  const bySlug = new Map(activeModelRows.map((r) => [r.slug, r]))
+  const usedIds = new Set<string>()
   const out: ModeloInterfaceResumen[] = []
+
   for (const def of MODELO_INTERFACES) {
     const row = bySlug.get(def.slug)
     if (!row) continue
+    usedIds.add(row.id)
+    const meta = extraerMetaModeloDemo(row.surgicalStatsExtra)
     out.push({
       residencyId: row.id,
       slug: row.slug,
-      shortLabel: def.shortLabel,
+      shortLabel: meta.demoShortLabel || def.shortLabel,
       name: row.name,
       specialty: row.specialty,
+      description: meta.demoDescription,
       interfaceMode: row.interfaceMode,
       isNewNephrology: def.isNewNephrology,
+      isCustom: false,
     })
   }
+
+  const customRows = activeModelRows
+    .filter((r) => !usedIds.has(r.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+
+  for (const row of customRows) {
+    const meta = extraerMetaModeloDemo(row.surgicalStatsExtra)
+    const limpio = row.name.replace(/^Modelo Demo\s*[—-]\s*/i, '').trim() || row.name
+    out.push({
+      residencyId: row.id,
+      slug: row.slug,
+      shortLabel: meta.demoShortLabel || limpio,
+      name: row.name,
+      specialty: row.specialty,
+      description: meta.demoDescription || row.specialty,
+      interfaceMode: row.interfaceMode,
+      isCustom: true,
+    })
+  }
+
   return out
 }
+

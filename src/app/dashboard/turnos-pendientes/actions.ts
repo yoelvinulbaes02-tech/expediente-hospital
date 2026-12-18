@@ -92,7 +92,8 @@ export async function aceptarEntregaTurno(formData: FormData): Promise<void> {
   })
 
   revalidatePath('/dashboard')
+  revalidatePath('/dashboard/notificaciones')
   revalidatePath('/dashboard/turnos-pendientes')
   revalidatePath(`/dashboard/paciente/${episodeId}`)
-  redirect('/dashboard/turnos-pendientes')
+  redirect('/dashboard/notificaciones')
 }

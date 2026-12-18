@@ -7,11 +7,15 @@ import { ListaPacientes } from '@/components/ListaPacientes'
 import { ConsultasDashboard } from '@/components/ConsultasDashboard'
 import { HemodialisisConsultaPanel } from '@/components/HemodialisisConsultaPanel'
 import { ModeloDemoHub } from '@/components/ModeloDemoHub'
-import { ArrowLeftRight, ChevronDown, FileUp, History } from 'lucide-react'
+import { ArrowLeftRight, Bell, ChevronDown, FileUp, History } from 'lucide-react'
 import { ROLES_CLINICOS } from '@/lib/permisos'
 import { obtenerContextoResidencia } from '@/lib/tenant'
 import { verificarAccesoImportador } from '@/lib/importer-permissions'
 import { registrarCierreSesionNonce } from '@/lib/session-control'
+import {
+  marcarPasswordOnboardingUsuario,
+  obtenerEstadoRecuperacionUsuario,
+} from '@/lib/account-recovery'
 import {
   MODELO_DEMO_COOKIE_NAME,
   asegurarModeloPresentacionDemo,
@@ -81,8 +85,20 @@ export default async function DashboardPage({
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
 
+  const estadoRecuperacionInicial = ctx.esModeloDemo
+    ? null
+    : await obtenerEstadoRecuperacionUsuario(ctx.user.id)
+
   if (ctx.user.mustChangePassword) {
-    redirect('/dashboard/perfil?force=true')
+    if (estadoRecuperacionInicial?.onboardingPasswordUpdated) {
+      await prisma.user.update({
+        where: { id: ctx.user.id },
+        data: { mustChangePassword: false },
+      })
+      await marcarPasswordOnboardingUsuario(ctx.user.id, false)
+    } else {
+      redirect('/dashboard/perfil?force=true')
+    }
   }
 
   if (ctx.esSuperAdmin) {
@@ -1352,7 +1368,14 @@ export default async function DashboardPage({
     latestVital: latestVitalMap.get(ep.id) ?? null,
   }))
 
-  const textoBadge = turnosPendientes > 9 ? '+9' : String(turnosPendientes)
+  const avisoRecuperacionPendiente =
+    !ctx.esModeloDemo &&
+    estadoRecuperacionInicial !== null &&
+    estadoRecuperacionInicial.configuredMethodsCount === 0
+      ? 1
+      : 0
+  const totalNotificaciones = turnosPendientes + avisoRecuperacionPendiente
+  const textoBadge = totalNotificaciones > 9 ? '+9' : String(totalNotificaciones)
 
   const consultasSerializadas = consultas.map((c) => {
     const editorEmail = c.updatedBy || c.createdBy
@@ -1444,20 +1467,22 @@ export default async function DashboardPage({
             </Link>
           )}
 
-          {!esModoConsultaGeneral && !esModoHemodialisis && (
-            <Link
-              href="/dashboard/turnos-pendientes"
-              aria-label="Turnos pendientes"
-              className="relative md:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-amber-400 text-slate-900 text-xl shadow-sm hover:bg-amber-300 transition-colors"
-            >
-              🔔
-              {turnosPendientes > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full border-2 border-white dark:border-slate-800 shadow-md">
-                  {textoBadge}
-                </span>
-              )}
-            </Link>
-          )}
+          <Link
+            href="/dashboard/notificaciones"
+            aria-label={
+              totalNotificaciones > 0
+                ? `Notificaciones (${totalNotificaciones} pendientes)`
+                : 'Notificaciones'
+            }
+            className="relative md:hidden w-10 h-10 flex items-center justify-center rounded-lg bg-amber-400 text-slate-900 shadow-sm hover:bg-amber-300 transition-colors"
+          >
+            <Bell className="w-5 h-5" />
+            {totalNotificaciones > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full border-2 border-white dark:border-slate-800 shadow-md">
+                {textoBadge}
+              </span>
+            )}
+          </Link>
 
           <ThemeToggle />
 
@@ -1490,19 +1515,18 @@ export default async function DashboardPage({
               </>
             )}
 
-            {!esModoConsultaGeneral && !esModoHemodialisis && (
-              <Link
-                href="/dashboard/turnos-pendientes"
-                className="relative bg-amber-400 text-slate-900 px-3.5 py-2 rounded-lg text-sm font-semibold hover:bg-amber-300 transition-colors shadow-sm"
-              >
-                🔔 Turnos Pendientes
-                {turnosPendientes > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded-full border-2 border-white dark:border-slate-800 shadow-md">
-                    {textoBadge}
-                  </span>
-                )}
-              </Link>
-            )}
+            <Link
+              href="/dashboard/notificaciones"
+              className="relative inline-flex items-center gap-1.5 bg-amber-400 text-slate-900 px-3.5 py-2 rounded-lg text-sm font-semibold hover:bg-amber-300 transition-colors shadow-sm whitespace-nowrap"
+            >
+              <Bell className="w-4 h-4" />
+              <span>Notificaciones</span>
+              {totalNotificaciones > 0 && (
+                <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold px-2 py-0.5 rounded-full border-2 border-white dark:border-slate-800 shadow-md">
+                  {textoBadge}
+                </span>
+              )}
+            </Link>
 
             <div className="text-right">
               <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{nombreMedico}</p>

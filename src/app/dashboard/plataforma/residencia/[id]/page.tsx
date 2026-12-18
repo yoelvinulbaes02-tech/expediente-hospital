@@ -21,6 +21,15 @@ import {
 } from '../../actions'
 import { usuarioEnListaImportador } from '@/lib/importer-permissions'
 import { SuperAdminUserPasswordButton } from '@/components/SuperAdminUserPasswordButton'
+import { SuperAdminModeloTransferButton } from '@/components/SuperAdminModeloTransferButton'
+import {
+  MODELO_DEMO_EMAIL,
+  MODELO_DEMO_SLUG_PREFIX,
+  PROTECTED_RESIDENCY_SLUGS,
+  PROTECTED_SOURCE_EMAILS,
+  esResidenciaModeloDemo,
+  extraerMetaModeloDemo,
+} from '@/lib/modelo-demo-bootstrap'
 
 const INTERFACES_DISPONIBLES = [
   {
@@ -116,31 +125,48 @@ export default async function ControlResidenciaSuperAdminPage({
     redirect('/dashboard/plataforma?error=' + encodeURIComponent('Residencia no encontrada.'))
   }
 
-  const [usuarios, pagos] = await Promise.all([
-    prisma.user.findMany({
-      where: {
-        residencyId: residency.id,
-        role: { not: 'SUPERADMIN' },
-        ...(busqueda
-          ? {
-              OR: [
-                { fullName: { contains: busqueda, mode: 'insensitive' } },
-                { email: { contains: busqueda, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
-      },
-      orderBy: [{ isActive: 'desc' }, { fullName: 'asc' }],
-    }),
-    prisma.subscriptionPayment.findMany({
-      where: { residencyId: residency.id, isTestReset: false },
-      include: {
-        user: { select: { fullName: true, email: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 40,
-    }),
-  ])
+  const [usuarios, pagos, modeloUsuarioActual, activasResidencias, usuariosBaseResidencia] =
+    await Promise.all([
+      prisma.user.findMany({
+        where: {
+          residencyId: residency.id,
+          role: { not: 'SUPERADMIN' },
+          ...(busqueda
+            ? {
+                OR: [
+                  { fullName: { contains: busqueda, mode: 'insensitive' } },
+                  { email: { contains: busqueda, mode: 'insensitive' } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [{ isActive: 'desc' }, { fullName: 'asc' }],
+      }),
+      prisma.subscriptionPayment.findMany({
+        where: { residencyId: residency.id, isTestReset: false },
+        include: {
+          user: { select: { fullName: true, email: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+      }),
+      prisma.user.findFirst({
+        where: {
+          isActive: true,
+          residency: { isActive: true, slug: { startsWith: MODELO_DEMO_SLUG_PREFIX } },
+          role: { not: 'SUPERADMIN' },
+        },
+        select: { email: true },
+      }),
+      prisma.residency.findMany({
+        where: { isActive: true },
+        select: { id: true, slug: true, surgicalStatsExtra: true },
+      }),
+      prisma.user.findMany({
+        where: { residencyId: residency.id, role: { not: 'SUPERADMIN' } },
+        select: { id: true, email: true },
+      }),
+    ])
 
   const todosActivos = usuarios.filter((u) => u.isActive)
   let alDiaCount = 0
@@ -165,6 +191,20 @@ export default async function ControlResidenciaSuperAdminPage({
   })
   const configGrupal = extraerConfigPrecioGrupal(residency.surgicalStatsExtra)
   const tarifaGrupal = calcularTarifaGrupalResidencia(residency, activosTotalResidencia)
+
+  const esModeloActual = esResidenciaModeloDemo(residency.slug, residency.surgicalStatsExtra)
+  const metaModelo = extraerMetaModeloDemo(residency.surgicalStatsExtra)
+  const modeloEmailActivo = modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || null
+  const userIdsSet = new Set(usuariosBaseResidencia.map((u) => u.id))
+  const restorableIds = (metaModelo.demoOrigin?.suspendedUserIds ?? []).filter((uid) =>
+    userIdsSet.has(uid)
+  )
+  const totalModeloActivas = activasResidencias.filter((r) =>
+    esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra)
+  ).length
+  const esProtegida =
+    PROTECTED_RESIDENCY_SLUGS.has(residency.slug) ||
+    usuariosBaseResidencia.some((u) => PROTECTED_SOURCE_EMAILS.has(u.email.trim().toLowerCase()))
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
@@ -209,6 +249,57 @@ export default async function ControlResidenciaSuperAdminPage({
             ⚠️ {error}
           </div>
         )}
+
+        {/* ESTADO EN MODELO DE PRESENTACIÓN VS RESIDENCIA NORMAL */}
+        <div
+          className={`rounded-xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            esModeloActual
+              ? 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800'
+              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+          }`}
+        >
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Ubicación en Plataforma
+            </p>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+              {esModeloActual
+                ? '🎭 Pertenece al Modelo Único de Presentación'
+                : '🏥 Residencia Normal Independiente'}
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+              {esModeloActual
+                ? `Solo aparece en el Modelo para compradores y adopta automáticamente la credencial ${modeloEmailActivo || 'del Modelo'}. Puedes convertirla en residencia normal cuando lo desees.`
+                : esProtegida
+                  ? 'Esta residencia contiene cuentas protegidas del sistema y permanece independiente.'
+                  : `Funciona de forma independiente con sus propios usuarios. Si deseas, puedes pasarla al Modelo de Presentación para que quede solo en el Modelo y adopte la credencial ${modeloEmailActivo || 'del Modelo'}.`}
+            </p>
+          </div>
+
+          {!esProtegida && (
+            <div className="shrink-0">
+              {esModeloActual ? (
+                <SuperAdminModeloTransferButton
+                  mode="TO_NORMAL"
+                  residencyId={residency.id}
+                  residencyName={residency.name}
+                  residencySlug={residency.slug}
+                  hasRestorableUsers={restorableIds.length > 0}
+                  restorableUsersCount={restorableIds.length}
+                  isLastModeloInterface={totalModeloActivas <= 1}
+                />
+              ) : (
+                <SuperAdminModeloTransferButton
+                  mode="TO_MODELO"
+                  residencyId={residency.id}
+                  residencyName={residency.name}
+                  residencySlug={residency.slug}
+                  modeloEmail={modeloEmailActivo}
+                />
+              )}
+            </div>
+          )}
+        </div>
 
         {/* SELECTOR RÁPIDO DE MODALIDAD DE COBRO */}
         <div
