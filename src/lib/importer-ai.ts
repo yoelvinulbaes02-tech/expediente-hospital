@@ -187,6 +187,7 @@ export async function extraerRegistrosClinicosConIA(params: {
   rawText?: string
   targetInterfaceMode?: string
   areasDisponibles?: string[]
+  onProgress?: () => void
 }): Promise<{
   records: ImportedClinicalRecord[]
   warnings: string[]
@@ -242,7 +243,7 @@ Reglas estrictas de extracción:
     areasHint,
     params.rawText?.trim()
       ? `Contenido textual adicional a analizar:\n"""\n${params.rawText.trim().slice(0, 35000)}\n"""`
-      : 'Analiza las imágenes o documentos adjuntos y extrae TODOS los pacientes y todos sus datos clínicos.',
+      : 'Analiza las imágenes o documentos adjuntos y extrae TODOS los pacientes y todos sus datos clínicos en formato JSON con las claves { "records": [...], "warnings": [...] }.',
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -270,48 +271,114 @@ Reglas estrictas de extracción:
     }
   }
 
-  let interaction
-  try {
-    interaction = await ai.interactions.create({
-      model: 'gemini-4-hydrogen',
+  const runStreamingAttempt = async (opts: {
+    model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'
+    thinkingLevel: 'low' | 'minimal'
+    useSchema: boolean
+  }): Promise<string> => {
+    const stream = await ai.interactions.create({
+      model: opts.model,
       input: inputParts,
       system_instruction: systemInstruction,
       generation_config: {
-        thinking_level: 'low',
+        thinking_level: opts.thinkingLevel,
       },
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: CLINICAL_EXTRACTION_SCHEMA,
-      },
+      response_format: opts.useSchema
+        ? {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: CLINICAL_EXTRACTION_SCHEMA,
+          }
+        : {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+      stream: true,
       store: false,
+    })
+
+    const textChunks: string[] = []
+    let completedInteraction: unknown = null
+
+    for await (const event of stream) {
+      const ev = event as unknown as {
+        event_type?: string
+        delta?: { type?: string; text?: string }
+        interaction?: unknown
+      }
+      if (ev.event_type === 'step.delta' && ev.delta?.type === 'text' && ev.delta.text) {
+        textChunks.push(ev.delta.text)
+        params.onProgress?.()
+      } else if (ev.event_type === 'interaction.completed' && ev.interaction) {
+        completedInteraction = ev.interaction
+      }
+    }
+
+    const joined = textChunks.join('').trim()
+    return joined || extractTextFromInteraction(completedInteraction)
+  }
+
+  let rawOut = ''
+  try {
+    rawOut = await runStreamingAttempt({
+      model: 'gemini-4-hydrogen',
+      thinkingLevel: 'low',
+      useSchema: true,
     })
   } catch (primaryErr) {
     const errText = primaryErr instanceof Error ? primaryErr.message : String(primaryErr ?? '')
-    const maybeSchemaOrConfig =
-      /schema|response_format|thinking_level|invalid_argument/i.test(errText)
+    const lowerErr = errText.toLowerCase()
+    const isAuthOrPermission =
+      lowerErr.includes('api_key_invalid') ||
+      lowerErr.includes('api key not valid') ||
+      lowerErr.includes('401') ||
+      lowerErr.includes('403') ||
+      lowerErr.includes('permission_denied')
 
-    if (!maybeSchemaOrConfig) {
+    if (isAuthOrPermission) {
       throw new Error(formatGeminiErrorMessage(primaryErr))
     }
 
+    const maybeSchemaOrConfig =
+      /schema|response_format|thinking_level|invalid_argument/i.test(errText)
+
+    if (maybeSchemaOrConfig) {
+      try {
+        rawOut = await runStreamingAttempt({
+          model: 'gemini-4-hydrogen',
+          thinkingLevel: 'low',
+          useSchema: false,
+        })
+      } catch {
+        rawOut = ''
+      }
+    }
+
+    if (!rawOut.trim()) {
+      try {
+        rawOut = await runStreamingAttempt({
+          model: 'gemini-3.5-flash-lite',
+          thinkingLevel: 'minimal',
+          useSchema: false,
+        })
+      } catch (fallbackErr) {
+        throw new Error(formatGeminiErrorMessage(fallbackErr))
+      }
+    }
+  }
+
+  if (!rawOut.trim()) {
     try {
-      interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
-        input: inputParts,
-        system_instruction: systemInstruction,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-        },
-        store: false,
+      rawOut = await runStreamingAttempt({
+        model: 'gemini-3.5-flash-lite',
+        thinkingLevel: 'minimal',
+        useSchema: false,
       })
     } catch (fallbackErr) {
       throw new Error(formatGeminiErrorMessage(fallbackErr))
     }
   }
 
-  const rawOut = extractTextFromInteraction(interaction)
   if (!rawOut.trim()) {
     throw new Error('La IA no devolvió datos reconocibles de la fuente proporcionada.')
   }

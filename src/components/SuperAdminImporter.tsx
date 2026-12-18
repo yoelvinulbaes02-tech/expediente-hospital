@@ -347,6 +347,79 @@ export function SuperAdminImporter({
     detectedFormat?: string
     warnings?: string[]
   }> {
+    const contentType = (resp.headers.get('content-type') ?? '').toLowerCase()
+
+    if (resp.ok && contentType.includes('application/x-ndjson') && resp.body) {
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let finalResult: {
+        ok?: boolean
+        error?: string
+        records?: ImportedClinicalRecord[]
+        detectedFormat?: string
+        warnings?: string[]
+      } | null = null
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const line of lines) {
+          const clean = line.trim()
+          if (!clean) continue
+          try {
+            const msg = JSON.parse(clean) as {
+              type?: string
+              ok?: boolean
+              error?: string
+              records?: ImportedClinicalRecord[]
+              detectedFormat?: string
+              warnings?: string[]
+            }
+            if (msg.type === 'result') {
+              finalResult = msg
+            }
+          } catch {
+            // Ignorar fragmentos parciales
+          }
+        }
+      }
+
+      if (buffer.trim()) {
+        try {
+          const msg = JSON.parse(buffer.trim()) as {
+            type?: string
+            ok?: boolean
+            error?: string
+            records?: ImportedClinicalRecord[]
+            detectedFormat?: string
+            warnings?: string[]
+          }
+          if (msg.type === 'result') {
+            finalResult = msg
+          }
+        } catch {
+          // Ignorar
+        }
+      }
+
+      if (finalResult?.ok) {
+        return {
+          ok: true,
+          records: finalResult.records ?? [],
+          detectedFormat: finalResult.detectedFormat,
+          warnings: finalResult.warnings ?? [],
+        }
+      }
+      return {
+        ok: false,
+        error: finalResult?.error || fallbackMsg,
+      }
+    }
+
     const rawText = await resp.text().catch(() => '')
     let parsed: {
       ok?: boolean
@@ -413,7 +486,7 @@ export function SuperAdminImporter({
   async function optimizarImagenParaIA(file: File): Promise<File> {
     if (typeof window === 'undefined' || typeof document === 'undefined') return file
     const isStandardFast =
-      (file.type === 'image/jpeg' || file.type === 'image/png') && file.size <= 750 * 1024
+      (file.type === 'image/jpeg' || file.type === 'image/png') && file.size <= 350 * 1024
 
     try {
       const objectUrl = URL.createObjectURL(file)
@@ -425,7 +498,7 @@ export function SuperAdminImporter({
           el.src = objectUrl
         })
 
-        const maxDim = 1800
+        const maxDim = 1350
         const w = img.naturalWidth || img.width
         const h = img.naturalHeight || img.height
         if (isStandardFast && w <= maxDim && h <= maxDim) {
@@ -448,7 +521,7 @@ export function SuperAdminImporter({
         ctx.drawImage(img, 0, 0, targetW, targetH)
 
         const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.88)
+          canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82)
         )
         if (!blob) return file
 
@@ -482,13 +555,14 @@ export function SuperAdminImporter({
         setAnalyzeStatusText(
           imageDrafts.length > 1
             ? `Analizando imagen ${i + 1} de ${imageDrafts.length} con IA...`
-            : 'Optimizando y analizando imagen con IA...'
+            : 'Analizando imagen con IA...'
         )
         const optimizedFile = await optimizarImagenParaIA(draft.file)
 
         const fd = new FormData()
         fd.append('residencyId', targetResidencyId)
         fd.append('forceAi', '1')
+        fd.append('stream', '1')
         fd.append('files', optimizedFile)
 
         const resp = await fetch('/api/plataforma/import', {
@@ -583,6 +657,7 @@ export function SuperAdminImporter({
     try {
       const fd = new FormData()
       fd.append('residencyId', targetResidencyId)
+      fd.append('stream', '1')
       if (forceAiOnDocs) fd.append('forceAi', '1')
       for (const f of selectedFiles) {
         const esImagen =

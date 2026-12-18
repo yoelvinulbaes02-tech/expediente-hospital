@@ -129,81 +129,146 @@ export async function POST(req: NextRequest) {
       const requestedResidencyId = String(formData.get('residencyId') ?? '').trim() || undefined
       const residencyId = perm.isSuperAdmin ? requestedResidencyId : perm.lockedResidencyId
       const forceAi = String(formData.get('forceAi') ?? '') === '1'
-      const resInfo = await resolveResidencyContext(residencyId)
+      const wantsStream = String(formData.get('stream') ?? '') === '1'
 
-      const mediaFiles = rawFiles.filter((f) => isImageFile(f) || isPdfFile(f))
-      const docFiles = rawFiles.filter((f) => !isImageFile(f) && !isPdfFile(f))
+      const processMultipartFiles = async (onProgress?: () => void) => {
+        const resInfo = await resolveResidencyContext(residencyId)
+        const mediaFiles = rawFiles.filter((f) => isImageFile(f) || isPdfFile(f))
+        const docFiles = rawFiles.filter((f) => !isImageFile(f) && !isPdfFile(f))
 
-      const combinedRecords: ImportedClinicalRecord[] = []
-      const combinedWarnings: string[] = []
-      const formatLabels: string[] = []
+        const combinedRecords: ImportedClinicalRecord[] = []
+        const combinedWarnings: string[] = []
+        const formatLabels: string[] = []
 
-      // 1. Procesar imágenes y/o PDFs con Gemini Vision
-      if (mediaFiles.length > 0) {
-        const mediaInputs: AiMediaInput[] = []
-        for (const mf of mediaFiles) {
-          const buf = Buffer.from(await mf.arrayBuffer())
-          mediaInputs.push({
-            base64: buf.toString('base64'),
-            mimeType: resolveMimeType(mf),
-            filename: mf.name,
-            kind: isPdfFile(mf) ? 'document' : 'image',
-          })
-        }
+        // 1. Procesar imágenes y/o PDFs con Gemini Vision
+        if (mediaFiles.length > 0) {
+          const mediaInputs: AiMediaInput[] = []
+          for (const mf of mediaFiles) {
+            const buf = Buffer.from(await mf.arrayBuffer())
+            mediaInputs.push({
+              base64: buf.toString('base64'),
+              mimeType: resolveMimeType(mf),
+              filename: mf.name,
+              kind: isPdfFile(mf) ? 'document' : 'image',
+            })
+          }
 
-        const aiRes = await extraerRegistrosClinicosConIA({
-          media: mediaInputs,
-          targetInterfaceMode: resInfo.interfaceMode,
-          areasDisponibles: resInfo.areasDisponibles,
-        })
-        combinedRecords.push(...aiRes.records)
-        combinedWarnings.push(...aiRes.warnings)
-        formatLabels.push(
-          `Reconocimiento IA (${mediaFiles.length} ${
-            mediaFiles.length === 1 ? 'imagen/PDF' : 'imágenes/PDFs'
-          })`
-        )
-      }
-
-      // 2. Procesar archivos estructurados (Word/Excel/CSV/TXT/JSON)
-      for (const df of docFiles) {
-        const buffer = Buffer.from(await df.arrayBuffer())
-        const parsed = await parseClinicalBufferOrText({
-          buffer,
-          filename: df.name,
-          contentType: df.type,
-        })
-
-        // Si el usuario pidió IA explícita o el parser determinístico no encontró filas pero hay GEMINI_API_KEY
-        if (
-          (forceAi || parsed.records.length === 0) &&
-          parsed.plainTextFallback?.trim() &&
-          isGeminiImporterConfigured()
-        ) {
-          const aiDoc = await extraerRegistrosClinicosConIA({
-            rawText: parsed.plainTextFallback,
+          const aiRes = await extraerRegistrosClinicosConIA({
+            media: mediaInputs,
             targetInterfaceMode: resInfo.interfaceMode,
             areasDisponibles: resInfo.areasDisponibles,
+            onProgress,
           })
-          if (aiDoc.records.length > 0) {
-            combinedRecords.push(...aiDoc.records)
-            combinedWarnings.push(...aiDoc.warnings)
-            formatLabels.push(`${parsed.detectedFormat} + IA`)
-            continue
-          }
+          combinedRecords.push(...aiRes.records)
+          combinedWarnings.push(...aiRes.warnings)
+          formatLabels.push(
+            `Reconocimiento IA (${mediaFiles.length} ${
+              mediaFiles.length === 1 ? 'imagen/PDF' : 'imágenes/PDFs'
+            })`
+          )
         }
 
-        combinedRecords.push(...parsed.records)
-        combinedWarnings.push(...parsed.warnings)
-        formatLabels.push(parsed.detectedFormat)
+        // 2. Procesar archivos estructurados (Word/Excel/CSV/TXT/JSON)
+        for (const df of docFiles) {
+          const buffer = Buffer.from(await df.arrayBuffer())
+          const parsed = await parseClinicalBufferOrText({
+            buffer,
+            filename: df.name,
+            contentType: df.type,
+          })
+
+          if (
+            (forceAi || parsed.records.length === 0) &&
+            parsed.plainTextFallback?.trim() &&
+            isGeminiImporterConfigured()
+          ) {
+            const aiDoc = await extraerRegistrosClinicosConIA({
+              rawText: parsed.plainTextFallback,
+              targetInterfaceMode: resInfo.interfaceMode,
+              areasDisponibles: resInfo.areasDisponibles,
+              onProgress,
+            })
+            if (aiDoc.records.length > 0) {
+              combinedRecords.push(...aiDoc.records)
+              combinedWarnings.push(...aiDoc.warnings)
+              formatLabels.push(`${parsed.detectedFormat} + IA`)
+              continue
+            }
+          }
+
+          combinedRecords.push(...parsed.records)
+          combinedWarnings.push(...parsed.warnings)
+          formatLabels.push(parsed.detectedFormat)
+        }
+
+        return {
+          ok: true as const,
+          records: combinedRecords,
+          detectedFormat: formatLabels.join(' · ') || 'Archivo',
+          warnings: combinedWarnings,
+        }
       }
 
-      return NextResponse.json({
-        ok: true,
-        records: combinedRecords,
-        detectedFormat: formatLabels.join(' · ') || 'Archivo',
-        warnings: combinedWarnings,
-      })
+      if (wantsStream) {
+        const encoder = new TextEncoder()
+        const stream = new ReadableStream({
+          async start(controller) {
+            const emit = (payload: Record<string, unknown>) => {
+              try {
+                controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`))
+              } catch {
+                // Stream ya cerrado por el cliente
+              }
+            }
+
+            // Primer byte inmediato + latidos cada 1.5s para evitar timeout de 10s en Vercel
+            let lastPingAt = Date.now()
+            emit({ type: 'ping' })
+            const heartbeat = setInterval(() => {
+              lastPingAt = Date.now()
+              emit({ type: 'ping' })
+            }, 1500)
+
+            const emitThrottledPing = () => {
+              const now = Date.now()
+              if (now - lastPingAt >= 400) {
+                lastPingAt = now
+                emit({ type: 'ping' })
+              }
+            }
+
+            try {
+              const result = await processMultipartFiles(emitThrottledPing)
+              emit({ type: 'result', ...result })
+            } catch (streamErr) {
+              const msg =
+                streamErr instanceof Error
+                  ? streamErr.message
+                  : 'Ocurrió un error al procesar las imágenes.'
+              emit({ type: 'result', ok: false, error: msg })
+            } finally {
+              clearInterval(heartbeat)
+              try {
+                controller.close()
+              } catch {
+                // Ignorar cierre duplicado
+              }
+            }
+          },
+        })
+
+        return new Response(stream, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/x-ndjson; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            'X-Accel-Buffering': 'no',
+          },
+        })
+      }
+
+      const result = await processMultipartFiles()
+      return NextResponse.json(result)
     }
 
     const body = (await req.json().catch(() => null)) as {

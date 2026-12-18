@@ -622,17 +622,24 @@ function drawWoodenSledWithPassenger(
 }
 
 export function LoginWinterIceScene({ children }: { children: React.ReactNode }) {
-  // iceActive = visible actualmente; se quita al hacer clic y vuelve tras 5 min sin uso
-  const [iceActive, setIceActive] = useState(true)
-  const [manuallyDisabled, setManuallyDisabled] = useState(false)
+  // cardFrozen = sobre la tarjeta de login; al hacer clic pasa a false (salen del login y patinan por fuera)
+  const [winterEnabled, setWinterEnabled] = useState(true)
+  const [cardFrozen, setCardFrozen] = useState(true)
   const [isDark, setIsDark] = useState(false)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
 
   const cardRef = useRef<HTMLDivElement | null>(null)
   const frostCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const actionCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const worldCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const snowCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const cardFrozenRef = useRef(true)
+  const modeJustChangedRef = useRef(false)
   const inactivityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    cardFrozenRef.current = cardFrozen
+    modeJustChangedRef.current = true
+  }, [cardFrozen])
 
   const clearInactivityTimer = useCallback(() => {
     if (inactivityTimerRef.current) {
@@ -641,10 +648,10 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
     }
   }, [])
 
-  const scheduleAutoRefreeze = useCallback(() => {
+  const scheduleReturnToCard = useCallback(() => {
     clearInactivityTimer()
     inactivityTimerRef.current = setTimeout(() => {
-      setIceActive(true)
+      setCardFrozen(true)
     }, INACTIVITY_REENABLE_MS)
   }, [clearInactivityTimer])
 
@@ -676,20 +683,20 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
     }
   }, [])
 
-  // Quitar la capa de hielo al hacer clic en cualquier parte de la pantalla
-  // y volver a activarla tras 5 minutos de inactividad
+  // Al hacer clic en cualquier parte de la pantalla, derrite el hielo de la tarjeta
+  // y los personajes salen a patinar fuera del login; regresan tras 5 min sin uso
   useEffect(() => {
-    if (manuallyDisabled) {
+    if (!winterEnabled) {
       clearInactivityTimer()
       return
     }
 
-    if (iceActive) {
+    if (cardFrozen) {
       clearInactivityTimer()
       const onScreenClick = (e: PointerEvent) => {
         const target = e.target as HTMLElement | null
         if (target?.closest('[data-winter-toggle="true"]')) return
-        setIceActive(false)
+        setCardFrozen(false)
       }
       window.addEventListener('pointerdown', onScreenClick, true)
       return () => {
@@ -697,10 +704,10 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       }
     }
 
-    // Hielo oculto: iniciar cuenta regresiva de 5 minutos sin uso y reiniciar con cada actividad
-    scheduleAutoRefreeze()
+    // Patinando fuera del login: volver al centro tras 5 min sin actividad
+    scheduleReturnToCard()
     const onUserActivity = () => {
-      scheduleAutoRefreeze()
+      scheduleReturnToCard()
     }
 
     window.addEventListener('pointerdown', onUserActivity, true)
@@ -717,23 +724,24 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       window.removeEventListener('scroll', onUserActivity)
       clearInactivityTimer()
     }
-  }, [iceActive, manuallyDisabled, scheduleAutoRefreeze, clearInactivityTimer])
+  }, [winterEnabled, cardFrozen, scheduleReturnToCard, clearInactivityTimer])
 
   const handleToggleButton = () => {
-    if (iceActive) {
-      clearInactivityTimer()
-      setManuallyDisabled(true)
-      setIceActive(false)
+    clearInactivityTimer()
+    if (!winterEnabled) {
+      setWinterEnabled(true)
+      setCardFrozen(true)
+    } else if (!cardFrozen) {
+      // Si estaban patinando afuera, 1 clic los regresa al instante al login
+      setCardFrozen(true)
     } else {
-      clearInactivityTimer()
-      setManuallyDisabled(false)
-      setIceActive(true)
+      setWinterEnabled(false)
     }
   }
 
   // Nieve ambiental sutil en toda la pantalla
   useEffect(() => {
-    if (!iceActive) return
+    if (!winterEnabled) return
     const canvas = snowCanvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
@@ -804,59 +812,112 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       cancelAnimationFrame(rafId)
       window.removeEventListener('resize', resize)
     }
-  }, [iceActive, isDark, prefersReducedMotion])
+  }, [winterEnabled, isDark, prefersReducedMotion])
 
-  // Escena principal sobre la tarjeta: escarcha, trineo, patinadores acrobáticos, derrapes y bolas de nieve
+  // Escarcha estática de la tarjeta de login
   useEffect(() => {
-    if (!iceActive) return
+    if (!winterEnabled) return
     const card = cardRef.current
     const frostCanvas = frostCanvasRef.current
-    const canvas = actionCanvasRef.current
-    if (!card || !frostCanvas || !canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    let width = card.clientWidth || 440
-    let height = card.clientHeight || 600
+    if (!card || !frostCanvas) return
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
 
-    const syncSizes = () => {
-      width = card.clientWidth || 440
-      height = card.clientHeight || 600
-      canvas.width = Math.floor(width * dpr)
-      canvas.height = Math.floor(height * dpr)
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      buildStaticFrostLayer(frostCanvas, width, height, dpr, isDark)
+    const rebuild = () => {
+      const w = card.clientWidth || 440
+      const h = card.clientHeight || 580
+      buildStaticFrostLayer(frostCanvas, w, h, dpr, isDark)
     }
-    syncSizes()
+    rebuild()
 
-    const ro = new ResizeObserver(syncSizes)
+    const ro = new ResizeObserver(rebuild)
     ro.observe(card)
+    return () => ro.disconnect()
+  }, [winterEnabled, isDark])
 
-    const pickTarget = (role: CharacterRole): { x: number; y: number } => {
-      if (role === 'sled_puller') {
+  // Escena unificada a pantalla completa: los personajes patinan dentro del login y al hacer clic salen a patinar fuera
+  useEffect(() => {
+    if (!winterEnabled) return
+    const worldCanvas = worldCanvasRef.current
+    if (!worldCanvas) return
+    const ctx = worldCanvas.getContext('2d')
+    if (!ctx) return
+
+    let vw = window.innerWidth
+    let vh = window.innerHeight
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+
+    const syncViewport = () => {
+      vw = window.innerWidth
+      vh = window.innerHeight
+      worldCanvas.width = Math.floor(vw * dpr)
+      worldCanvas.height = Math.floor(vh * dpr)
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    syncViewport()
+    window.addEventListener('resize', syncViewport)
+
+    const getCardRect = () => {
+      const el = cardRef.current
+      if (!el) {
         return {
-          x: 68 + Math.random() * Math.max(120, width - 136),
-          y: 44 + Math.random() * Math.max(160, height - 96),
+          left: vw * 0.5 - 220,
+          right: vw * 0.5 + 220,
+          top: vh * 0.5 - 280,
+          bottom: vh * 0.5 + 280,
+          width: 440,
+          height: 560,
         }
       }
+      return el.getBoundingClientRect()
+    }
+
+    const pickTarget = (role: CharacterRole, insideCard: boolean): { x: number; y: number } => {
+      const r = getCardRect()
+      if (insideCard) {
+        const padX = role === 'sled_puller' ? 68 : 34
+        return {
+          x: r.left + padX + Math.random() * Math.max(80, r.width - padX * 2),
+          y: r.top + 38 + Math.random() * Math.max(140, r.height - 76),
+        }
+      }
+
+      // Zonas seguras fuera de la tarjeta de login (izquierda, derecha, arriba o abajo)
+      const zones: Array<{ minX: number; maxX: number; minY: number; maxY: number }> = []
+      if (r.left > 110) {
+        zones.push({ minX: 34, maxX: r.left - 30, minY: 72, maxY: vh - 34 })
+      }
+      if (vw - r.right > 110) {
+        zones.push({ minX: r.right + 30, maxX: vw - 34, minY: 72, maxY: vh - 34 })
+      }
+      if (r.top > 92) {
+        zones.push({ minX: 34, maxX: vw - 34, minY: 56, maxY: r.top - 16 })
+      }
+      if (vh - r.bottom > 70) {
+        zones.push({ minX: 34, maxX: vw - 34, minY: r.bottom + 30, maxY: vh - 24 })
+      }
+      if (zones.length === 0) {
+        zones.push({ minX: 28, maxX: vw - 28, minY: 64, maxY: vh - 24 })
+      }
+
+      const z = zones[Math.floor(Math.random() * zones.length)]!
       return {
-        x: 34 + Math.random() * Math.max(120, width - 68),
-        y: 36 + Math.random() * Math.max(160, height - 74),
+        x: z.minX + Math.random() * Math.max(20, z.maxX - z.minX),
+        y: z.minY + Math.random() * Math.max(20, z.maxY - z.minY),
       }
     }
 
+    const r0 = getCardRect()
     const characters: WinterCharacter[] = [
       // 1. Guía tirando del trineo de madera y rojo
       {
         id: 1,
         role: 'sled_puller',
-        x: Math.max(96, width * 0.25),
-        y: 158,
-        vx: 44,
+        x: r0.left + Math.max(96, r0.width * 0.25),
+        y: r0.top + 158,
+        vx: 46,
         vy: 6,
-        targetX: width * 0.78,
-        targetY: 164,
+        targetX: r0.left + r0.width * 0.78,
+        targetY: r0.top + 164,
         facing: 1,
         stridePhase: 0,
         scarfWave: 0,
@@ -866,8 +927,8 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         jumpHeight: 0,
         jumpDuration: 0.75,
         spinAngle: 0,
-        lastTrailX: Math.max(96, width * 0.25),
-        lastTrailY: 158,
+        lastTrailX: r0.left + Math.max(96, r0.width * 0.25),
+        lastTrailY: r0.top + 158,
         coatColor: '#E2E8F0',
         coatShade: '#94A3B8',
         hatColor: '#1D4ED8',
@@ -880,12 +941,12 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       {
         id: 2,
         role: 'acrobat',
-        x: Math.max(150, width * 0.72),
-        y: Math.max(height - 76, 440),
+        x: r0.left + Math.max(150, r0.width * 0.72),
+        y: r0.top + Math.max(r0.height - 76, 420),
         vx: -48,
         vy: -10,
-        targetX: width * 0.28,
-        targetY: 270,
+        targetX: r0.left + r0.width * 0.28,
+        targetY: r0.top + 270,
         facing: -1,
         stridePhase: 1.4,
         scarfWave: 1.2,
@@ -895,8 +956,8 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         jumpHeight: 0,
         jumpDuration: 0.72,
         spinAngle: 0,
-        lastTrailX: Math.max(150, width * 0.72),
-        lastTrailY: Math.max(height - 76, 440),
+        lastTrailX: r0.left + Math.max(150, r0.width * 0.72),
+        lastTrailY: r0.top + Math.max(r0.height - 76, 420),
         coatColor: '#38BDF8',
         coatShade: '#0284C7',
         hatColor: '#F8FAFC',
@@ -909,12 +970,12 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       {
         id: 3,
         role: 'speed',
-        x: Math.max(66, width * 0.22),
-        y: 54,
+        x: r0.left + Math.max(66, r0.width * 0.22),
+        y: r0.top + 54,
         vx: 56,
         vy: 12,
-        targetX: width * 0.82,
-        targetY: 84,
+        targetX: r0.left + r0.width * 0.82,
+        targetY: r0.top + 84,
         facing: 1,
         stridePhase: 2.8,
         scarfWave: 2.5,
@@ -924,8 +985,8 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         jumpHeight: 0,
         jumpDuration: 0.65,
         spinAngle: 0,
-        lastTrailX: Math.max(66, width * 0.22),
-        lastTrailY: 54,
+        lastTrailX: r0.left + Math.max(66, r0.width * 0.22),
+        lastTrailY: r0.top + 54,
         coatColor: '#15803D',
         coatShade: '#166534',
         hatColor: '#EA580C',
@@ -938,12 +999,12 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       {
         id: 4,
         role: 'playful',
-        x: Math.max(120, width * 0.62),
-        y: 350,
+        x: r0.left + Math.max(120, r0.width * 0.62),
+        y: r0.top + 350,
         vx: -38,
         vy: 8,
-        targetX: width * 0.2,
-        targetY: Math.max(height - 96, 420),
+        targetX: r0.left + r0.width * 0.2,
+        targetY: r0.top + Math.max(r0.height - 96, 400),
         facing: -1,
         stridePhase: 4.1,
         scarfWave: 0.7,
@@ -953,8 +1014,8 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         jumpHeight: 0,
         jumpDuration: 0.65,
         spinAngle: 0,
-        lastTrailX: Math.max(120, width * 0.62),
-        lastTrailY: 350,
+        lastTrailX: r0.left + Math.max(120, r0.width * 0.62),
+        lastTrailY: r0.top + 350,
         coatColor: '#7C3AED',
         coatShade: '#5B21B6',
         hatColor: '#F43F5E',
@@ -965,7 +1026,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       },
     ]
 
-    const puller = characters[0]
+    const puller = characters[0]!
     const sled: SledState = {
       x: puller.x - 42,
       y: puller.y + 4,
@@ -976,13 +1037,29 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
     }
 
     const tracks: BladeTrack[] = [
-      { x1: 24, y1: 54, x2: width * 0.45, y2: 72, alpha: 0.45, width: 1.15, dualGap: 3 },
-      { x1: width * 0.22, y1: 162, x2: width * 0.78, y2: 158, alpha: 0.42, width: 1.3, dualGap: 7 },
       {
-        x1: width * 0.48,
-        y1: height - 86,
-        x2: width * 0.85,
-        y2: height - 62,
+        x1: r0.left + 24,
+        y1: r0.top + 54,
+        x2: r0.left + r0.width * 0.45,
+        y2: r0.top + 72,
+        alpha: 0.45,
+        width: 1.15,
+        dualGap: 3,
+      },
+      {
+        x1: r0.left + r0.width * 0.22,
+        y1: r0.top + 162,
+        x2: r0.left + r0.width * 0.78,
+        y2: r0.top + 158,
+        alpha: 0.42,
+        width: 1.3,
+        dualGap: 7,
+      },
+      {
+        x1: r0.left + r0.width * 0.48,
+        y1: r0.top + r0.height - 86,
+        x2: r0.left + r0.width * 0.85,
+        y2: r0.top + r0.height - 62,
         alpha: 0.44,
         width: 1.15,
         dualGap: 3,
@@ -1014,7 +1091,27 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       const dt = Math.min((now - lastTime) / 1000, 0.05)
       lastTime = now
 
-      ctx.clearRect(0, 0, width, height)
+      const insideCard = cardFrozenRef.current
+      const cardRect = getCardRect()
+
+      // Si cambió entre dentro/fuera del login, redirigir a todos inmediatamente
+      if (modeJustChangedRef.current) {
+        modeJustChangedRef.current = false
+        for (const ch of characters) {
+          const next = pickTarget(ch.role, insideCard)
+          ch.targetX = next.x
+          ch.targetY = next.y
+          if (!insideCard && ch.action === 'brake') {
+            ch.action = 'glide'
+            ch.actionTimer = 0
+          }
+        }
+        if (!insideCard) {
+          spawnIceSpray(puller.x, puller.y, puller.facing, 10)
+        }
+      }
+
+      ctx.clearRect(0, 0, vw, vh)
 
       // 1. Actualizar movimiento y acciones de personajes
       if (!prefersReducedMotion) {
@@ -1054,7 +1151,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
                 ch.action = 'glide'
                 ch.jumpHeight = 0
                 ch.spinAngle = 0
-                const next = pickTarget(ch.role)
+                const next = pickTarget(ch.role, insideCard)
                 ch.targetX = next.x
                 ch.targetY = next.y
               }
@@ -1092,19 +1189,20 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
           const dx = ch.targetX - ch.x
           const dy = ch.targetY - ch.y
           const dist = Math.hypot(dx, dy)
-          if (dist < 18) {
-            const next = pickTarget(ch.role)
+          if (dist < 20) {
+            const next = pickTarget(ch.role, insideCard)
             ch.targetX = next.x
             ch.targetY = next.y
           } else {
+            const speedBoost = !insideCard ? 1.25 : 1
             const baseSpeed =
-              ch.role === 'speed'
+              (ch.role === 'speed'
                 ? 68
                 : ch.role === 'sled_puller'
-                  ? 48
+                  ? 50
                   : ch.role === 'acrobat'
                     ? 56
-                    : 46
+                    : 48) * speedBoost
             const mult =
               ch.action === 'brake'
                 ? 0.22
@@ -1113,10 +1211,29 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
                   : ch.action === 'spin'
                     ? 0.45
                     : 1
-            const desiredVx = (dx / dist) * baseSpeed * mult
-            const desiredVy = (dy / dist) * baseSpeed * mult
-            ch.vx += (desiredVx - ch.vx) * Math.min(1, dt * 2.6)
-            ch.vy += (desiredVy - ch.vy) * Math.min(1, dt * 2.6)
+            let desiredVx = (dx / dist) * baseSpeed * mult
+            let desiredVy = (dy / dist) * baseSpeed * mult
+
+            // Cuando están afuera del login, rodear suavemente la tarjeta para no tapar el formulario
+            if (!insideCard) {
+              const margin = 18
+              const inCardX = ch.x > cardRect.left - margin && ch.x < cardRect.right + margin
+              const inCardY = ch.y > cardRect.top - margin && ch.y < cardRect.bottom + margin
+              if (inCardX && inCardY) {
+                const dLeft = Math.abs(ch.x - (cardRect.left - margin))
+                const dRight = Math.abs(cardRect.right + margin - ch.x)
+                const dTop = Math.abs(ch.y - (cardRect.top - margin))
+                const dBottom = Math.abs(cardRect.bottom + margin - ch.y)
+                const minEdge = Math.min(dLeft, dRight, dTop, dBottom)
+                if (minEdge === dLeft) desiredVx = -110
+                else if (minEdge === dRight) desiredVx = 110
+                else if (minEdge === dTop) desiredVy = -110
+                else desiredVy = 110
+              }
+            }
+
+            ch.vx += (desiredVx - ch.vx) * Math.min(1, dt * 2.8)
+            ch.vy += (desiredVy - ch.vy) * Math.min(1, dt * 2.8)
           }
 
           ch.x += ch.vx * dt
@@ -1136,11 +1253,11 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
                 y1: ch.lastTrailY,
                 x2: ch.x,
                 y2: ch.y,
-                alpha: 0.65,
+                alpha: 0.62,
                 width: 1.1,
                 dualGap: 2.8,
               })
-              if (tracks.length > 260) tracks.shift()
+              if (tracks.length > 320) tracks.shift()
               ch.lastTrailX = ch.x
               ch.lastTrailY = ch.y
             }
@@ -1167,7 +1284,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
             y1: sled.lastY,
             x2: sled.x,
             y2: sled.y,
-            alpha: 0.58,
+            alpha: 0.56,
             width: 1.35,
             dualGap: 6.5,
           })
@@ -1190,7 +1307,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       // 2. Dibujar estelas de cuchillas y patines del trineo
       for (let i = tracks.length - 1; i >= 0; i--) {
         const tr = tracks[i]
-        if (!prefersReducedMotion) tr.alpha -= dt * 0.08
+        if (!prefersReducedMotion) tr.alpha -= dt * 0.085
         if (tr.alpha <= 0.01) {
           tracks.splice(i, 1)
           continue
@@ -1301,15 +1418,15 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
 
     return () => {
       cancelAnimationFrame(rafId)
-      ro.disconnect()
+      window.removeEventListener('resize', syncViewport)
     }
-  }, [iceActive, isDark, prefersReducedMotion])
+  }, [winterEnabled, isDark, prefersReducedMotion])
 
   return (
     <div
       data-nexo-interface="AUTH_LOGIN"
       className={`min-h-screen flex flex-col justify-center items-center p-4 pt-16 transition-colors duration-500 relative overflow-hidden ${
-        iceActive
+        winterEnabled
           ? 'bg-gradient-to-b from-[#e4f2fc] via-[#f2f9ff] to-[#d9edfc] dark:from-[#061322] dark:via-[#0b1f36] dark:to-[#071628]'
           : 'bg-slate-50 dark:bg-slate-900'
       }`}
@@ -1319,7 +1436,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         ref={snowCanvasRef}
         aria-hidden="true"
         className={`fixed inset-0 pointer-events-none z-0 transition-opacity duration-500 ${
-          iceActive ? 'opacity-100' : 'opacity-0'
+          winterEnabled ? 'opacity-100' : 'opacity-0'
         }`}
       />
 
@@ -1339,21 +1456,27 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
             type="button"
             data-winter-toggle="true"
             onClick={handleToggleButton}
-            aria-pressed={iceActive}
+            aria-pressed={winterEnabled}
             title={
-              iceActive
-                ? 'Ocultar efecto de hielo invernal'
-                : 'Mostrar pista de hielo invernal ahora (vuelve automático tras 5 min sin uso)'
+              !winterEnabled
+                ? 'Activar patinadores de invierno'
+                : cardFrozen
+                  ? 'Desactivar escena de invierno'
+                  : 'Regresar patinadores al recuadro de acceso'
             }
             className={`h-10 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              iceActive
+              winterEnabled
                 ? 'bg-sky-100/95 hover:bg-sky-200/95 border-sky-300 text-sky-900 dark:bg-sky-900/70 dark:hover:bg-sky-800/80 dark:border-sky-500/50 dark:text-sky-100'
                 : 'bg-white/95 hover:bg-slate-100 border-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-600 dark:text-slate-200'
             }`}
           >
             <Snowflake className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">
-              {iceActive ? 'Invierno' : 'Activar hielo'}
+              {!winterEnabled
+                ? 'Activar invierno'
+                : cardFrozen
+                  ? 'Invierno'
+                  : 'Regresar al centro'}
             </span>
           </button>
           <ThemeToggle />
@@ -1364,7 +1487,7 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
       <div
         ref={cardRef}
         className={`relative z-10 w-full max-w-md p-8 transition-all duration-500 overflow-hidden ${
-          iceActive
+          winterEnabled && cardFrozen
             ? 'rounded-[28px] bg-[#eaf5ff]/92 dark:bg-[#0d2238]/92 backdrop-blur-xl border border-sky-300/85 dark:border-sky-300/45 shadow-[0_20px_55px_-12px_rgba(14,116,144,0.32),inset_0_0_28px_rgba(186,230,253,0.48)] dark:shadow-[0_20px_55px_-10px_rgba(2,132,199,0.42),inset_0_0_30px_rgba(125,211,252,0.22)]'
             : 'rounded-2xl bg-white dark:bg-slate-800 shadow-xl border border-slate-200 dark:border-slate-700'
         }`}
@@ -1372,19 +1495,26 @@ export function LoginWinterIceScene({ children }: { children: React.ReactNode })
         {/* Contenido de acceso */}
         <div className="relative z-20 space-y-6">{children}</div>
 
-        {/* Capa helada esmerilada + escarcha + patinadores + trineo (se derrite al hacer click y regresa en 5 min) */}
+        {/* Capa helada de la tarjeta (se derrite al hacer clic para despejar el login) */}
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 z-30 rounded-[28px] transition-opacity duration-500 ${
-            iceActive ? 'opacity-100' : 'opacity-0'
+            winterEnabled && cardFrozen ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {/* Velo sutil de escarcha en los bordes que preserva la legibilidad */}
           <div className="absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/75 dark:ring-sky-200/30 bg-[radial-gradient(ellipse_at_center,transparent_48%,rgba(186,230,253,0.28)_100%)] dark:bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(56,189,248,0.16)_100%)]" />
           <canvas ref={frostCanvasRef} className="absolute inset-0 w-full h-full" />
-          <canvas ref={actionCanvasRef} className="absolute inset-0 w-full h-full" />
         </div>
       </div>
+
+      {/* Pista unificada en pantalla completa: patinan sobre el login y al hacer clic salen fuera y siguen patinando */}
+      {winterEnabled && (
+        <canvas
+          ref={worldCanvasRef}
+          aria-hidden="true"
+          className="fixed inset-0 w-full h-full pointer-events-none z-30"
+        />
+      )}
     </div>
   )
 }
