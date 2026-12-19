@@ -184,7 +184,13 @@ export default async function ExpedientePage({
       viralSerologies: { orderBy: { updatedAt: 'desc' }, take: 1 },
       vascularAccesses: { where: { isActive: true }, take: 1 },
       residency: {
-        select: { name: true, specialty: true, slug: true, interfaceMode: true },
+        select: {
+          name: true,
+          specialty: true,
+          slug: true,
+          interfaceMode: true,
+          surgicalStatsExtra: true,
+        },
       },
     },
   })

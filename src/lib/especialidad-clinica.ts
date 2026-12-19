@@ -53,16 +53,33 @@ function normalizarClave(texto?: string | null): string {
     .trim()
 }
 
-export function resolverEspecialidadClinica(
-  residency?: {
-    interfaceMode?: string | null
-    name?: string | null
-    specialty?: string | null
-    slug?: string | null
-  } | null
-): EspecialidadClinica {
+export type ResidencyLike = {
+  interfaceMode?: string | null
+  name?: string | null
+  specialty?: string | null
+  slug?: string | null
+  surgicalStatsExtra?: unknown
+}
+
+export function extraerEspecialidadExplicita(
+  surgicalStatsExtra: unknown
+): EspecialidadClinica | null {
+  if (!surgicalStatsExtra || typeof surgicalStatsExtra !== 'object' || Array.isArray(surgicalStatsExtra)) {
+    return null
+  }
+  const raw = (surgicalStatsExtra as Record<string, unknown>).especialidadClinica
+  if (raw === 'NEUROLOGIA' || raw === 'COSMIATRIA' || raw === 'NEFROLOGIA' || raw === 'PSIQUIATRIA') {
+    return raw
+  }
+  return null
+}
+
+export function resolverEspecialidadClinica(residency?: ResidencyLike | null): EspecialidadClinica {
   if (!residency) return 'NEFROLOGIA'
   if (esPsiquiatriaPuro(residency)) return 'PSIQUIATRIA'
+
+  const explicita = extraerEspecialidadExplicita(residency.surgicalStatsExtra)
+  if (explicita) return explicita
 
   const texto = normalizarClave(
     `${residency.name ?? ''} ${residency.specialty ?? ''} ${residency.slug ?? ''}`
@@ -83,6 +100,105 @@ export function resolverEspecialidadClinica(
   }
 
   return 'NEFROLOGIA'
+}
+
+export type InterfaceModeBase =
+  | 'CONSULTAS'
+  | 'PSIQUIATRIA'
+  | 'HOSPITALIZACION'
+  | 'MEDICINA_INTERNA'
+  | 'CIRUGIA'
+  | 'ORTOPEDIA'
+  | 'EMERGENCIA'
+  | 'HEMATOLOGIA'
+  | 'HEMODIALISIS'
+  | 'CARDIOLOGIA'
+
+export function parsearSelectorInterfaz(raw: string): {
+  interfaceMode: InterfaceModeBase
+  especialidadClinica: EspecialidadClinica | null
+} {
+  if (raw === 'CONSULTAS_NEUROLOGIA') {
+    return { interfaceMode: 'CONSULTAS', especialidadClinica: 'NEUROLOGIA' }
+  }
+  if (raw === 'CONSULTAS_COSMIATRIA') {
+    return { interfaceMode: 'CONSULTAS', especialidadClinica: 'COSMIATRIA' }
+  }
+  if (raw === 'HOSP_NEUROLOGIA') {
+    return { interfaceMode: 'HOSPITALIZACION', especialidadClinica: 'NEUROLOGIA' }
+  }
+  if (raw === 'HOSP_COSMIATRIA') {
+    return { interfaceMode: 'HOSPITALIZACION', especialidadClinica: 'COSMIATRIA' }
+  }
+  if (raw === 'HOSPITALIZACION') {
+    return { interfaceMode: 'HOSPITALIZACION', especialidadClinica: 'NEFROLOGIA' }
+  }
+  if (raw === 'CONSULTAS') {
+    return { interfaceMode: 'CONSULTAS', especialidadClinica: 'NEFROLOGIA' }
+  }
+  if (raw === 'MEDICINA_INTERNA') return { interfaceMode: 'MEDICINA_INTERNA', especialidadClinica: null }
+  if (raw === 'CIRUGIA') return { interfaceMode: 'CIRUGIA', especialidadClinica: null }
+  if (raw === 'ORTOPEDIA') return { interfaceMode: 'ORTOPEDIA', especialidadClinica: null }
+  if (raw === 'EMERGENCIA') return { interfaceMode: 'EMERGENCIA', especialidadClinica: null }
+  if (raw === 'HEMATOLOGIA') return { interfaceMode: 'HEMATOLOGIA', especialidadClinica: null }
+  if (raw === 'HEMODIALISIS') return { interfaceMode: 'HEMODIALISIS', especialidadClinica: null }
+  if (raw === 'CARDIOLOGIA') return { interfaceMode: 'CARDIOLOGIA', especialidadClinica: null }
+  if (raw === 'PSIQUIATRIA') return { interfaceMode: 'PSIQUIATRIA', especialidadClinica: 'PSIQUIATRIA' }
+  return { interfaceMode: 'CONSULTAS', especialidadClinica: 'NEFROLOGIA' }
+}
+
+export function valorSelectorInterfaz(residency?: ResidencyLike | null): string {
+  if (!residency) return 'CONSULTAS'
+  const mode = String(residency.interfaceMode ?? 'CONSULTAS')
+  if (mode === 'CONSULTAS') {
+    const esp = resolverEspecialidadClinica(residency)
+    if (esp === 'NEUROLOGIA') return 'CONSULTAS_NEUROLOGIA'
+    if (esp === 'COSMIATRIA') return 'CONSULTAS_COSMIATRIA'
+    return 'CONSULTAS'
+  }
+  if (mode === 'HOSPITALIZACION') {
+    const esp = resolverEspecialidadClinica(residency)
+    if (esp === 'NEUROLOGIA') return 'HOSP_NEUROLOGIA'
+    if (esp === 'COSMIATRIA') return 'HOSP_COSMIATRIA'
+    return 'HOSPITALIZACION'
+  }
+  return mode
+}
+
+export function etiquetaInterfazResidencia(residency?: ResidencyLike | null): string {
+  const val = valorSelectorInterfaz(residency)
+  switch (val) {
+    case 'CONSULTAS_NEUROLOGIA':
+      return 'Consulta de Neurología'
+    case 'CONSULTAS_COSMIATRIA':
+      return 'Consulta de Cosmiatría'
+    case 'HOSP_NEUROLOGIA':
+      return 'Neurología (Hospitalización)'
+    case 'HOSP_COSMIATRIA':
+      return 'Cosmiatría (Clínica / Cabina)'
+    case 'CONSULTAS':
+      return 'Consulta de Nefrología'
+    case 'HOSPITALIZACION':
+      return 'Hospitalización / Nefrología'
+    case 'PSIQUIATRIA':
+      return 'Psiquiatría'
+    case 'MEDICINA_INTERNA':
+      return 'Medicina Interna'
+    case 'CIRUGIA':
+      return 'Cirugía'
+    case 'ORTOPEDIA':
+      return 'Ortopedia y Traumatología'
+    case 'EMERGENCIA':
+      return 'Emergencia'
+    case 'HEMATOLOGIA':
+      return 'Hematología'
+    case 'HEMODIALISIS':
+      return 'Hemodiálisis (Ambulatoria)'
+    case 'CARDIOLOGIA':
+      return 'Cardiología'
+    default:
+      return String(residency?.interfaceMode ?? 'Consulta')
+  }
 }
 
 export function obtenerTiposConsultaPorEspecialidad(

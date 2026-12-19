@@ -1840,7 +1840,13 @@ export function ConsultasDashboard({
                       disabled={procesando}
                       value={c.consultationType || tipoConsultaPorDefecto}
                       onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer disabled:opacity-50 ${
+                        esNeurologia
+                          ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200'
+                          : esCosmiatria
+                            ? 'border-rose-300 dark:border-rose-700 bg-rose-50/70 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200'
+                            : 'border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200'
+                      }`}
                     >
                       {!tiposConsulta.includes(c.consultationType) && (
                         <option value={c.consultationType}>{c.consultationType}</option>
@@ -2146,7 +2152,13 @@ export function ConsultasDashboard({
                                     disabled={actualizandoId === c.id}
                                     value={c.consultationType || tipoConsultaPorDefecto}
                                     onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
-                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer disabled:opacity-50 ${
+                                      esNeurologia
+                                        ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-900 dark:text-indigo-200'
+                                        : esCosmiatria
+                                          ? 'border-rose-300 dark:border-rose-700 bg-rose-50/70 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200'
+                                          : 'border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200'
+                                    }`}
                                   >
                                     {!tiposConsulta.includes(c.consultationType) && (
                                       <option value={c.consultationType}>{c.consultationType}</option>

@@ -417,7 +417,13 @@ export default async function ConsultaDetallePage({
             ) : (
               <Link
                 href={volverDashboardHref}
-                className="text-xs font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1.5 rounded-lg transition-colors shrink-0 whitespace-nowrap"
+                className={`text-xs font-bold px-2.5 py-1.5 rounded-lg transition-colors shrink-0 whitespace-nowrap border ${
+                  especialidad === 'NEUROLOGIA'
+                    ? 'text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border-indigo-200'
+                    : especialidad === 'COSMIATRIA'
+                      ? 'text-rose-700 hover:text-rose-900 bg-rose-50 hover:bg-rose-100 border-rose-200'
+                      : 'text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 border-teal-200'
+                }`}
               >
                 ← Pacientes
               </Link>
@@ -527,7 +533,13 @@ export default async function ConsultaDetallePage({
               ) : (
                 <>
                   <h1 className="text-xl font-black text-slate-900">{consulta.residency.name}</h1>
-                  <p className="text-xs text-slate-600">{consulta.residency.specialty}</p>
+                  <p className="text-xs text-slate-600">
+                    {especialidad === 'NEUROLOGIA'
+                      ? 'Neurología'
+                      : especialidad === 'COSMIATRIA'
+                        ? 'Cosmiatría'
+                        : consulta.residency.specialty}
+                  </p>
                 </>
               )}
             </div>

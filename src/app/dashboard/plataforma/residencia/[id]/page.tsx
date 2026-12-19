@@ -30,6 +30,7 @@ import {
   esResidenciaModeloDemo,
   extraerMetaModeloDemo,
 } from '@/lib/modelo-demo-bootstrap'
+import { valorSelectorInterfaz } from '@/lib/especialidad-clinica'
 
 const INTERFACES_DISPONIBLES = [
   {
@@ -76,6 +77,26 @@ const INTERFACES_DISPONIBLES = [
     id: 'CONSULTAS',
     nombre: 'Consulta de Nefrología',
     descripcion: 'Agenda ambulatoria nefrológica, estudios, analíticas renales y seguimiento clínico.',
+  },
+  {
+    id: 'CONSULTAS_NEUROLOGIA',
+    nombre: 'Consulta de Neurología',
+    descripcion: 'Agenda ambulatoria neurológica: cefaleas, epilepsia, ACV, neuroimagen, EEG y recetas neurológicas.',
+  },
+  {
+    id: 'HOSP_NEUROLOGIA',
+    nombre: 'Neurología (Hospitalización)',
+    descripcion: 'Sala neurológica con Glasgow, focalidad/NIHSS, neuroimagen/EEG, tipificación y recetas neurológicas.',
+  },
+  {
+    id: 'CONSULTAS_COSMIATRIA',
+    nombre: 'Consulta de Cosmiatría',
+    descripcion: 'Evaluación facial/cutánea, fototipo, protocolos estéticos, peelings, acné y registro fotográfico.',
+  },
+  {
+    id: 'HOSP_COSMIATRIA',
+    nombre: 'Cosmiatría (Clínica / Cabina)',
+    descripcion: 'Seguimiento por sesiones de cabina, fototipo, zonas a tratar y controles fotográficos clínicos.',
   },
   {
     id: 'PSIQUIATRIA',
@@ -360,7 +381,7 @@ export default async function ControlResidenciaSuperAdminPage({
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 mt-3">
               {INTERFACES_DISPONIBLES.map((iface) => {
-                const activa = residency.interfaceMode === iface.id
+                const activa = valorSelectorInterfaz(residency) === iface.id
                 return (
                   <div
                     key={iface.id}
@@ -412,10 +433,12 @@ export default async function ControlResidenciaSuperAdminPage({
               </label>
               <select
                 name="interfaceMode"
-                defaultValue={residency.interfaceMode}
+                defaultValue={valorSelectorInterfaz(residency)}
                 className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               >
                 <option value="HOSPITALIZACION">Hospitalización / Nefrología</option>
+                <option value="HOSP_NEUROLOGIA">Neurología (Hospitalización)</option>
+                <option value="HOSP_COSMIATRIA">Cosmiatría (Clínica / Cabina)</option>
                 <option value="MEDICINA_INTERNA">Medicina Interna</option>
                 <option value="CIRUGIA">Cirugía</option>
                 <option value="ORTOPEDIA">Ortopedia y Traumatología</option>
@@ -424,6 +447,8 @@ export default async function ControlResidenciaSuperAdminPage({
                 <option value="HEMODIALISIS">Unidad de Hemodiálisis Ambulatoria</option>
                 <option value="CARDIOLOGIA">Cardiología</option>
                 <option value="CONSULTAS">Consulta de Nefrología</option>
+                <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología</option>
+                <option value="CONSULTAS_COSMIATRIA">Consulta de Cosmiatría</option>
                 <option value="PSIQUIATRIA">Psiquiatría</option>
               </select>
             </div>

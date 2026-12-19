@@ -17,6 +17,7 @@ import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
 import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import { parsearSelectorInterfaz } from '@/lib/especialidad-clinica'
 import {
   MODELO_DEMO_EMAIL,
   MODELO_DEMO_SLUG_PREFIX,
@@ -53,19 +54,6 @@ function crearSlug(texto: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '')
-}
-
-function parseInterfaceMode(raw: string): InterfaceMode {
-  if (raw === 'HOSPITALIZACION') return 'HOSPITALIZACION'
-  if (raw === 'MEDICINA_INTERNA') return 'MEDICINA_INTERNA'
-  if (raw === 'CIRUGIA') return 'CIRUGIA'
-  if (raw === 'ORTOPEDIA') return 'ORTOPEDIA'
-  if (raw === 'EMERGENCIA') return 'EMERGENCIA'
-  if (raw === 'HEMATOLOGIA') return 'HEMATOLOGIA'
-  if (raw === 'HEMODIALISIS') return 'HEMODIALISIS'
-  if (raw === 'CARDIOLOGIA') return 'CARDIOLOGIA'
-  if (raw === 'PSIQUIATRIA') return 'PSIQUIATRIA'
-  return 'CONSULTAS'
 }
 
 function parseBillingMode(raw: string): BillingMode {
@@ -129,7 +117,10 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
   const targetGroup = String(formData.get('targetGroup') ?? 'NORMAL').trim() === 'MODELO' ? 'MODELO' : 'NORMAL'
   const name = String(formData.get('name') ?? '').trim()
   const specialty = String(formData.get('specialty') ?? '').trim() || 'General'
-  const interfaceMode = parseInterfaceMode(String(formData.get('interfaceMode') ?? 'CONSULTAS').trim())
+  const interfaceSelectorRaw = String(formData.get('interfaceMode') ?? 'CONSULTAS').trim()
+  const parsedInterface = parsearSelectorInterfaz(interfaceSelectorRaw)
+  const interfaceMode: InterfaceMode = parsedInterface.interfaceMode
+  const especialidadClinica = parsedInterface.especialidadClinica
 
   if (targetGroup === 'MODELO') {
     if (name.length < 3) {
@@ -168,6 +159,9 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
       demoModelGroup: 'PRESENTACION_COMPRADORES',
       demoShortLabel,
       demoDescription,
+    }
+    if (especialidadClinica) {
+      extra.especialidadClinica = especialidadClinica
     }
     if (interfaceMode === 'PSIQUIATRIA') {
       extra.psiquiatriaSedes = {
@@ -290,6 +284,19 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
     await asegurarEnumPsiquiatria()
   }
 
+  const extraNormal: Record<string, unknown> = {}
+  if (especialidadClinica) {
+    extraNormal.especialidadClinica = especialidadClinica
+  }
+  if (groupPricingEnabled) {
+    extraNormal.groupPricing = {
+      enabled: true,
+      basePriceUsd: monthlyPriceUsd,
+      includedUsers: groupIncludedUsers,
+      pricePerUserUsd: groupPricePerUserUsd,
+    }
+  }
+
   const creada = await prisma.$transaction(async (tx) => {
     const res = await tx.residency.create({
       data: {
@@ -306,16 +313,9 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
         subscriptionEndsAt,
         billingContactEmail: adminEmail,
         isActive: true,
-        ...(groupPricingEnabled
+        ...(Object.keys(extraNormal).length > 0
           ? {
-              surgicalStatsExtra: {
-                groupPricing: {
-                  enabled: true,
-                  basePriceUsd: monthlyPriceUsd,
-                  includedUsers: groupIncludedUsers,
-                  pricePerUserUsd: groupPricePerUserUsd,
-                },
-              } as Prisma.InputJsonValue,
+              surgicalStatsExtra: extraNormal as Prisma.InputJsonValue,
             }
           : {}),
       },
@@ -367,7 +367,10 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
   const superAdmin = await exigirSuperAdmin()
 
   const residencyId = String(formData.get('residencyId') ?? '')
-  const interfaceMode = parseInterfaceMode(String(formData.get('interfaceMode') ?? 'HOSPITALIZACION'))
+  const interfaceSelectorRaw = String(formData.get('interfaceMode') ?? 'HOSPITALIZACION').trim()
+  const parsedInterface = parsearSelectorInterfaz(interfaceSelectorRaw)
+  const interfaceMode: InterfaceMode = parsedInterface.interfaceMode
+  const especialidadClinica = parsedInterface.especialidadClinica
   const billingMode = parseBillingMode(String(formData.get('billingMode') ?? 'RESIDENCY'))
   const planStatus = parsePlanStatus(String(formData.get('planStatus') ?? 'ACTIVE'))
 
@@ -399,6 +402,17 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
       await asegurarEnumPsiquiatria()
     }
 
+    const actualRes = await prisma.residency.findUnique({
+      where: { id: residencyId },
+      select: { surgicalStatsExtra: true },
+    })
+
+    const nuevoExtra = especialidadClinica
+      ? fusionarSurgicalStatsExtra(actualRes?.surgicalStatsExtra, {
+          especialidadClinica,
+        })
+      : undefined
+
     await prisma.residency.update({
       where: { id: residencyId },
       data: {
@@ -409,6 +423,9 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
         individualPriceUsd,
         maxActiveUsers,
         isActive: planStatus !== 'SUSPENDED',
+        ...(nuevoExtra !== undefined
+          ? { surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue }
+          : {}),
       },
     })
 
@@ -420,6 +437,8 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
       entityId: residencyId,
       newValue: {
         interfaceMode,
+        interfaceSelector: interfaceSelectorRaw,
+        especialidadClinica,
         billingMode,
         planStatus,
         monthlyPriceUsd,
