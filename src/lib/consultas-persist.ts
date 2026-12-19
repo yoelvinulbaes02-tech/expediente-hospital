@@ -127,7 +127,15 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     select: {
       id: true,
       residencyId: true,
-      residency: { select: { interfaceMode: true, name: true, specialty: true, slug: true } },
+      residency: {
+        select: {
+          interfaceMode: true,
+          name: true,
+          specialty: true,
+          slug: true,
+          surgicalStatsExtra: true,
+        },
+      },
       patientId: true,
       status: true,
       visitType: true,

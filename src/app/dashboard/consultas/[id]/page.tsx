@@ -30,7 +30,10 @@ import {
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import { extraerPsiquiatriaSedes, resolverSedePsiquiatriaDeTipo } from '@/lib/psiquiatria-sedes'
 import { SelectorSedePsiquiatria } from '@/components/SelectorSedePsiquiatria'
-import { resolverEspecialidadClinica } from '@/lib/especialidad-clinica'
+import {
+  resolverClaveTemaInterfaz,
+  resolverEspecialidadClinica,
+} from '@/lib/especialidad-clinica'
 import { tieneRecetasConsulta } from '@/lib/consultas-auth'
 
 const fmtFecha = (d: Date) =>
@@ -400,7 +403,10 @@ export default async function ConsultaDetallePage({
 
   return (
     <div
-      data-nexo-interface={esPsiquiatria ? 'PSIQUIATRIA' : ctx.interfaceMode}
+      data-nexo-interface={
+        esPsiquiatria ? 'PSIQUIATRIA' : resolverClaveTemaInterfaz(consulta.residency ?? ctx.residency)
+      }
+      data-nexo-modelo={ctx.esModeloDemo && ctx.residency?.slug ? ctx.residency.slug : undefined}
       className="min-h-screen bg-slate-50 dark:bg-slate-900"
     >
       {/* BARRA SUPERIOR FIJA CON NOMBRE DEL PACIENTE */}
@@ -537,7 +543,7 @@ export default async function ConsultaDetallePage({
                     {especialidad === 'NEUROLOGIA'
                       ? 'Neurología'
                       : especialidad === 'COSMIATRIA'
-                        ? 'Cosmiatría'
+                        ? 'Medicina Estética'
                         : consulta.residency.specialty}
                   </p>
                 </>
@@ -687,7 +693,7 @@ export default async function ConsultaDetallePage({
                     especialidad === 'NEUROLOGIA'
                       ? 'Neurología'
                       : especialidad === 'COSMIATRIA'
-                        ? 'Cosmiatría'
+                        ? 'Medicina Estética'
                         : consulta.residency.specialty,
                   medico: consulta.doctorName || ctx.user.fullName,
                   paciente: `${consulta.patient.firstName} ${consulta.patient.lastName}`,

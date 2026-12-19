@@ -844,7 +844,26 @@ export default async function PlataformaPage({
         />
 
         {/* ESTUDIO GLOBAL DE COLORES DE LA APP */}
-        <SuperAdminThemeStudio initialTheme={temaActual} />
+        <SuperAdminThemeStudio
+          initialTheme={temaActual}
+          modeloInterfaces={residenciasModelo
+            .filter((r) => r.isActive && r.slug.startsWith(MODELO_DEMO_SLUG_PREFIX))
+            .map((r) => {
+              const cleanShort = r.name
+                .replace(/^Modelo\s*[·\-:]\s*/i, '')
+                .replace(/^Modelo\s+/i, '')
+                .trim()
+              const baseLabel = etiquetaInterfazResidencia(r)
+              return {
+                slug: r.slug,
+                label: r.name,
+                shortLabel: cleanShort || baseLabel,
+                description: `${baseLabel}${r.specialty ? ` · ${r.specialty}` : ''} (Exclusiva del Modelo de Presentación)`,
+                interfaceSelector: valorSelectorInterfaz(r),
+              }
+            })
+            .sort((a, b) => a.shortLabel.localeCompare(b.shortLabel, 'es'))}
+        />
 
         {/* MONITOR ANTI-CUENTAS COMPARTIDAS */}
         <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
@@ -1447,7 +1466,7 @@ export default async function PlataformaPage({
                         >
                           <option value="HOSPITALIZACION">Hospitalización / Nefrología</option>
                           <option value="HOSP_NEUROLOGIA">Neurología (Hospitalización)</option>
-                          <option value="HOSP_COSMIATRIA">Cosmiatría (Clínica / Cabina)</option>
+                          <option value="HOSP_COSMIATRIA">Medicina Estética (Clínica / Cabina)</option>
                           <option value="MEDICINA_INTERNA">Medicina Interna</option>
                           <option value="CIRUGIA">Cirugía</option>
                           <option value="ORTOPEDIA">Ortopedia y Traumatología</option>
@@ -1457,7 +1476,7 @@ export default async function PlataformaPage({
                           <option value="CARDIOLOGIA">Cardiología</option>
                           <option value="CONSULTAS">Consulta de Nefrología</option>
                           <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología</option>
-                          <option value="CONSULTAS_COSMIATRIA">Consulta de Cosmiatría</option>
+                          <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética</option>
                           <option value="PSIQUIATRIA">Psiquiatría</option>
                         </select>
                         <select

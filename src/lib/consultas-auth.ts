@@ -1,3 +1,5 @@
+import { sanitizarFotosClinicas, type FotoClinicaItem } from '@/lib/fotos-clinicas'
+
 export const ROLES_CLINICOS_CONSULTA: readonly string[] = [
   'SUPERADMIN',
   'ADMIN',
@@ -61,6 +63,7 @@ export type ConsultaStudyReportItem = {
   title: string
   studyDate: string
   result: string
+  photos?: FotoClinicaItem[]
 }
 
 export type ConsultaRecetaItem = {
@@ -156,13 +159,15 @@ function normalizarEstudiosImagen(raw: unknown): ConsultaStudyReportItem[] {
     const obj = s as Partial<ConsultaStudyReportItem>
     const title = limpiarTexto(obj.title)
     const result = limpiarTexto(obj.result)
-    if (!title && !result) continue
+    const photos = sanitizarFotosClinicas(obj.photos)
+    if (!title && !result && photos.length === 0) continue
     items.push({
       id: limpiarTexto(obj.id) || `est-${items.length + 1}-${Date.now()}`,
       studyType: limpiarTexto(obj.studyType) || 'Sonografía',
       title: title || limpiarTexto(obj.studyType) || 'Estudio',
       studyDate: limpiarTexto(obj.studyDate),
       result,
+      ...(photos.length > 0 ? { photos } : {}),
     })
   }
   return items

@@ -91,6 +91,7 @@ export function resolverEspecialidadClinica(residency?: ResidencyLike | null): E
 
   if (
     texto.includes('cosmiatr') ||
+    texto.includes('costometr') ||
     texto.includes('dermocosm') ||
     texto.includes('estetica facial') ||
     texto.includes('medicina estetica') ||
@@ -171,11 +172,11 @@ export function etiquetaInterfazResidencia(residency?: ResidencyLike | null): st
     case 'CONSULTAS_NEUROLOGIA':
       return 'Consulta de Neurología'
     case 'CONSULTAS_COSMIATRIA':
-      return 'Consulta de Cosmiatría'
+      return 'Consulta de Medicina Estética'
     case 'HOSP_NEUROLOGIA':
       return 'Neurología (Hospitalización)'
     case 'HOSP_COSMIATRIA':
-      return 'Cosmiatría (Clínica / Cabina)'
+      return 'Medicina Estética (Clínica / Cabina)'
     case 'CONSULTAS':
       return 'Consulta de Nefrología'
     case 'HOSPITALIZACION':
@@ -238,7 +239,7 @@ export function obtenerEtiquetaConsultaEspecialidad(
   especialidad: EspecialidadClinica
 ): string {
   if (especialidad === 'NEUROLOGIA') return 'Consulta de Neurología'
-  if (especialidad === 'COSMIATRIA') return 'Consulta de Cosmiatría'
+  if (especialidad === 'COSMIATRIA') return 'Consulta de Medicina Estética'
   if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'
   return 'Consulta de Nefrología'
 }
@@ -247,9 +248,13 @@ export function obtenerEtiquetaHospitalizacionEspecialidad(
   especialidad: EspecialidadClinica
 ): string {
   if (especialidad === 'NEUROLOGIA') return 'Hospitalización / Neurología'
-  if (especialidad === 'COSMIATRIA') return 'Clínica / Cosmiatría'
+  if (especialidad === 'COSMIATRIA') return 'Clínica / Medicina Estética'
   if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'
   return 'Hospitalización / Nefrología'
+}
+
+export function resolverClaveTemaInterfaz(residency?: ResidencyLike | null): string {
+  return valorSelectorInterfaz(residency)
 }
 
 export const SUGERENCIAS_MEDICAMENTOS_NEUROLOGIA = [

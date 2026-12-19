@@ -102,11 +102,11 @@ export function SuperAdminCrearResidenciaForm({
           >
             <option value="CONSULTAS">Consulta de Nefrología (Ambulatorio)</option>
             <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología (Ambulatorio)</option>
-            <option value="CONSULTAS_COSMIATRIA">Consulta de Cosmiatría (Estética / Piel)</option>
+            <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética (Estética / Piel)</option>
             <option value="PSIQUIATRIA">Psiquiatría (Consulta Individual)</option>
             <option value="HOSPITALIZACION">Interfaz de Hospitalización / Nefrología</option>
             <option value="HOSP_NEUROLOGIA">Interfaz de Neurología (Hospitalización)</option>
-            <option value="HOSP_COSMIATRIA">Interfaz de Cosmiatría (Clínica / Cabina)</option>
+            <option value="HOSP_COSMIATRIA">Interfaz de Medicina Estética (Clínica / Cabina)</option>
             <option value="MEDICINA_INTERNA">Interfaz de Medicina Interna (Hospitalización)</option>
             <option value="CIRUGIA">Interfaz de Cirugía (Quirúrgico y Curas)</option>
             <option value="ORTOPEDIA">Interfaz de Ortopedia y Traumatología</option>

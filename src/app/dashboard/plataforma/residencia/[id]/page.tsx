@@ -90,12 +90,12 @@ const INTERFACES_DISPONIBLES = [
   },
   {
     id: 'CONSULTAS_COSMIATRIA',
-    nombre: 'Consulta de Cosmiatría',
+    nombre: 'Consulta de Medicina Estética',
     descripcion: 'Evaluación facial/cutánea, fototipo, protocolos estéticos, peelings, acné y registro fotográfico.',
   },
   {
     id: 'HOSP_COSMIATRIA',
-    nombre: 'Cosmiatría (Clínica / Cabina)',
+    nombre: 'Medicina Estética (Clínica / Cabina)',
     descripcion: 'Seguimiento por sesiones de cabina, fototipo, zonas a tratar y controles fotográficos clínicos.',
   },
   {
@@ -438,7 +438,7 @@ export default async function ControlResidenciaSuperAdminPage({
               >
                 <option value="HOSPITALIZACION">Hospitalización / Nefrología</option>
                 <option value="HOSP_NEUROLOGIA">Neurología (Hospitalización)</option>
-                <option value="HOSP_COSMIATRIA">Cosmiatría (Clínica / Cabina)</option>
+                <option value="HOSP_COSMIATRIA">Medicina Estética (Clínica / Cabina)</option>
                 <option value="MEDICINA_INTERNA">Medicina Interna</option>
                 <option value="CIRUGIA">Cirugía</option>
                 <option value="ORTOPEDIA">Ortopedia y Traumatología</option>
@@ -448,7 +448,7 @@ export default async function ControlResidenciaSuperAdminPage({
                 <option value="CARDIOLOGIA">Cardiología</option>
                 <option value="CONSULTAS">Consulta de Nefrología</option>
                 <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología</option>
-                <option value="CONSULTAS_COSMIATRIA">Consulta de Cosmiatría</option>
+                <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética</option>
                 <option value="PSIQUIATRIA">Psiquiatría</option>
               </select>
             </div>

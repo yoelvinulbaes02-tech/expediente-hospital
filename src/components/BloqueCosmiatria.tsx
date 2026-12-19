@@ -1,4 +1,5 @@
 import { guardarReporteEstudio } from '@/app/dashboard/paciente/[id]/actions-clinicas'
+import { BloqueMedicinaEsteticaFotos } from '@/components/BloqueMedicinaEsteticaFotos'
 
 type EstudioItem = {
   id: string
@@ -68,7 +69,7 @@ export function BloqueCosmiatria({
   return (
     <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-rose-200 dark:border-rose-800 mb-6 print:hidden space-y-4">
       <h2 className="text-base font-bold text-rose-900 dark:text-rose-200 border-b border-rose-100 dark:border-rose-800 pb-2">
-        ✨ Evaluación Dermatocosmética, Fototipo, Protocolos y Registro Fotográfico
+        ✨ Medicina Estética · Fototipo, Protocolos y Registro Fotográfico
       </h2>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -241,67 +242,18 @@ export function BloqueCosmiatria({
         </div>
 
         {/* 4. REGISTRO FOTOGRÁFICO Y ESTUDIOS CUTÁNEOS */}
-        <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/40 p-3.5 space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">
-            Fotografía / Controles ({registrosFoto.length})
-          </h3>
-          {registrosFoto.length > 0 ? (
-            <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
-              {registrosFoto.slice(0, 3).map((s) => (
-                <div
-                  key={s.id}
-                  className="rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5"
-                >
-                  <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
-                    {s.studyType}: {s.title}
-                  </p>
-                  <p className="text-[10px] text-slate-500 line-clamp-2">{s.result}</p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-slate-400 italic">
-              Sin fotografías clínicas ni análisis cutáneos.
-            </p>
-          )}
-          {puedeRegistrar && (
-            <details className="pt-1">
-              <summary className="list-none cursor-pointer text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:underline">
-                + Añadir control / estudio
-              </summary>
-              <form action={guardarReporteEstudio} className="mt-2 space-y-2">
-                <input type="hidden" name="episodeId" value={episodeId} />
-                <select
-                  name="studyType"
-                  defaultValue="Fotografía Clínica"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                >
-                  <option value="Fotografía Clínica">Fotografía Clínica (Antes/Después)</option>
-                  <option value="Dermatoscopía">Dermatoscopía</option>
-                  <option value="Lámpara de Wood">Lámpara de Wood</option>
-                  <option value="Análisis Facial Digital">Análisis Facial Digital</option>
-                </select>
-                <input type="hidden" name="studyDate" value={hoyISO()} />
-                <input
-                  name="title"
-                  required
-                  placeholder="Ej. Control frontal / lateral 30 días"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-                <textarea
-                  name="result"
-                  required
-                  rows={2}
-                  placeholder="Hallazgos, mejoría percibida, observaciones..."
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-                <button className="w-full py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
-                  Guardar control
-                </button>
-              </form>
-            </details>
-          )}
-        </div>
+        <BloqueMedicinaEsteticaFotos
+          episodeId={episodeId}
+          registros={registrosFoto.map((s) => ({
+            id: s.id,
+            studyType: s.studyType,
+            title: s.title,
+            studyDate: fmtSoloFecha(s.studyDate),
+            result: s.result,
+          }))}
+          puedeRegistrar={puedeRegistrar}
+          hoyIso={hoyISO()}
+        />
       </div>
     </div>
   )

@@ -858,7 +858,7 @@ export function FormularioConsultaClinica({
                 : esNeurologia
                   ? 'Ficha Clínica de Neurología'
                   : esCosmiatria
-                    ? 'Ficha Clínica de Cosmiatría'
+                    ? 'Ficha Clínica de Medicina Estética'
                     : 'Ficha Clínica de Consulta'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1333,7 +1333,8 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 5. SIGNOS VITALES (DESPUÉS DE EXAMEN FÍSICO / MENTAL) */}
+        {/* 5. SIGNOS VITALES (DESPUÉS DE EXAMEN FÍSICO / MENTAL · NO APLICA EN MEDICINA ESTÉTICA) */}
+        {!esCosmiatria && (
         <AcapiteClinico
           titulo="Signos Vitales"
           meta={esPsiquiatria ? null : metaSecciones.signos}
@@ -1428,6 +1429,7 @@ export function FormularioConsultaClinica({
             </div>
           )}
         </AcapiteClinico>
+        )}
 
         {/* 6. DIAGNÓSTICO */}
         <AcapiteClinico

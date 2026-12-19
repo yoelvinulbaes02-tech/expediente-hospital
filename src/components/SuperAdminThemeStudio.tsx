@@ -51,11 +51,27 @@ import {
   restaurarTemaOriginalAction,
 } from '@/app/dashboard/plataforma/actions'
 
-type StudioScope = 'GLOBAL' | PlatformInterfaceKey
+type StudioScope = 'GLOBAL' | PlatformInterfaceKey | `MODELO:${string}`
 type GlobalTab = 'marca' | 'claro' | 'oscuro'
 type InterfaceTab = 'botones' | 'encabezado' | 'claro' | 'oscuro'
 type PreviewScreen = 'auto' | 'psiquiatria' | 'nefrologia' | 'landing' | 'login' | 'todas'
 type CategoryFilter = 'Todas' | PlatformThemeCategory
+
+export interface ModeloThemeTarget {
+  slug: string
+  label: string
+  shortLabel: string
+  description: string
+  interfaceSelector: string
+}
+
+function esScopeModelo(scope: StudioScope): scope is `MODELO:${string}` {
+  return scope.startsWith('MODELO:')
+}
+
+function obtenerSlugModelo(scope: `MODELO:${string}`): string {
+  return scope.slice('MODELO:'.length)
+}
 
 interface GlobalFieldDescriptor {
   key:
@@ -1359,8 +1375,10 @@ function PreviewLoginCard({
 
 export function SuperAdminThemeStudio({
   initialTheme,
+  modeloInterfaces = [],
 }: {
   initialTheme: PlatformThemeConfig
+  modeloInterfaces?: ModeloThemeTarget[]
 }) {
   const router = useRouter()
   const [abierto, setAbierto] = useState(false)
@@ -1426,6 +1444,14 @@ export function SuperAdminThemeStudio({
     })
   }, [categoriaFiltro, busquedaPaleta])
 
+  const modeloMap = useMemo(() => {
+    const map = new Map<string, ModeloThemeTarget>()
+    for (const item of modeloInterfaces) {
+      map.set(item.slug, item)
+    }
+    return map
+  }, [modeloInterfaces])
+
   const interfacesConOverride = useMemo(
     () =>
       PLATFORM_INTERFACE_KEYS.filter((k) => {
@@ -1434,6 +1460,43 @@ export function SuperAdminThemeStudio({
       }),
     [draft.interfaceOverrides]
   )
+
+  const modelosConOverride = useMemo(
+    () =>
+      Object.entries(draft.modeloOverrides ?? {})
+        .filter(([, ov]) => Boolean(ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0))
+        .map(([slug]) => slug),
+    [draft.modeloOverrides]
+  )
+
+  const obtenerMetaScope = (s: StudioScope): { label: string; shortLabel: string; description: string } => {
+    if (s === 'GLOBAL') {
+      return {
+        label: 'Toda la App',
+        shortLabel: 'Global',
+        description: 'Configuración base aplicada a toda la plataforma.',
+      }
+    }
+    if (esScopeModelo(s)) {
+      const slug = obtenerSlugModelo(s)
+      const info = modeloMap.get(slug)
+      if (info) {
+        return {
+          label: `Modelo · ${info.shortLabel}`,
+          shortLabel: info.shortLabel,
+          description: info.description,
+        }
+      }
+      return {
+        label: `Modelo · ${slug}`,
+        shortLabel: slug,
+        description: 'Interfaz del Modelo de Presentación.',
+      }
+    }
+    return PLATFORM_INTERFACE_META[s]
+  }
+
+  const scopeMeta = obtenerMetaScope(scope)
 
   const actualizarCampoGlobal = (key: keyof PlatformThemeConfig, value: string | boolean) => {
     setMensaje(null)
@@ -1459,80 +1522,96 @@ export function SuperAdminThemeStudio({
     }))
   }
 
-  const actualizarToggleInterfaz = (ifaceKey: PlatformInterfaceKey, enabled: boolean) => {
+  const actualizarToggleInterfaz = (targetScope: Exclude<StudioScope, 'GLOBAL'>, enabled: boolean) => {
     setMensaje(null)
     setDraft((prev) => {
+      if (esScopeModelo(targetScope)) {
+        const slug = obtenerSlugModelo(targetScope)
+        const prevMap = { ...(prev.modeloOverrides ?? {}) }
+        const current: InterfaceThemeOverride = prevMap[slug] ?? { enabled: false, tokens: {} }
+        prevMap[slug] = { ...current, enabled }
+        return { ...prev, modeloOverrides: prevMap }
+      }
       const prevMap = { ...(prev.interfaceOverrides ?? {}) }
-      const current: InterfaceThemeOverride = prevMap[ifaceKey] ?? { enabled: false, tokens: {} }
-      prevMap[ifaceKey] = {
-        ...current,
-        enabled,
-      }
-      return {
-        ...prev,
-        interfaceOverrides: prevMap,
-      }
+      const current: InterfaceThemeOverride = prevMap[targetScope] ?? { enabled: false, tokens: {} }
+      prevMap[targetScope] = { ...current, enabled }
+      return { ...prev, interfaceOverrides: prevMap }
     })
   }
 
   const actualizarTokenInterfaz = (
-    ifaceKey: PlatformInterfaceKey,
+    targetScope: Exclude<StudioScope, 'GLOBAL'>,
     tokenKey: InterfaceOverrideTokenKey,
     hex: string
   ) => {
     setMensaje(null)
     setDraft((prev) => {
+      if (esScopeModelo(targetScope)) {
+        const slug = obtenerSlugModelo(targetScope)
+        const prevMap = { ...(prev.modeloOverrides ?? {}) }
+        const current: InterfaceThemeOverride = prevMap[slug] ?? { enabled: true, tokens: {} }
+        prevMap[slug] = {
+          enabled: true,
+          tokens: { ...current.tokens, [tokenKey]: hex },
+        }
+        return { ...prev, modeloOverrides: prevMap }
+      }
       const prevMap = { ...(prev.interfaceOverrides ?? {}) }
-      const current: InterfaceThemeOverride = prevMap[ifaceKey] ?? { enabled: true, tokens: {} }
-      prevMap[ifaceKey] = {
+      const current: InterfaceThemeOverride = prevMap[targetScope] ?? { enabled: true, tokens: {} }
+      prevMap[targetScope] = {
         enabled: true,
-        tokens: {
-          ...current.tokens,
-          [tokenKey]: hex,
-        },
+        tokens: { ...current.tokens, [tokenKey]: hex },
       }
-      return {
-        ...prev,
-        interfaceOverrides: prevMap,
-      }
+      return { ...prev, interfaceOverrides: prevMap }
     })
   }
 
   const quitarTokenInterfaz = (
-    ifaceKey: PlatformInterfaceKey,
+    targetScope: Exclude<StudioScope, 'GLOBAL'>,
     tokenKey: InterfaceOverrideTokenKey
   ) => {
     setMensaje(null)
     setDraft((prev) => {
+      if (esScopeModelo(targetScope)) {
+        const slug = obtenerSlugModelo(targetScope)
+        const prevMap = { ...(prev.modeloOverrides ?? {}) }
+        const current = prevMap[slug]
+        if (!current) return prev
+        const nextTokens = { ...current.tokens }
+        delete nextTokens[tokenKey]
+        if (Object.keys(nextTokens).length === 0) {
+          delete prevMap[slug]
+        } else {
+          prevMap[slug] = { ...current, tokens: nextTokens }
+        }
+        return { ...prev, modeloOverrides: prevMap }
+      }
       const prevMap = { ...(prev.interfaceOverrides ?? {}) }
-      const current = prevMap[ifaceKey]
+      const current = prevMap[targetScope]
       if (!current) return prev
       const nextTokens = { ...current.tokens }
       delete nextTokens[tokenKey]
       if (Object.keys(nextTokens).length === 0) {
-        delete prevMap[ifaceKey]
+        delete prevMap[targetScope]
       } else {
-        prevMap[ifaceKey] = {
-          ...current,
-          tokens: nextTokens,
-        }
+        prevMap[targetScope] = { ...current, tokens: nextTokens }
       }
-      return {
-        ...prev,
-        interfaceOverrides: prevMap,
-      }
+      return { ...prev, interfaceOverrides: prevMap }
     })
   }
 
-  const limpiarInterfazCompleta = (ifaceKey: PlatformInterfaceKey) => {
+  const limpiarInterfazCompleta = (targetScope: Exclude<StudioScope, 'GLOBAL'>) => {
     setMensaje(null)
     setDraft((prev) => {
-      const prevMap = { ...(prev.interfaceOverrides ?? {}) }
-      delete prevMap[ifaceKey]
-      return {
-        ...prev,
-        interfaceOverrides: prevMap,
+      if (esScopeModelo(targetScope)) {
+        const slug = obtenerSlugModelo(targetScope)
+        const prevMap = { ...(prev.modeloOverrides ?? {}) }
+        delete prevMap[slug]
+        return { ...prev, modeloOverrides: prevMap }
       }
+      const prevMap = { ...(prev.interfaceOverrides ?? {}) }
+      delete prevMap[targetScope]
+      return { ...prev, interfaceOverrides: prevMap }
     })
   }
 
@@ -1553,45 +1632,50 @@ export function SuperAdminThemeStudio({
     }
 
     const c = preset.config
+    const presetOverride: InterfaceThemeOverride = {
+      enabled: true,
+      tokens: {
+        brandPrimary: c.brandPrimary,
+        brandSecondary: c.brandSecondary,
+        primaryAccent: c.primaryAccent,
+        secondaryAccent: c.secondaryAccent,
+        tertiaryAccent: c.tertiaryAccent,
+        highlightAccent: c.highlightAccent,
+        successAccent: c.successAccent,
+        dangerAccent: c.dangerAccent,
+        lightCanvas: c.lightCanvas,
+        lightSurface: c.lightSurface,
+        lightSurfaceAlt: c.lightSurfaceAlt,
+        lightBorder: c.lightBorder,
+        lightText: c.lightText,
+        lightTextMuted: c.lightTextMuted,
+        darkCanvas: c.darkCanvas,
+        darkSurface: c.darkSurface,
+        darkSurfaceAlt: c.darkSurfaceAlt,
+        darkBorder: c.darkBorder,
+        darkText: c.darkText,
+        darkTextMuted: c.darkTextMuted,
+        ...(c.overrideHeaderColors
+          ? {
+              lightHeaderBg: c.lightHeaderBg,
+              lightHeaderText: c.lightHeaderText,
+              darkHeaderBg: c.darkHeaderBg,
+              darkHeaderText: c.darkHeaderText,
+            }
+          : {}),
+      },
+    }
+
     setDraft((prev) => {
+      if (esScopeModelo(scope)) {
+        const slug = obtenerSlugModelo(scope)
+        const prevMap = { ...(prev.modeloOverrides ?? {}) }
+        prevMap[slug] = presetOverride
+        return { ...prev, modeloOverrides: prevMap }
+      }
       const prevMap = { ...(prev.interfaceOverrides ?? {}) }
-      prevMap[scope] = {
-        enabled: true,
-        tokens: {
-          brandPrimary: c.brandPrimary,
-          brandSecondary: c.brandSecondary,
-          primaryAccent: c.primaryAccent,
-          secondaryAccent: c.secondaryAccent,
-          tertiaryAccent: c.tertiaryAccent,
-          highlightAccent: c.highlightAccent,
-          successAccent: c.successAccent,
-          dangerAccent: c.dangerAccent,
-          lightCanvas: c.lightCanvas,
-          lightSurface: c.lightSurface,
-          lightSurfaceAlt: c.lightSurfaceAlt,
-          lightBorder: c.lightBorder,
-          lightText: c.lightText,
-          lightTextMuted: c.lightTextMuted,
-          darkCanvas: c.darkCanvas,
-          darkSurface: c.darkSurface,
-          darkSurfaceAlt: c.darkSurfaceAlt,
-          darkBorder: c.darkBorder,
-          darkText: c.darkText,
-          darkTextMuted: c.darkTextMuted,
-          ...(c.overrideHeaderColors
-            ? {
-                lightHeaderBg: c.lightHeaderBg,
-                lightHeaderText: c.lightHeaderText,
-                darkHeaderBg: c.darkHeaderBg,
-                darkHeaderText: c.darkHeaderText,
-              }
-            : {}),
-        },
-      }
-      return {
-        ...prev,
-        interfaceOverrides: prevMap,
-      }
+      prevMap[scope] = presetOverride
+      return { ...prev, interfaceOverrides: prevMap }
     })
   }
 
@@ -1608,10 +1692,15 @@ export function SuperAdminThemeStudio({
       const countIfaces = Object.values(res.theme.interfaceOverrides ?? {}).filter(
         (ov) => ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0
       ).length
+      const countModelos = Object.values(res.theme.modeloOverrides ?? {}).filter(
+        (ov) => ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0
+      ).length
       setMensaje({
         tipo: 'ok',
         texto: `Colores guardados correctamente (${res.theme.enabled ? `Global: ${res.theme.presetName}` : 'Global: Original NEXO'}${
           countIfaces > 0 ? ` · ${countIfaces} interfaz/es independiente(s)` : ''
+        }${
+          countModelos > 0 ? ` · ${countModelos} interfaz/es de Modelo` : ''
         }${res.theme.psychiatristHighlight?.enabled ? ' · Resaltado Psiquiatría activo' : ''}).`,
       })
       router.refresh()
@@ -1644,7 +1733,11 @@ export function SuperAdminThemeStudio({
         : CAMPOS_MODO_OSCURO
 
   const currentOverride: InterfaceThemeOverride | undefined =
-    scope !== 'GLOBAL' ? draft.interfaceOverrides?.[scope] : undefined
+    scope === 'GLOBAL'
+      ? undefined
+      : esScopeModelo(scope)
+        ? draft.modeloOverrides?.[obtenerSlugModelo(scope)]
+        : draft.interfaceOverrides?.[scope]
 
   const camposInterfazActivos =
     ifaceTab === 'botones'
@@ -1661,18 +1754,20 @@ export function SuperAdminThemeStudio({
   )
 
   const resolvedPreviewTokens =
-    scope !== 'GLOBAL' && draft.interfaceOverrides?.[scope]?.enabled
-      ? draft.interfaceOverrides[scope]?.tokens
-      : undefined
+    scope !== 'GLOBAL' && currentOverride?.enabled ? currentOverride.tokens : undefined
+
+  const scopeBaseSelector = esScopeModelo(scope)
+    ? modeloMap.get(obtenerSlugModelo(scope))?.interfaceSelector
+    : scope
 
   const effectivePreviewMode: Exclude<PreviewScreen, 'auto'> =
     pantallaPreview !== 'auto'
       ? pantallaPreview
-      : scope === 'PSIQUIATRIA'
+      : scopeBaseSelector === 'PSIQUIATRIA'
         ? 'psiquiatria'
-        : scope === 'PUBLIC_LANDING'
+        : scopeBaseSelector === 'PUBLIC_LANDING'
           ? 'landing'
-          : scope === 'AUTH_LOGIN'
+          : scopeBaseSelector === 'AUTH_LOGIN'
             ? 'login'
             : 'nefrologia'
 
@@ -1711,6 +1806,11 @@ export function SuperAdminThemeStudio({
               {interfacesConOverride.length > 0 && (
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-300 dark:border-indigo-800">
                   {interfacesConOverride.length} interfaz{interfacesConOverride.length === 1 ? '' : 'ces'} personalizada{interfacesConOverride.length === 1 ? '' : 's'}
+                </span>
+              )}
+              {modelosConOverride.length > 0 && (
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 dark:bg-teal-900/30 dark:text-teal-300 dark:border-teal-800">
+                  {modelosConOverride.length} de Modelo personalizada{modelosConOverride.length === 1 ? '' : 's'}
                 </span>
               )}
               {hayCambiosSinGuardar && (
@@ -1905,14 +2005,70 @@ export function SuperAdminThemeStudio({
               })}
             </div>
 
+            {/* Acápite dedicado: Modelo de Presentación (todas sus interfaces) */}
+            {modeloInterfaces.length > 0 && (
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                    <div>
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                        Modelo de Presentación ({modeloInterfaces.length} interfaces)
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Personaliza colores exclusivos para cada interfaz del Modelo (Neurología, Medicina Estética y las demás), sin afectar las residencias reales.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {modeloInterfaces.map((item) => {
+                    const modeloScope: `MODELO:${string}` = `MODELO:${item.slug}`
+                    const ov = draft.modeloOverrides?.[item.slug]
+                    const tieneCustom = Boolean(ov?.enabled && Object.keys(ov.tokens ?? {}).length > 0)
+                    const activo = scope === modeloScope
+                    return (
+                      <button
+                        key={item.slug}
+                        type="button"
+                        title={item.description}
+                        onClick={() => {
+                          setScope(modeloScope)
+                          setPantallaPreview('auto')
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          activo
+                            ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                            : tieneCustom
+                              ? 'bg-teal-50 dark:bg-teal-950/40 border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/50'
+                              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        <span>{item.shortLabel}</span>
+                        {tieneCustom && (
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              activo ? 'bg-amber-300' : 'bg-teal-600 dark:bg-teal-400'
+                            }`}
+                            title="Tiene tema independiente en Modelo"
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             {scope !== 'GLOBAL' && (
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    Interfaz seleccionada: {PLATFORM_INTERFACE_META[scope].label}
+                    Interfaz seleccionada: {scopeMeta.label}
                   </p>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {PLATFORM_INTERFACE_META[scope].description}
+                    {scopeMeta.description}
                   </p>
                 </div>
 
@@ -1925,7 +2081,7 @@ export function SuperAdminThemeStudio({
                       className="w-4 h-4 accent-indigo-600 rounded cursor-pointer"
                     />
                     <span className="text-xs font-bold text-slate-900 dark:text-white">
-                      Activar colores independientes en {PLATFORM_INTERFACE_META[scope].shortLabel}
+                      Activar colores independientes en {scopeMeta.shortLabel}
                     </span>
                   </label>
 
@@ -1951,7 +2107,7 @@ export function SuperAdminThemeStudio({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                   Paletas Listas ({PLATFORM_THEME_PRESETS.length} combinaciones · 1 clic para aplicar a{' '}
-                  {scope === 'GLOBAL' ? 'Toda la App' : PLATFORM_INTERFACE_META[scope].label})
+                  {scope === 'GLOBAL' ? 'Toda la App' : scopeMeta.label})
                 </h3>
               </div>
               {savedTheme.updatedAt && savedTheme.updatedBy && (
@@ -2217,7 +2373,7 @@ export function SuperAdminThemeStudio({
                           : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
                       }`}
                     >
-                      2. Encabezado{scope === 'PSIQUIATRIA' ? ' y Resaltado Dra.' : ''}
+                      2. Encabezado{scopeBaseSelector === 'PSIQUIATRIA' ? ' y Resaltado Dra.' : ''}
                     </button>
                     <button
                       type="button"
@@ -2276,7 +2432,7 @@ export function SuperAdminThemeStudio({
                     })}
                   </div>
 
-                  {(ifaceTab === 'encabezado' || scope === 'PSIQUIATRIA') && (
+                  {(ifaceTab === 'encabezado' || scopeBaseSelector === 'PSIQUIATRIA') && (
                     <PsychiatristHighlightEditor
                       highlight={psychiatristHighlightState}
                       onChange={actualizarResaltadoPsiquiatria}
@@ -2308,7 +2464,7 @@ export function SuperAdminThemeStudio({
                       <>
                         Interfaz:{' '}
                         <strong className="text-slate-800 dark:text-white">
-                          {PLATFORM_INTERFACE_META[scope].label}
+                          {scopeMeta.label}
                         </strong>{' '}
                         ({currentOverride?.enabled ? 'Personalizada' : 'Heredando global'})
                       </>
@@ -2371,10 +2527,10 @@ export function SuperAdminThemeStudio({
                 >
                   <Stethoscope className="w-3.5 h-3.5" />
                   {scope !== 'GLOBAL' &&
-                  scope !== 'PSIQUIATRIA' &&
-                  scope !== 'PUBLIC_LANDING' &&
-                  scope !== 'AUTH_LOGIN'
-                    ? PLATFORM_INTERFACE_META[scope].shortLabel
+                  scopeBaseSelector !== 'PSIQUIATRIA' &&
+                  scopeBaseSelector !== 'PUBLIC_LANDING' &&
+                  scopeBaseSelector !== 'AUTH_LOGIN'
+                    ? scopeMeta.shortLabel
                     : 'Clínica'}
                 </button>
                 <button
@@ -2439,7 +2595,7 @@ export function SuperAdminThemeStudio({
                     tokens={resolvedPreviewTokens}
                     titleLabel={
                       scope !== 'GLOBAL'
-                        ? `${PLATFORM_INTERFACE_META[scope].label} · Equipo Médico`
+                        ? `${scopeMeta.label} · Equipo Médico`
                         : undefined
                     }
                   />
@@ -2449,7 +2605,7 @@ export function SuperAdminThemeStudio({
                     tokens={resolvedPreviewTokens}
                     titleLabel={
                       scope !== 'GLOBAL'
-                        ? `${PLATFORM_INTERFACE_META[scope].label} · Equipo Médico`
+                        ? `${scopeMeta.label} · Equipo Médico`
                         : undefined
                     }
                   />

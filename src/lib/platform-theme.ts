@@ -1,7 +1,11 @@
 export const PLATFORM_INTERFACE_KEYS = [
   'PSIQUIATRIA',
   'CONSULTAS',
+  'CONSULTAS_NEUROLOGIA',
+  'CONSULTAS_COSMIATRIA',
   'HOSPITALIZACION',
+  'HOSP_NEUROLOGIA',
+  'HOSP_COSMIATRIA',
   'MEDICINA_INTERNA',
   'CIRUGIA',
   'ORTOPEDIA',
@@ -14,6 +18,12 @@ export const PLATFORM_INTERFACE_KEYS = [
 ] as const
 
 export type PlatformInterfaceKey = (typeof PLATFORM_INTERFACE_KEYS)[number]
+
+export const MODELO_OVERRIDE_SLUG_RE = /^modelo-demo-[a-z0-9-]{1,80}$/
+
+export function esSlugModeloValido(slug: string): boolean {
+  return MODELO_OVERRIDE_SLUG_RE.test(slug)
+}
 
 export const PLATFORM_INTERFACE_META: Record<
   PlatformInterfaceKey,
@@ -29,10 +39,30 @@ export const PLATFORM_INTERFACE_META: Record<
     shortLabel: 'Consulta Nefro',
     description: 'Consulta externa renal, fichas clínicas, laboratorios y estudios.',
   },
+  CONSULTAS_NEUROLOGIA: {
+    label: 'Consulta de Neurología',
+    shortLabel: 'Consulta Neuro',
+    description: 'Consulta externa neurológica, exámenes, recetas, estudios e informes.',
+  },
+  CONSULTAS_COSMIATRIA: {
+    label: 'Consulta de Medicina Estética',
+    shortLabel: 'Consulta Estética',
+    description: 'Evaluación estética, fototipo, protocolos y registro fotográfico.',
+  },
   HOSPITALIZACION: {
     label: 'Hospitalización (Nefrología)',
     shortLabel: 'Hospitalización',
     description: 'Sala propia, interconsultas, hemodiálisis y biopsias renales.',
+  },
+  HOSP_NEUROLOGIA: {
+    label: 'Neurología (Hospitalización)',
+    shortLabel: 'Hosp. Neuro',
+    description: 'Sala de neurología, escala Glasgow, NIHSS, déficit motor y evoluciones.',
+  },
+  HOSP_COSMIATRIA: {
+    label: 'Medicina Estética (Clínica / Cabina)',
+    shortLabel: 'Med. Estética',
+    description: 'Clínica estética, cabinas, protocolos faciales/corporales y registro fotográfico.',
   },
   MEDICINA_INTERNA: {
     label: 'Medicina Interna',
@@ -189,6 +219,8 @@ export interface PlatformThemeConfig {
   psychiatristHighlight?: PsychiatristHighlightTheme
   // Personalización independiente por interfaz y componente
   interfaceOverrides?: Partial<Record<PlatformInterfaceKey, InterfaceThemeOverride>>
+  // Personalización independiente por cada interfaz del Modelo de Presentación (clave = residency.slug)
+  modeloOverrides?: Record<string, InterfaceThemeOverride>
   updatedAt?: string
   updatedBy?: string
 }
@@ -213,6 +245,7 @@ export interface PlatformThemePreset {
     | 'presetName'
     | 'psychiatristHighlight'
     | 'interfaceOverrides'
+    | 'modeloOverrides'
     | 'updatedAt'
     | 'updatedBy'
   >
@@ -249,6 +282,7 @@ export const DEFAULT_PLATFORM_THEME: PlatformThemeConfig = {
   darkHeaderText: '#F8FAFC',
   psychiatristHighlight: { ...DEFAULT_PSYCHIATRIST_HIGHLIGHT },
   interfaceOverrides: {},
+  modeloOverrides: {},
 }
 
 interface PresetSeed {
@@ -1980,6 +2014,44 @@ export function sanitizarInterfaceOverrides(
   return out
 }
 
+export function sanitizarModeloOverrides(
+  input: unknown
+): Record<string, InterfaceThemeOverride> {
+  const raw = (input && typeof input === 'object' && !Array.isArray(input)
+    ? input
+    : {}) as Record<string, unknown>
+  const out: Record<string, InterfaceThemeOverride> = {}
+
+  for (const slug of Object.keys(raw)) {
+    if (!esSlugModeloValido(slug)) continue
+    const entryRaw = raw[slug]
+    if (!entryRaw || typeof entryRaw !== 'object' || Array.isArray(entryRaw)) continue
+    const entryObj = entryRaw as Record<string, unknown>
+    const tokensRaw =
+      entryObj.tokens && typeof entryObj.tokens === 'object' && !Array.isArray(entryObj.tokens)
+        ? (entryObj.tokens as Record<string, unknown>)
+        : {}
+
+    const cleanTokens: Partial<Record<InterfaceOverrideTokenKey, string>> = {}
+    for (const tokenKey of INTERFACE_OVERRIDE_TOKEN_KEYS) {
+      const val = tokensRaw[tokenKey]
+      if (typeof val === 'string' && HEX_COLOR_RE.test(val.trim())) {
+        cleanTokens[tokenKey] = val.trim().toUpperCase()
+      }
+    }
+
+    const enabled = Boolean(entryObj.enabled)
+    if (enabled || Object.keys(cleanTokens).length > 0) {
+      out[slug] = {
+        enabled,
+        tokens: cleanTokens,
+      }
+    }
+  }
+
+  return out
+}
+
 export function sanitizarTemaPlataforma(input: unknown): PlatformThemeConfig {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const def = DEFAULT_PLATFORM_THEME
@@ -2015,6 +2087,7 @@ export function sanitizarTemaPlataforma(input: unknown): PlatformThemeConfig {
     darkHeaderText: sanitizarHexColor(raw.darkHeaderText, def.darkHeaderText),
     psychiatristHighlight: sanitizarPsychiatristHighlight(raw.psychiatristHighlight),
     interfaceOverrides: sanitizarInterfaceOverrides(raw.interfaceOverrides),
+    modeloOverrides: sanitizarModeloOverrides(raw.modeloOverrides),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt.slice(0, 48) : undefined,
     updatedBy: typeof raw.updatedBy === 'string' ? sanitizarTextoCorto(raw.updatedBy, '', 80) : undefined,
   }
@@ -2092,16 +2165,14 @@ function emitirVariablesEscala(prefijo: string, scale: HexShadeScale): string {
   return SHADE_KEYS.map((k) => `--color-${prefijo}-${k}: ${scale[k]};`).join('\n  ')
 }
 
-function generarCssInterfazIndependiente(
-  ifaceKey: PlatformInterfaceKey,
+function generarCssScopeIndependiente(
+  scope: string,
   override: InterfaceThemeOverride
 ): string {
   if (!override.enabled) return ''
   const tk = override.tokens
   const keys = Object.keys(tk) as InterfaceOverrideTokenKey[]
   if (keys.length === 0) return ''
-
-  const scope = `[data-nexo-interface="${ifaceKey}"]`
   const varsRoot: string[] = []
   const varsLight: string[] = []
   const varsDark: string[] = []
@@ -2369,11 +2440,13 @@ function generarCssInterfazIndependiente(
 
 export function resolverTemaEfectivoInterfaz(
   theme: PlatformThemeConfig,
-  ifaceKey: PlatformInterfaceKey | 'GLOBAL'
+  scopeKey: PlatformInterfaceKey | 'GLOBAL' | `MODELO:${string}`
 ): PlatformThemeConfig {
   const base = theme.enabled ? theme : DEFAULT_PLATFORM_THEME
-  if (ifaceKey === 'GLOBAL') return theme
-  const ov = theme.interfaceOverrides?.[ifaceKey]
+  if (scopeKey === 'GLOBAL') return theme
+  const ov = scopeKey.startsWith('MODELO:')
+    ? theme.modeloOverrides?.[scopeKey.slice('MODELO:'.length)]
+    : theme.interfaceOverrides?.[scopeKey as PlatformInterfaceKey]
   if (!ov || !ov.enabled) return base
   const tk = ov.tokens
   return {
@@ -2412,6 +2485,7 @@ export function resolverTemaEfectivoInterfaz(
     darkHeaderText: tk.darkHeaderText ?? base.darkHeaderText,
     psychiatristHighlight: theme.psychiatristHighlight,
     interfaceOverrides: theme.interfaceOverrides,
+    modeloOverrides: theme.modeloOverrides,
   }
 }
 
@@ -2423,9 +2497,14 @@ export function generarCssTemaPlataforma(configInput: PlatformThemeConfig): stri
   })).filter((item): item is { key: PlatformInterfaceKey; ov: InterfaceThemeOverride } =>
     Boolean(item.ov && item.ov.enabled && Object.keys(item.ov.tokens).length > 0)
   )
+  const modeloOverridesList = Object.entries(t.modeloOverrides ?? {})
+    .filter(([slug, ov]) =>
+      Boolean(esSlugModeloValido(slug) && ov && ov.enabled && Object.keys(ov.tokens).length > 0)
+    )
+    .map(([slug, ov]) => ({ slug, ov }))
   const ph = t.psychiatristHighlight ?? DEFAULT_PSYCHIATRIST_HIGHLIGHT
 
-  if (!t.enabled && overridesList.length === 0 && !ph.enabled) {
+  if (!t.enabled && overridesList.length === 0 && modeloOverridesList.length === 0 && !ph.enabled) {
     return ''
   }
 
@@ -2636,9 +2715,16 @@ html.dark .nexo-psiquiatria-highlight:not([data-theme-preview] *) {
     : ''
 
   const interfacesCss = overridesList
-    .map(({ key, ov }) => generarCssInterfazIndependiente(key, ov))
+    .map(({ key, ov }) => generarCssScopeIndependiente(`[data-nexo-interface="${key}"]`, ov))
     .filter(Boolean)
     .join('\n')
 
-  return [globalCss, highlightCss, interfacesCss].filter(Boolean).join('\n').trim()
+  const modelosCss = modeloOverridesList
+    .map(({ slug, ov }) =>
+      generarCssScopeIndependiente(`[data-nexo-interface][data-nexo-modelo="${slug}"]`, ov)
+    )
+    .filter(Boolean)
+    .join('\n')
+
+  return [globalCss, highlightCss, interfacesCss, modelosCss].filter(Boolean).join('\n').trim()
 }

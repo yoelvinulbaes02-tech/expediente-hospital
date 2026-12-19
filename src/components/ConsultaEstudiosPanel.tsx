@@ -5,7 +5,8 @@ import { Pencil, Trash2 } from 'lucide-react'
 import type { ConsultaImagingData, ConsultaStudyReportItem } from '@/lib/consultas-auth'
 import { formatFechaIsoDisplay } from '@/lib/consultas-auth'
 import { TextareaConDeshacer } from '@/components/TextareaConDeshacer'
-
+import { FotoClinicaUploader, GaleriaFotosClinicas } from '@/components/FotoClinicaUploader'
+import type { FotoClinicaItem } from '@/lib/fotos-clinicas'
 import type { EspecialidadClinica } from '@/lib/especialidad-clinica'
 
 const TIPOS_ESTUDIO_NEFROLOGIA = [
@@ -80,6 +81,7 @@ export function ConsultaEstudiosPanel({
         : esp === 'PSIQUIATRIA'
           ? TIPOS_ESTUDIO_PSIQUIATRIA
           : TIPOS_ESTUDIO_NEFROLOGIA
+  const esMedicinaEstetica = esp === 'COSMIATRIA'
   const studies = imaging.studies ?? []
 
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({})
@@ -88,6 +90,7 @@ export function ConsultaEstudiosPanel({
   const [studyDate, setStudyDate] = useState('')
   const [title, setTitle] = useState('')
   const [result, setResult] = useState('')
+  const [photos, setPhotos] = useState<FotoClinicaItem[]>([])
   const [formError, setFormError] = useState<string | null>(null)
 
   const [editId, setEditId] = useState<string | null>(null)
@@ -95,6 +98,7 @@ export function ConsultaEstudiosPanel({
   const [editStudyDate, setEditStudyDate] = useState('')
   const [editTitle, setEditTitle] = useState('')
   const [editResult, setEditResult] = useState('')
+  const [editPhotos, setEditPhotos] = useState<FotoClinicaItem[]>([])
 
   const toggleEstudio = (id: string) => {
     setAbiertos((prev) => ({ ...prev, [id]: !prev[id] }))
@@ -102,11 +106,19 @@ export function ConsultaEstudiosPanel({
 
   const handleGuardarNuevo = () => {
     if (!title.trim()) {
-      setFormError('Escribe el nombre o título del estudio.')
+      setFormError(
+        esMedicinaEstetica
+          ? 'Escribe el título o zona del registro fotográfico.'
+          : 'Escribe el nombre o título del estudio.'
+      )
       return
     }
-    if (!result.trim()) {
-      setFormError('Escribe la conclusión o hallazgos del estudio.')
+    if (!result.trim() && (!esMedicinaEstetica || photos.length === 0)) {
+      setFormError(
+        esMedicinaEstetica
+          ? 'Adjunta al menos una fotografía o escribe los hallazgos.'
+          : 'Escribe la conclusión o hallazgos del estudio.'
+      )
       return
     }
     const nuevo: ConsultaStudyReportItem = {
@@ -114,7 +126,8 @@ export function ConsultaEstudiosPanel({
       studyType: studyType || tiposEstudio[0].value,
       title: title.trim(),
       studyDate: studyDate.trim(),
-      result: result.trim(),
+      result: result.trim() || 'Registro fotográfico adjunto.',
+      ...(photos.length > 0 ? { photos } : {}),
     }
     onChangeStudies([nuevo, ...studies])
     setAbiertos((prev) => ({ ...prev, [nuevo.id]: true }))
@@ -123,6 +136,7 @@ export function ConsultaEstudiosPanel({
     setStudyDate('')
     setTitle('')
     setResult('')
+    setPhotos([])
     setFormError(null)
   }
 
@@ -132,11 +146,12 @@ export function ConsultaEstudiosPanel({
     setEditStudyDate(est.studyDate)
     setEditTitle(est.title)
     setEditResult(est.result)
+    setEditPhotos(est.photos ?? [])
     setAbiertos((prev) => ({ ...prev, [est.id]: true }))
   }
 
   const handleGuardarEdicion = () => {
-    if (!editId || !editTitle.trim() || !editResult.trim()) return
+    if (!editId || !editTitle.trim() || (!editResult.trim() && editPhotos.length === 0)) return
     const next = studies.map((s) =>
       s.id === editId
         ? {
@@ -144,7 +159,8 @@ export function ConsultaEstudiosPanel({
             studyType: editStudyType,
             studyDate: editStudyDate.trim(),
             title: editTitle.trim(),
-            result: editResult.trim(),
+            result: editResult.trim() || 'Registro fotográfico adjunto.',
+            photos: editPhotos.length > 0 ? editPhotos : undefined,
           }
         : s
     )
@@ -164,7 +180,9 @@ export function ConsultaEstudiosPanel({
     <div className="bg-white dark:bg-slate-800 p-4 md:p-5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3.5">
       <div className="flex justify-between items-center border-b border-slate-200 dark:border-slate-700 pb-2">
         <h4 className="text-sm font-bold text-slate-800 dark:text-white">
-          📑 Reportes de Estudios
+          {esMedicinaEstetica
+            ? '📸 Registro Fotográfico y Estudios Cutáneos'
+            : '📑 Reportes de Estudios'}
         </h4>
         <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold tabular-nums">
           {studies.length} registrados
@@ -227,6 +245,11 @@ export function ConsultaEstudiosPanel({
                     {est.studyDate && (
                       <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                         · {formatFechaIsoDisplay(est.studyDate)}
+                      </span>
+                    )}
+                    {est.photos && est.photos.length > 0 && (
+                      <span className="bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 text-[11px] font-bold px-2 py-0.5 rounded shrink-0 tabular-nums">
+                        📷 {est.photos.length}
                       </span>
                     )}
                   </div>
@@ -293,6 +316,12 @@ export function ConsultaEstudiosPanel({
                             className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-1 focus:ring-blue-500"
                           />
                         </div>
+                        {esMedicinaEstetica && (
+                          <FotoClinicaUploader
+                            fotos={editPhotos}
+                            onChange={setEditPhotos}
+                          />
+                        )}
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
@@ -315,6 +344,9 @@ export function ConsultaEstudiosPanel({
                         <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-line bg-slate-50 dark:bg-slate-900/50 p-3 rounded border border-slate-100 dark:border-slate-700">
                           {est.result}
                         </p>
+                        {est.photos && est.photos.length > 0 && (
+                          <GaleriaFotosClinicas fotos={est.photos} />
+                        )}
                         {puedeEditar && (
                           <div className="flex justify-end gap-1.5 print:hidden">
                             <button
@@ -448,13 +480,20 @@ export function ConsultaEstudiosPanel({
                 />
               </div>
 
+              {esMedicinaEstetica && (
+                <FotoClinicaUploader
+                  fotos={photos}
+                  onChange={setPhotos}
+                />
+              )}
+
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={handleGuardarNuevo}
                   className="flex-1 bg-blue-600 text-white py-2.5 rounded-lg text-sm font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
                 >
-                  Guardar Reporte de Estudio
+                  {esMedicinaEstetica ? 'Guardar Registro Fotográfico' : 'Guardar Reporte de Estudio'}
                 </button>
                 <button
                   type="button"

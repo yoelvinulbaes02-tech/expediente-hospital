@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { guardarReporteEstudio } from '@/app/dashboard/paciente/[id]/actions-clinicas'
 import { TextareaConDeshacer } from '@/components/TextareaConDeshacer'
+import { decodificarResultadoConFotos } from '@/lib/fotos-clinicas'
+import { GaleriaFotosClinicas } from '@/components/FotoClinicaUploader'
 
 type Estudio = {
   id: string
@@ -75,16 +77,22 @@ export function ReportesEstudios({
                   </span>
                 </button>
 
-                {estaAbierto && (
-                  <div className="p-4 bg-white border-t border-slate-200 space-y-2">
-                    <p className="text-sm text-slate-700 whitespace-pre-line bg-slate-50 p-3 rounded border border-slate-100">
-                      {est.result}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Reportado por: <strong className="text-slate-600">{nombres[est.createdBy] ?? est.createdBy}</strong>
-                    </p>
-                  </div>
-                )}
+                {estaAbierto && (() => {
+                  const decoded = decodificarResultadoConFotos(est.result)
+                  return (
+                    <div className="p-4 bg-white border-t border-slate-200 space-y-2.5">
+                      <p className="text-sm text-slate-700 whitespace-pre-line bg-slate-50 p-3 rounded border border-slate-100">
+                        {decoded.text || 'Registro fotográfico adjunto.'}
+                      </p>
+                      {decoded.photos.length > 0 && (
+                        <GaleriaFotosClinicas fotos={decoded.photos} />
+                      )}
+                      <p className="text-[11px] text-slate-400">
+                        Reportado por: <strong className="text-slate-600">{nombres[est.createdBy] ?? est.createdBy}</strong>
+                      </p>
+                    </div>
+                  )
+                })()}
               </div>
             )
           })}

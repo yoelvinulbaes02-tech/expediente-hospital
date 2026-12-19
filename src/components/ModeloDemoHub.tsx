@@ -23,7 +23,7 @@ const CONSULTA_MODES = new Set(['CONSULTAS', 'PSIQUIATRIA', 'HEMODIALISIS'])
 const OPCIONES_INTERFAZ_CONSULTAS = [
   { value: 'CONSULTAS', label: 'Consulta de Nefrología (Ambulatorio)' },
   { value: 'CONSULTAS_NEUROLOGIA', label: 'Consulta de Neurología (Ambulatorio)' },
-  { value: 'CONSULTAS_COSMIATRIA', label: 'Consulta de Cosmiatría (Estética / Piel)' },
+  { value: 'CONSULTAS_COSMIATRIA', label: 'Consulta de Medicina Estética (Estética / Piel)' },
   { value: 'PSIQUIATRIA', label: 'Psiquiatría (Consulta Individual)' },
   { value: 'HEMODIALISIS', label: 'Interfaz de Hemodiálisis (Unidad Ambulatoria)' },
 ] as const
@@ -31,7 +31,7 @@ const OPCIONES_INTERFAZ_CONSULTAS = [
 const OPCIONES_INTERFAZ_HOSPITALIZACION = [
   { value: 'HOSPITALIZACION', label: 'Interfaz de Hospitalización / Nefrología' },
   { value: 'HOSP_NEUROLOGIA', label: 'Interfaz de Neurología (Hospitalización)' },
-  { value: 'HOSP_COSMIATRIA', label: 'Interfaz de Cosmiatría (Clínica / Cabina)' },
+  { value: 'HOSP_COSMIATRIA', label: 'Interfaz de Medicina Estética (Clínica / Cabina)' },
   { value: 'MEDICINA_INTERNA', label: 'Interfaz de Medicina Interna (Hospitalización)' },
   { value: 'CIRUGIA', label: 'Interfaz de Cirugía (Quirúrgico y Curas)' },
   { value: 'ORTOPEDIA', label: 'Interfaz de Ortopedia y Traumatología' },

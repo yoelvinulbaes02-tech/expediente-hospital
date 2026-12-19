@@ -63,7 +63,10 @@ import {
   extraerMapaAreasPacientesMI,
   normalizarTextoAreaMI,
 } from '@/lib/medicina-interna-constants'
-import { resolverEspecialidadClinica } from '@/lib/especialidad-clinica'
+import {
+  resolverClaveTemaInterfaz,
+  resolverEspecialidadClinica,
+} from '@/lib/especialidad-clinica'
 import { LegalFooter } from '@/components/LegalFooter'
 import Link from 'next/link'
 
@@ -1412,7 +1415,8 @@ export default async function DashboardPage({
 
   return (
     <div
-      data-nexo-interface={ctx.interfaceMode}
+      data-nexo-interface={resolverClaveTemaInterfaz(ctx.residency)}
+      data-nexo-modelo={ctx.esModeloDemo && ctx.residency?.slug ? ctx.residency.slug : undefined}
       className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300"
     >
       <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-2.5 flex justify-between items-center gap-4 shadow-sm sticky top-0 z-10 transition-colors duration-300">

@@ -5,6 +5,7 @@ import {
   PRESET_SECURITY_QUESTIONS,
 } from '@/lib/account-recovery'
 import { redirect } from 'next/navigation'
+import { resolverClaveTemaInterfaz } from '@/lib/especialidad-clinica'
 import Link from 'next/link'
 import { AlertTriangle, Bell, CheckCircle2, Clock } from 'lucide-react'
 import { aceptarEntregaTurno } from '@/app/dashboard/turnos-pendientes/actions'
@@ -50,7 +51,8 @@ export default async function NotificacionesPage() {
 
   return (
     <div
-      data-nexo-interface={ctx.interfaceMode}
+      data-nexo-interface={resolverClaveTemaInterfaz(ctx.residency)}
+      data-nexo-modelo={ctx.esModeloDemo && ctx.residency?.slug ? ctx.residency.slug : undefined}
       className="min-h-screen bg-slate-50 dark:bg-slate-900 p-4 md:p-8"
     >
       <div className="max-w-4xl mx-auto space-y-6">

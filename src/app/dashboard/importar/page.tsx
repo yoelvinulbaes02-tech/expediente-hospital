@@ -1,3 +1,4 @@
+import { resolverClaveTemaInterfaz } from '@/lib/especialidad-clinica'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { ArrowLeft, ArrowLeftRight } from 'lucide-react'
@@ -40,7 +41,8 @@ export default async function ImportarClinicoPage() {
 
   return (
     <div
-      data-nexo-interface={ctx.interfaceMode}
+      data-nexo-interface={resolverClaveTemaInterfaz(ctx.residency)}
+      data-nexo-modelo={ctx.esModeloDemo && ctx.residency?.slug ? ctx.residency.slug : undefined}
       className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300 flex flex-col"
     >
       <header className="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm sticky top-0 z-10">
