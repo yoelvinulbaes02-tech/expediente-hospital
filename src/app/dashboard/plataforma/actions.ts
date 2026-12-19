@@ -367,6 +367,20 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
   const superAdmin = await exigirSuperAdmin()
 
   const residencyId = String(formData.get('residencyId') ?? '')
+  const rawName = formData.get('name')
+  const rawSpecialty = formData.get('specialty')
+  const cleanName =
+    typeof rawName === 'string'
+      ? rawName.replace(/[\u0000-\u001F\u007F<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100)
+      : ''
+  const cleanSpecialty =
+    typeof rawSpecialty === 'string'
+      ? rawSpecialty
+          .replace(/[\u0000-\u001F\u007F<>]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 80)
+      : ''
   const interfaceSelectorRaw = String(formData.get('interfaceMode') ?? 'HOSPITALIZACION').trim()
   const parsedInterface = parsearSelectorInterfaz(interfaceSelectorRaw)
   const interfaceMode: InterfaceMode = parsedInterface.interfaceMode
@@ -416,6 +430,8 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
     await prisma.residency.update({
       where: { id: residencyId },
       data: {
+        ...(cleanName.length >= 2 ? { name: cleanName } : {}),
+        ...(cleanSpecialty.length >= 2 ? { specialty: cleanSpecialty } : {}),
         interfaceMode,
         billingMode,
         planStatus,
@@ -436,6 +452,8 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
       entity: 'residency',
       entityId: residencyId,
       newValue: {
+        ...(cleanName.length >= 2 ? { name: cleanName } : {}),
+        ...(cleanSpecialty.length >= 2 ? { specialty: cleanSpecialty } : {}),
         interfaceMode,
         interfaceSelector: interfaceSelectorRaw,
         especialidadClinica,

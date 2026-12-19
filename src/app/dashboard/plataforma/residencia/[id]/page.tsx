@@ -413,6 +413,36 @@ export default async function ControlResidenciaSuperAdminPage({
               value={`/dashboard/plataforma/residencia/${residency.id}`}
             />
 
+            <div className="col-span-2 md:col-span-3">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Nombre de la residencia / interfaz
+              </label>
+              <input
+                name="name"
+                type="text"
+                minLength={2}
+                maxLength={100}
+                defaultValue={residency.name}
+                placeholder="Ej. Medicina Estética"
+                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
+              />
+            </div>
+
+            <div className="col-span-2 md:col-span-3">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Especialidad
+              </label>
+              <input
+                name="specialty"
+                type="text"
+                minLength={2}
+                maxLength={80}
+                defaultValue={residency.specialty}
+                placeholder="Ej. Medicina Estética"
+                className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
+
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                 Modalidad de cobro

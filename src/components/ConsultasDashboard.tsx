@@ -13,6 +13,7 @@ import {
   Clock,
   FolderArchive,
   History,
+  Loader2,
   Pencil,
   PlusCircle,
   Users,
@@ -263,8 +264,10 @@ export function ConsultasDashboard({
   consultas,
   pacientes,
   doctores,
+  residencyId,
   residencyName,
   specialty,
+  puedeRenombrar = false,
   puedeRegistrar,
   suscripcionBloqueada,
   consultaRecienCerrada = false,
@@ -278,8 +281,10 @@ export function ConsultasDashboard({
   consultas: ConsultaItem[]
   pacientes: PacienteResumen[]
   doctores: DoctorResumen[]
+  residencyId?: string
   residencyName: string
   specialty: string
+  puedeRenombrar?: boolean
   puedeRegistrar: boolean
   suscripcionBloqueada: boolean
   consultaRecienCerrada?: boolean
@@ -306,6 +311,77 @@ export function ConsultasDashboard({
   const tiposConsulta = obtenerTiposConsultaPorEspecialidad(esp)
   const tipoConsultaPorDefecto = obtenerTipoConsultaPorDefecto(esp)
   const etiquetaConsulta = obtenerEtiquetaConsultaEspecialidad(esp)
+
+  const [renamedOverride, setRenamedOverride] = useState<{
+    residencyId: string
+    name: string
+    specialty: string
+  } | null>(null)
+  const [editandoNombreResidencia, setEditandoNombreResidencia] = useState(false)
+  const [nombreResidenciaDraft, setNombreResidenciaDraft] = useState('')
+  const [especialidadDraft, setEspecialidadDraft] = useState('')
+  const [guardandoNombreResidencia, setGuardandoNombreResidencia] = useState(false)
+  const [errorNombreResidencia, setErrorNombreResidencia] = useState<string | null>(null)
+  const [okNombreResidencia, setOkNombreResidencia] = useState<string | null>(null)
+
+  const nombreResidenciaActual =
+    residencyId && renamedOverride?.residencyId === residencyId
+      ? renamedOverride.name
+      : residencyName
+  const especialidadActual =
+    residencyId && renamedOverride?.residencyId === residencyId
+      ? renamedOverride.specialty
+      : specialty
+
+  async function guardarNombreResidencia() {
+    if (!residencyId || guardandoNombreResidencia) return
+    const nextName = nombreResidenciaDraft.trim()
+    const nextSpecialty = especialidadDraft.trim()
+    if (nextName.length < 2) {
+      setErrorNombreResidencia('El nombre debe tener al menos 2 caracteres.')
+      return
+    }
+    if (nextSpecialty.length < 2) {
+      setErrorNombreResidencia('La especialidad debe tener al menos 2 caracteres.')
+      return
+    }
+    setGuardandoNombreResidencia(true)
+    setErrorNombreResidencia(null)
+    setOkNombreResidencia(null)
+    try {
+      const resp = await fetch('/api/residencia/rename', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          residencyId,
+          name: nextName,
+          specialty: nextSpecialty,
+        }),
+      })
+      const data = (await resp.json().catch(() => null)) as {
+        ok?: boolean
+        error?: string
+        name?: string
+        specialty?: string
+      } | null
+      if (!resp.ok || !data?.ok || !data.name || !data.specialty) {
+        setErrorNombreResidencia(data?.error || 'No se pudo cambiar el nombre.')
+        return
+      }
+      setRenamedOverride({
+        residencyId,
+        name: data.name,
+        specialty: data.specialty,
+      })
+      setEditandoNombreResidencia(false)
+      setOkNombreResidencia(`Nombre actualizado a "${data.name}".`)
+      router.refresh()
+    } catch {
+      setErrorNombreResidencia('Error de conexión al guardar el nombre.')
+    } finally {
+      setGuardandoNombreResidencia(false)
+    }
+  }
 
   const [sedeActiva, setSedeActiva] = useState<PsiquiatriaSedeKey>(sedeInicial)
   const [sedesNombres, setSedesNombres] = useState<PsiquiatriaSedesNombres>(
@@ -976,21 +1052,140 @@ export function ConsultasDashboard({
         </div>
       ) : (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
-          <div>
-            <p
-              className={`text-xs font-semibold ${
-                esNeurologia
-                  ? 'text-indigo-700 dark:text-indigo-400'
-                  : esCosmiatria
-                    ? 'text-rose-700 dark:text-rose-400'
-                    : 'text-teal-700 dark:text-teal-400'
-              }`}
-            >
-              {etiquetaConsulta} · {specialty}
-            </p>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              {residencyName}
-            </h2>
+          <div className="min-w-0 flex-1">
+            {editandoNombreResidencia ? (
+              <div className="space-y-2 max-w-xl">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Cambiar nombre de la interfaz y especialidad
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="rename-residency-name"
+                      className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5"
+                    >
+                      Nombre
+                    </label>
+                    <input
+                      id="rename-residency-name"
+                      type="text"
+                      value={nombreResidenciaDraft}
+                      maxLength={100}
+                      onChange={(e) => setNombreResidenciaDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void guardarNombreResidencia()
+                        } else if (e.key === 'Escape') {
+                          setEditandoNombreResidencia(false)
+                          setErrorNombreResidencia(null)
+                        }
+                      }}
+                      placeholder="Ej. Medicina Estética"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="rename-residency-specialty"
+                      className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5"
+                    >
+                      Especialidad
+                    </label>
+                    <input
+                      id="rename-residency-specialty"
+                      type="text"
+                      value={especialidadDraft}
+                      maxLength={80}
+                      onChange={(e) => setEspecialidadDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          void guardarNombreResidencia()
+                        } else if (e.key === 'Escape') {
+                          setEditandoNombreResidencia(false)
+                          setErrorNombreResidencia(null)
+                        }
+                      }}
+                      placeholder="Ej. Medicina Estética"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+                {errorNombreResidencia && (
+                  <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {errorNombreResidencia}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={guardandoNombreResidencia}
+                    onClick={() => void guardarNombreResidencia()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {guardandoNombreResidencia ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                    Guardar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={guardandoNombreResidencia}
+                    onClick={() => {
+                      setEditandoNombreResidencia(false)
+                      setErrorNombreResidencia(null)
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-60"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p
+                  className={`text-xs font-semibold ${
+                    esNeurologia
+                      ? 'text-indigo-700 dark:text-indigo-400'
+                      : esCosmiatria
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-teal-700 dark:text-teal-400'
+                  }`}
+                >
+                  {etiquetaConsulta} · {especialidadActual}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+                    {nombreResidenciaActual}
+                  </h2>
+                  {puedeRenombrar && residencyId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNombreResidenciaDraft(nombreResidenciaActual)
+                        setEspecialidadDraft(especialidadActual)
+                        setErrorNombreResidencia(null)
+                        setOkNombreResidencia(null)
+                        setEditandoNombreResidencia(true)
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Cambiar nombre
+                    </button>
+                  )}
+                </div>
+                {okNombreResidencia && (
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 mt-1">
+                    {okNombreResidencia}
+                  </p>
+                )}
+              </>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">

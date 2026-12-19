@@ -1674,8 +1674,10 @@ export default async function DashboardPage({
             consultas={consultasSerializadas}
             pacientes={pacientesClinica}
             doctores={doctores}
+            residencyId={residency.id}
             residencyName={residency.name}
             specialty={residency.specialty}
+            puedeRenombrar={esAdmin || ctx.esModeloDemo || ctx.esSuperAdmin}
             puedeRegistrar={puedeRegistrar}
             suscripcionBloqueada={suscripcionBloqueada}
             consultaRecienCerrada={cerrada === '1'}
