@@ -6,13 +6,39 @@ import { useRouter } from 'next/navigation'
 import {
   ArrowRight,
   BedDouble,
+  CheckCircle2,
   ChevronDown,
   Loader2,
   Stethoscope,
+  X,
 } from 'lucide-react'
 import type { ModeloInterfaceResumen } from '@/lib/modelo-demo-bootstrap'
+import {
+  etiquetaInterfazResidencia,
+  type EspecialidadClinica,
+} from '@/lib/especialidad-clinica'
 
 const CONSULTA_MODES = new Set(['CONSULTAS', 'PSIQUIATRIA', 'HEMODIALISIS'])
+
+const OPCIONES_INTERFAZ_CONSULTAS = [
+  { value: 'CONSULTAS', label: 'Consulta de Nefrología (Ambulatorio)' },
+  { value: 'CONSULTAS_NEUROLOGIA', label: 'Consulta de Neurología (Ambulatorio)' },
+  { value: 'CONSULTAS_COSMIATRIA', label: 'Consulta de Cosmiatría (Estética / Piel)' },
+  { value: 'PSIQUIATRIA', label: 'Psiquiatría (Consulta Individual)' },
+  { value: 'HEMODIALISIS', label: 'Interfaz de Hemodiálisis (Unidad Ambulatoria)' },
+] as const
+
+const OPCIONES_INTERFAZ_HOSPITALIZACION = [
+  { value: 'HOSPITALIZACION', label: 'Interfaz de Hospitalización / Nefrología' },
+  { value: 'HOSP_NEUROLOGIA', label: 'Interfaz de Neurología (Hospitalización)' },
+  { value: 'HOSP_COSMIATRIA', label: 'Interfaz de Cosmiatría (Clínica / Cabina)' },
+  { value: 'MEDICINA_INTERNA', label: 'Interfaz de Medicina Interna (Hospitalización)' },
+  { value: 'CIRUGIA', label: 'Interfaz de Cirugía (Quirúrgico y Curas)' },
+  { value: 'ORTOPEDIA', label: 'Interfaz de Ortopedia y Traumatología' },
+  { value: 'EMERGENCIA', label: 'Interfaz de Emergencia (Trauma Shock / Observación)' },
+  { value: 'HEMATOLOGIA', label: 'Interfaz de Hematología (Sala y Pase)' },
+  { value: 'CARDIOLOGIA', label: 'Interfaz de Cardiología (Sala, UCI y Pase)' },
+] as const
 
 const DESCRIPCION_POR_SLUG: Record<string, string> = {
   'modelo-demo-consultas': 'Consulta externa, citas y seguimiento renal',
@@ -43,21 +69,39 @@ export function ModeloDemoHub({
   activeResidencyId?: string | null
 }) {
   const router = useRouter()
+  const [overrides, setOverrides] = useState<
+    Record<
+      string,
+      {
+        interfaceMode: ModeloInterfaceResumen['interfaceMode']
+        interfaceSelector: string
+        especialidadClinica: EspecialidadClinica
+      }
+    >
+  >({})
   const [consultasAbierto, setConsultasAbierto] = useState(false)
   const [ingresadosAbierto, setIngresadosAbierto] = useState(false)
   const [switchingId, setSwitchingId] = useState<string | null>(null)
+  const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const [okMsg, setOkMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const consultasList = interfaces.filter((i) => CONSULTA_MODES.has(i.interfaceMode))
-  const ingresadosList = interfaces.filter((i) => !CONSULTA_MODES.has(i.interfaceMode))
+  const items = interfaces.map((row) => {
+    const ov = overrides[row.residencyId]
+    return ov ? { ...row, ...ov } : row
+  })
+
+  const consultasList = items.filter((i) => CONSULTA_MODES.has(i.interfaceMode))
+  const ingresadosList = items.filter((i) => !CONSULTA_MODES.has(i.interfaceMode))
   const activaActual = activeResidencyId
-    ? interfaces.find((i) => i.residencyId === activeResidencyId) ?? null
+    ? items.find((i) => i.residencyId === activeResidencyId) ?? null
     : null
 
   async function abrirInterfaz(targetId: string) {
-    if (!targetId || switchingId) return
+    if (!targetId || switchingId || updatingId) return
     setSwitchingId(targetId)
     setErrorMsg(null)
+    setOkMsg(null)
     try {
       const resp = await fetch('/api/modelo-demo/switch', {
         method: 'POST',
@@ -78,6 +122,195 @@ export function ModeloDemoHub({
     }
   }
 
+  async function cambiarInterfazItem(item: ModeloInterfaceResumen, nextSelector: string) {
+    if (!nextSelector || nextSelector === item.interfaceSelector || updatingId || switchingId) {
+      return
+    }
+    const eraConsulta = CONSULTA_MODES.has(item.interfaceMode)
+    setUpdatingId(item.residencyId)
+    setErrorMsg(null)
+    setOkMsg(null)
+    try {
+      const resp = await fetch('/api/modelo-demo/update-interface', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          residencyId: item.residencyId,
+          interfaceMode: nextSelector,
+        }),
+      })
+      const data = (await resp.json().catch(() => null)) as {
+        ok?: boolean
+        error?: string
+        interfaceMode?: ModeloInterfaceResumen['interfaceMode']
+        interfaceSelector?: string
+        especialidadClinica?: EspecialidadClinica
+        label?: string
+      } | null
+
+      if (!resp.ok || !data?.ok || !data.interfaceMode || !data.interfaceSelector) {
+        setErrorMsg(data?.error || 'No se pudo cambiar la interfaz asignada.')
+        setUpdatingId(null)
+        return
+      }
+
+      const nextMode = data.interfaceMode
+      const nextSelectorConfirmado = data.interfaceSelector
+      const nextEspecialidad = data.especialidadClinica ?? item.especialidadClinica
+
+      setOverrides((prev) => ({
+        ...prev,
+        [item.residencyId]: {
+          interfaceMode: nextMode,
+          interfaceSelector: nextSelectorConfirmado,
+          especialidadClinica: nextEspecialidad,
+        },
+      }))
+
+      const esConsultaAhora = CONSULTA_MODES.has(nextMode)
+      if (eraConsulta !== esConsultaAhora) {
+        if (esConsultaAhora) {
+          setConsultasAbierto(true)
+        } else {
+          setIngresadosAbierto(true)
+        }
+      }
+
+      const destinoLabel =
+        data.label ||
+        etiquetaInterfazResidencia({
+          interfaceMode: nextMode,
+          name: item.name,
+          specialty: item.specialty,
+          slug: item.slug,
+          surgicalStatsExtra: { especialidadClinica: nextEspecialidad },
+        })
+      setOkMsg(
+        eraConsulta !== esConsultaAhora
+          ? `Interfaz de "${etiquetaLimpia(item)}" actualizada a ${destinoLabel} y movida a ${esConsultaAhora ? 'Consultas' : 'Pacientes Ingresados'}.`
+          : `Interfaz de "${etiquetaLimpia(item)}" actualizada a ${destinoLabel}.`
+      )
+      router.refresh()
+    } catch {
+      setErrorMsg('Error de conexión al guardar la interfaz asignada.')
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
+  function renderFila(item: ModeloInterfaceResumen, tone: 'teal' | 'blue') {
+    const cargandoAbrir = switchingId === item.residencyId
+    const cargandoGuardar = updatingId === item.residencyId
+    const ocupado = Boolean(switchingId || updatingId)
+    const esActiva = activaActual?.residencyId === item.residencyId
+    const nombre = etiquetaLimpia(item)
+    const selectorValue = item.interfaceSelector
+    const interfazLabel = etiquetaInterfazResidencia({
+      interfaceMode: item.interfaceMode,
+      name: item.name,
+      specialty: item.specialty,
+      slug: item.slug,
+      surgicalStatsExtra: { especialidadClinica: item.especialidadClinica },
+    })
+
+    const activeRowClass =
+      tone === 'teal'
+        ? 'bg-teal-50/70 dark:bg-teal-950/30'
+        : 'bg-blue-50/70 dark:bg-blue-950/30'
+    const btnClass =
+      tone === 'teal'
+        ? 'bg-teal-600 hover:bg-teal-700 text-white'
+        : 'bg-blue-600 hover:bg-blue-700 text-white'
+    const badgeClass =
+      tone === 'teal'
+        ? 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/50 dark:text-teal-200 dark:border-teal-800'
+        : 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/50 dark:text-blue-200 dark:border-blue-800'
+    const focusClass =
+      tone === 'teal' ? 'focus:ring-teal-500 focus:border-teal-500' : 'focus:ring-blue-500 focus:border-blue-500'
+
+    return (
+      <div
+        key={item.residencyId}
+        className={`w-full px-5 sm:px-6 py-4 space-y-3 transition-colors ${
+          esActiva ? activeRowClass : 'hover:bg-slate-50/70 dark:hover:bg-slate-700/25'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-bold text-slate-900 dark:text-white truncate">{nombre}</p>
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold whitespace-nowrap ${badgeClass}`}
+              >
+                {interfazLabel}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+              {item.description ?? DESCRIPCION_POR_SLUG[item.slug] ?? item.specialty}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <label className="sr-only" htmlFor={`modelo-interfaz-${item.residencyId}`}>
+              Interfaz asignada para {nombre}
+            </label>
+            <select
+              id={`modelo-interfaz-${item.residencyId}`}
+              aria-label={`Interfaz asignada para ${nombre}`}
+              value={selectorValue}
+              disabled={ocupado}
+              onChange={(e) => void cambiarInterfazItem(item, e.target.value)}
+              className={`w-full appearance-none pl-3 pr-9 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 disabled:opacity-60 cursor-pointer ${focusClass}`}
+            >
+              <optgroup label="Consultas / Ambulatorio">
+                {OPCIONES_INTERFAZ_CONSULTAS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Pacientes Ingresados / Sala">
+                {OPCIONES_INTERFAZ_HOSPITALIZACION.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400">
+              {cargandoGuardar ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() => void abrirInterfaz(item.residencyId)}
+            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer disabled:opacity-60 ${btnClass}`}
+          >
+            {cargandoAbrir ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Abriendo</span>
+              </>
+            ) : (
+              <>
+                <span>Abrir</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 py-2">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
@@ -86,7 +319,7 @@ export function ModeloDemoHub({
             Modelo de Presentación por Interfaz
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Abre cualquiera de los dos bloques para elegir la especialidad que deseas mostrar.
+            Abre cualquiera de los dos bloques para elegir la especialidad o cambiar su interfaz asignada.
           </p>
         </div>
 
@@ -101,9 +334,34 @@ export function ModeloDemoHub({
         )}
       </div>
 
+      {okMsg && (
+        <div className="px-4 py-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-sm text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{okMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOkMsg(null)}
+            aria-label="Cerrar notificación"
+            className="p-1 rounded-md hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {errorMsg && (
-        <div className="px-4 py-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-sm text-rose-800 dark:text-rose-200">
-          {errorMsg}
+        <div className="px-4 py-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-sm text-rose-800 dark:text-rose-200 flex items-center justify-between gap-3">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            aria-label="Cerrar error"
+            className="p-1 rounded-md hover:bg-rose-100 dark:hover:bg-rose-900/50 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -121,9 +379,7 @@ export function ModeloDemoHub({
                 <Stethoscope className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-                  Consultas
-                </h3>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Consultas</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                   Atención ambulatoria · {consultasList.length} especialidades
                 </p>
@@ -142,46 +398,7 @@ export function ModeloDemoHub({
 
           {consultasAbierto && (
             <div className="border-t border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-700">
-              {consultasList.map((item) => {
-                const cargando = switchingId === item.residencyId
-                const esActiva = activaActual?.residencyId === item.residencyId
-                return (
-                  <button
-                    key={item.residencyId}
-                    type="button"
-                    disabled={Boolean(switchingId)}
-                    onClick={() => abrirInterfaz(item.residencyId)}
-                    className={`w-full px-6 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer disabled:opacity-60 ${
-                      esActiva
-                        ? 'bg-teal-50/70 dark:bg-teal-950/30 hover:bg-teal-50 dark:hover:bg-teal-950/40'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-700/40'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {etiquetaLimpia(item)}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {item.description ?? DESCRIPCION_POR_SLUG[item.slug] ?? item.specialty}
-                      </p>
-                    </div>
-
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold whitespace-nowrap shrink-0">
-                      {cargando ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Abriendo</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Abrir</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </>
-                      )}
-                    </span>
-                  </button>
-                )
-              })}
+              {consultasList.map((item) => renderFila(item, 'teal'))}
             </div>
           )}
         </section>
@@ -220,46 +437,7 @@ export function ModeloDemoHub({
 
           {ingresadosAbierto && (
             <div className="border-t border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-700">
-              {ingresadosList.map((item) => {
-                const cargando = switchingId === item.residencyId
-                const esActiva = activaActual?.residencyId === item.residencyId
-                return (
-                  <button
-                    key={item.residencyId}
-                    type="button"
-                    disabled={Boolean(switchingId)}
-                    onClick={() => abrirInterfaz(item.residencyId)}
-                    className={`w-full px-6 py-4 flex items-center justify-between gap-4 text-left transition-colors cursor-pointer disabled:opacity-60 ${
-                      esActiva
-                        ? 'bg-blue-50/70 dark:bg-blue-950/30 hover:bg-blue-50 dark:hover:bg-blue-950/40'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-700/40'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {etiquetaLimpia(item)}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {item.description ?? DESCRIPCION_POR_SLUG[item.slug] ?? item.specialty}
-                      </p>
-                    </div>
-
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold whitespace-nowrap shrink-0">
-                      {cargando ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Abriendo</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Abrir</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </>
-                      )}
-                    </span>
-                  </button>
-                )
-              })}
+              {ingresadosList.map((item) => renderFila(item, 'blue'))}
             </div>
           )}
         </section>
@@ -267,3 +445,4 @@ export function ModeloDemoHub({
     </div>
   )
 }
+

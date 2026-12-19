@@ -4,6 +4,11 @@ import { prisma } from '@/lib/prisma'
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
 import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
+import {
+  resolverEspecialidadClinica,
+  valorSelectorInterfaz,
+  type EspecialidadClinica,
+} from '@/lib/especialidad-clinica'
 import type { InterfaceMode, Prisma } from '@/generated/prisma'
 
 export const MODELO_DEMO_EMAIL = (process.env.NEXO_DEMO_MODEL_EMAIL || '')
@@ -1551,6 +1556,8 @@ export type ModeloInterfaceResumen = {
   specialty: string
   description?: string
   interfaceMode: InterfaceMode
+  interfaceSelector: string
+  especialidadClinica: EspecialidadClinica
   isNewNephrology?: boolean
   isCustom?: boolean
 }
@@ -1592,6 +1599,8 @@ export async function listarResidenciasModeloDemo(): Promise<ModeloInterfaceResu
       specialty: row.specialty,
       description: meta.demoDescription,
       interfaceMode: row.interfaceMode,
+      interfaceSelector: valorSelectorInterfaz(row),
+      especialidadClinica: resolverEspecialidadClinica(row),
       isNewNephrology: def.isNewNephrology,
       isCustom: false,
     })
@@ -1612,6 +1621,8 @@ export async function listarResidenciasModeloDemo(): Promise<ModeloInterfaceResu
       specialty: row.specialty,
       description: meta.demoDescription || row.specialty,
       interfaceMode: row.interfaceMode,
+      interfaceSelector: valorSelectorInterfaz(row),
+      especialidadClinica: resolverEspecialidadClinica(row),
       isCustom: true,
     })
   }
