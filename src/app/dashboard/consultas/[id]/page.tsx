@@ -25,6 +25,7 @@ import {
   puedeEditarNotasConsulta,
   tieneImagenesConsulta,
   tieneLaboratoriosConsulta,
+  tieneNeurologiaConsulta,
   tieneNotasClinicasEscritas,
 } from '@/lib/consultas-auth'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
@@ -187,6 +188,7 @@ export default async function ConsultaDetallePage({
     'signos',
     'motivo',
     'enfermedad',
+    'neurologia',
     'examen',
     'diagnostico',
     'receta',
@@ -283,6 +285,9 @@ export default async function ConsultaDetallePage({
     }
     if (!metaSecciones.motivo && consulta.chiefComplaint) metaSecciones.motivo = fallbackMeta
     if (!metaSecciones.enfermedad && consulta.historyIllness) metaSecciones.enfermedad = fallbackMeta
+    if (!metaSecciones.neurologia && tieneNeurologiaConsulta(parsedLabsImagenes.neurologia)) {
+      metaSecciones.neurologia = fallbackMeta
+    }
     if (!metaSecciones.examen && consulta.physicalExam) metaSecciones.examen = fallbackMeta
     if (!metaSecciones.diagnostico && consulta.diagnosis) metaSecciones.diagnostico = fallbackMeta
     if (!metaSecciones.receta && consulta.treatmentPlan) metaSecciones.receta = fallbackMeta
@@ -686,6 +691,9 @@ export default async function ConsultaDetallePage({
                 paciente={{
                   age: consulta.patient.age,
                   sex: consulta.patient.sex,
+                  fullName: `${consulta.patient.firstName} ${consulta.patient.lastName}`.trim(),
+                  cedula: consulta.patient.cedula,
+                  fechaLabel: fmtSoloFecha(consulta.consultationDate),
                 }}
                 cabeceraReceta={{
                   institucion: consulta.residency.name,
@@ -720,6 +728,7 @@ export default async function ConsultaDetallePage({
                 labs: parsedLabsImagenes.labs,
                 imaging: parsedLabsImagenes.imaging,
                 recetas: parsedLabsImagenes.recetas,
+                neurologia: parsedLabsImagenes.neurologia,
                 historiaPsiquiatricaAnterior: parsedLabsImagenes.historiaPsiquiatricaAnterior,
                 nextAppointment: consulta.nextAppointment
                   ? esPsiquiatria

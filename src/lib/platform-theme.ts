@@ -1943,7 +1943,82 @@ export const PLATFORM_THEME_PRESETS: PlatformThemePreset[] = [
     darkTextMuted: '#A0A4B3',
     overrideHeaderColors: false,
   }),
+  crearPreset({
+    id: 'medicina-estetica-rosa-marino',
+    name: 'Medicina Estética (Rosa & Marino)',
+    description: 'Fondo rubor suave (#FFE9F5), marino profundo (#001044), tarjetas blancas (#FBFBFB) y rosa vibrante (#FF8DC1).',
+    category: 'Cálidos',
+    brandPrimary: '#001044',
+    brandSecondary: '#FF8DC1',
+    primaryAccent: '#001044',
+    secondaryAccent: '#FF8DC1',
+    tertiaryAccent: '#D95B96',
+    highlightAccent: '#E06CA2',
+    successAccent: '#059669',
+    dangerAccent: '#DC2626',
+    lightCanvas: '#FFE9F5',
+    lightSurface: '#FBFBFB',
+    lightSurfaceAlt: '#FFF3FA',
+    lightBorder: '#F5C4DC',
+    lightText: '#001044',
+    lightTextMuted: '#4A5478',
+    darkCanvas: '#001044',
+    darkSurface: '#091B55',
+    darkSurfaceAlt: '#122768',
+    darkBorder: '#243C84',
+    darkText: '#FBFBFB',
+    darkTextMuted: '#F5C4DC',
+    overrideHeaderColors: true,
+    lightHeaderBg: '#FBFBFB',
+    lightHeaderText: '#001044',
+    darkHeaderBg: '#001044',
+    darkHeaderText: '#FFE9F5',
+  }),
 ]
+
+export const MEDICINA_ESTETICA_DEFAULT_OVERRIDE: InterfaceThemeOverride = {
+  enabled: true,
+  tokens: {
+    brandPrimary: '#001044',
+    brandSecondary: '#FF8DC1',
+    primaryAccent: '#001044',
+    secondaryAccent: '#FF8DC1',
+    tertiaryAccent: '#D95B96',
+    highlightAccent: '#E06CA2',
+    lightCanvas: '#FFE9F5',
+    lightSurface: '#FBFBFB',
+    lightSurfaceAlt: '#FFF3FA',
+    lightBorder: '#F5C4DC',
+    lightText: '#001044',
+    lightTextMuted: '#4A5478',
+    darkCanvas: '#001044',
+    darkSurface: '#091B55',
+    darkSurfaceAlt: '#122768',
+    darkBorder: '#243C84',
+    darkText: '#FBFBFB',
+    darkTextMuted: '#F5C4DC',
+    lightHeaderBg: '#FBFBFB',
+    lightHeaderText: '#001044',
+    darkHeaderBg: '#001044',
+    darkHeaderText: '#FFE9F5',
+    lightCardBg: '#FBFBFB',
+    lightCardBorder: '#F5C4DC',
+    darkCardBg: '#091B55',
+    darkCardBorder: '#243C84',
+    lightButtonPrimaryBg: '#001044',
+    lightButtonPrimaryText: '#FBFBFB',
+    darkButtonPrimaryBg: '#FF8DC1',
+    darkButtonPrimaryText: '#001044',
+    lightButtonSecondaryBg: '#FF8DC1',
+    lightButtonSecondaryText: '#001044',
+    darkButtonSecondaryBg: '#1D3376',
+    darkButtonSecondaryText: '#FFE9F5',
+    lightInputBg: '#FBFBFB',
+    lightInputBorder: '#F0B6D3',
+    darkInputBg: '#06154A',
+    darkInputBorder: '#2B4594',
+  },
+}
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/
 
@@ -2409,7 +2484,7 @@ function generarCssScopeIndependiente(
     if (tk.lightButtonSecondaryBg) props.push(`background-color: ${tk.lightButtonSecondaryBg};`)
     if (tk.lightButtonSecondaryText) props.push(`color: ${tk.lightButtonSecondaryText};`)
     extraRules.push(
-      `html:not(.dark) ${scope} button.bg-teal-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-teal-600:not([data-theme-preview] *), html:not(.dark) ${scope} button.bg-cyan-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-cyan-600:not([data-theme-preview] *) { ${props.join(' ')} }`
+      `html:not(.dark) ${scope} button.bg-teal-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-teal-600:not([data-theme-preview] *), html:not(.dark) ${scope} button.bg-cyan-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-cyan-600:not([data-theme-preview] *), html:not(.dark) ${scope} button.bg-rose-600:not([data-theme-preview] *), html:not(.dark) ${scope} a.bg-rose-600:not([data-theme-preview] *) { ${props.join(' ')} }`
     )
   }
   if (tk.darkButtonSecondaryBg || tk.darkButtonSecondaryText) {
@@ -2417,7 +2492,7 @@ function generarCssScopeIndependiente(
     if (tk.darkButtonSecondaryBg) props.push(`background-color: ${tk.darkButtonSecondaryBg};`)
     if (tk.darkButtonSecondaryText) props.push(`color: ${tk.darkButtonSecondaryText};`)
     extraRules.push(
-      `html.dark ${scope} button.bg-teal-600:not([data-theme-preview] *), html.dark ${scope} a.bg-teal-600:not([data-theme-preview] *), html.dark ${scope} button.bg-cyan-600:not([data-theme-preview] *), html.dark ${scope} a.bg-cyan-600:not([data-theme-preview] *) { ${props.join(' ')} }`
+      `html.dark ${scope} button.bg-teal-600:not([data-theme-preview] *), html.dark ${scope} a.bg-teal-600:not([data-theme-preview] *), html.dark ${scope} button.bg-cyan-600:not([data-theme-preview] *), html.dark ${scope} a.bg-cyan-600:not([data-theme-preview] *), html.dark ${scope} button.bg-rose-600:not([data-theme-preview] *), html.dark ${scope} a.bg-rose-600:not([data-theme-preview] *) { ${props.join(' ')} }`
     )
   }
 
@@ -2444,9 +2519,15 @@ export function resolverTemaEfectivoInterfaz(
 ): PlatformThemeConfig {
   const base = theme.enabled ? theme : DEFAULT_PLATFORM_THEME
   if (scopeKey === 'GLOBAL') return theme
-  const ov = scopeKey.startsWith('MODELO:')
+  const rawOv = scopeKey.startsWith('MODELO:')
     ? theme.modeloOverrides?.[scopeKey.slice('MODELO:'.length)]
     : theme.interfaceOverrides?.[scopeKey as PlatformInterfaceKey]
+  const ov =
+    rawOv !== undefined
+      ? rawOv
+      : scopeKey === 'CONSULTAS_COSMIATRIA' || scopeKey === 'HOSP_COSMIATRIA'
+        ? MEDICINA_ESTETICA_DEFAULT_OVERRIDE
+        : undefined
   if (!ov || !ov.enabled) return base
   const tk = ov.tokens
   return {
@@ -2491,9 +2572,18 @@ export function resolverTemaEfectivoInterfaz(
 
 export function generarCssTemaPlataforma(configInput: PlatformThemeConfig): string {
   const t = sanitizarTemaPlataforma(configInput)
+  const effectiveInterfaceOverrides: Partial<Record<PlatformInterfaceKey, InterfaceThemeOverride>> = {
+    ...(t.interfaceOverrides ?? {}),
+  }
+  if (effectiveInterfaceOverrides.CONSULTAS_COSMIATRIA === undefined) {
+    effectiveInterfaceOverrides.CONSULTAS_COSMIATRIA = MEDICINA_ESTETICA_DEFAULT_OVERRIDE
+  }
+  if (effectiveInterfaceOverrides.HOSP_COSMIATRIA === undefined) {
+    effectiveInterfaceOverrides.HOSP_COSMIATRIA = MEDICINA_ESTETICA_DEFAULT_OVERRIDE
+  }
   const overridesList = PLATFORM_INTERFACE_KEYS.map((k) => ({
     key: k,
-    ov: t.interfaceOverrides?.[k],
+    ov: effectiveInterfaceOverrides[k],
   })).filter((item): item is { key: PlatformInterfaceKey; ov: InterfaceThemeOverride } =>
     Boolean(item.ov && item.ov.enabled && Object.keys(item.ov.tokens).length > 0)
   )

@@ -1689,6 +1689,12 @@ export default async function ExpedientePage({
               nombres={nombres}
               roles={roles}
               puedeRegistrar={permisos.puedeRegistrar}
+              pacienteResumen={{
+                nombre: `${episode.patient.firstName} ${episode.patient.lastName}`.trim(),
+                edad: episode.patient.age,
+                cedula: episode.patient.cedula,
+                fecha: fechaSoloFecha(episode.admissionDate),
+              }}
             />
           ) : resolverEspecialidadClinica(episode.residency ?? ctx.residency) === 'COSMIATRIA' ? (
             <BloqueCosmiatria

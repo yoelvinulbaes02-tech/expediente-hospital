@@ -16,15 +16,19 @@ import {
   type ConsultaImagingData,
   type ConsultaLabReportItem,
   type ConsultaLabsData,
+  type ConsultaNeurologiaData,
   type ConsultaRecetaItem,
   type ConsultaStudyReportItem,
   type HistorialVisitaResumen,
   type MapaMetaSecciones,
   type SeccionAutorMeta,
   type SeccionConsultaKey,
+  NEUROLOGIA_TEMPLATE_DEFAULTS,
+  construirTextoPlantillaNeurologia,
   etiquetaRolClinico,
   imagenesVacias,
   labsVacios,
+  neurologiaVacia,
   tieneImagenesConsulta,
   tieneLaboratoriosConsulta,
   tieneRecetasConsulta,
@@ -70,6 +74,7 @@ type ConsultaEditable = {
   labs: ConsultaLabsData
   imaging: ConsultaImagingData
   recetas?: ConsultaRecetaItem[]
+  neurologia?: ConsultaNeurologiaData
   nextAppointment: string | null
   notes: string | null
 }
@@ -88,6 +93,7 @@ type FormState = {
   heightCm: string
   historyIllness: string
   historiaPsiquiatricaAnterior: string
+  neurologia: ConsultaNeurologiaData
   physicalExam: string
   diagnosis: string
   treatmentPlan: string
@@ -291,7 +297,13 @@ export function FormularioConsultaClinica({
   esPsiquiatria?: boolean
   especialidad?: EspecialidadClinica
   retraerTodoPorDefecto?: boolean
-  paciente?: { age: number | null; sex: string | null }
+  paciente?: {
+    age: number | null
+    sex: string | null
+    fullName?: string
+    cedula?: string | null
+    fechaLabel?: string
+  }
   cabeceraReceta?: {
     institucion?: string
     especialidad?: string
@@ -326,6 +338,7 @@ export function FormularioConsultaClinica({
     heightCm: consulta.heightCm !== null ? String(consulta.heightCm) : '',
     historyIllness: consulta.historyIllness ?? '',
     historiaPsiquiatricaAnterior: consulta.historiaPsiquiatricaAnterior ?? '',
+    neurologia: consulta.neurologia ?? neurologiaVacia(),
     physicalExam: consulta.physicalExam ?? '',
     diagnosis: consulta.diagnosis ?? '',
     treatmentPlan: consulta.treatmentPlan ?? '',
@@ -349,6 +362,7 @@ export function FormularioConsultaClinica({
     motivo: false,
     enfermedad: false,
     historiaPsiquiatrica: false,
+    neurologia: false,
     examen: false,
     diagnostico: false,
     receta: false,
@@ -358,6 +372,7 @@ export function FormularioConsultaClinica({
     notas: false,
     proximaCita: false,
   })
+  const [copiadoPlantillaNeuro, setCopiadoPlantillaNeuro] = useState(false)
 
   const [estadoGuardado, setEstadoGuardado] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [ultimaHoraGuardado, setUltimaHoraGuardado] = useState<string | null>(null)
@@ -571,6 +586,72 @@ export function FormularioConsultaClinica({
     programarAutosave(120)
   }
 
+  const actualizarNeurologia = <K extends keyof ConsultaNeurologiaData>(
+    campo: K,
+    valor: string
+  ) => {
+    if (!camposActualesEditables) return
+    dirtyRef.current = true
+    setFeedback(null)
+    setForm((prev) => {
+      const next = {
+        ...prev,
+        neurologia: { ...prev.neurologia, [campo]: valor },
+      }
+      formRef.current = next
+      return next
+    })
+    programarAutosave(700)
+  }
+
+  const rellenarDefaultsNeurologia = () => {
+    if (!camposActualesEditables) return
+    dirtyRef.current = true
+    setFeedback({
+      tipo: 'ok',
+      texto: 'Se rellenaron los valores por defecto de la plantilla neurológica.',
+    })
+    setForm((prev) => {
+      const next = {
+        ...prev,
+        neurologia: {
+          ...NEUROLOGIA_TEMPLATE_DEFAULTS,
+          numeroAutorizacion: prev.neurologia.numeroAutorizacion,
+          ocupacion: prev.neurologia.ocupacion,
+        },
+        physicalExam: prev.physicalExam.trim() ? prev.physicalExam : 'fisiologico.',
+      }
+      formRef.current = next
+      return next
+    })
+    programarAutosave(120)
+  }
+
+  const copiarPlantillaNeurologia = async () => {
+    const texto = construirTextoPlantillaNeurologia({
+      nombre: paciente?.fullName || cabeceraReceta?.paciente || '',
+      edad: paciente?.age ?? null,
+      cedula: paciente?.cedula ?? null,
+      fecha: paciente?.fechaLabel || cabeceraReceta?.fecha || '',
+      neurologia: formRef.current.neurologia,
+      hea: formRef.current.historyIllness,
+      examenNeurologico: formRef.current.physicalExam,
+      dx: formRef.current.diagnosis,
+      plan: formRef.current.treatmentPlan,
+    })
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopiadoPlantillaNeuro(true)
+      setFeedback({ tipo: 'ok', texto: 'Plantilla neurológica copiada al portapapeles.' })
+      setTimeout(() => setCopiadoPlantillaNeuro(false), 2500)
+    } catch {
+      setFeedback({
+        tipo: 'error',
+        texto: 'No se pudo copiar automáticamente; verifica los permisos del navegador.',
+      })
+    }
+  }
+
   const toggleSeccion = async (sec: SeccionConsultaKey | 'proximaCita') => {
     if (!camposActualesEditables) return
     const estabaEditando = editandoSeccion[sec]
@@ -650,6 +731,9 @@ export function FormularioConsultaClinica({
       fd.set('labsJson', JSON.stringify(actual.labs))
       fd.set('imagingJson', JSON.stringify(actual.imaging))
       fd.set('recetasJson', JSON.stringify(actual.recetas))
+      if (esNeurologia) {
+        fd.set('neurologiaJson', JSON.stringify(actual.neurologia))
+      }
       fd.set('notes', actual.notes)
 
       const res = await guardarConsultaClinica(fd)
@@ -1121,6 +1205,252 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
+        {/* PLANTILLA NEUROLÓGICA COMPLETA (EXCLUSIVO NEUROLOGÍA) */}
+        {esNeurologia && (
+          <AcapiteClinico
+            titulo="Ficha Neurológica (Identificación, Dominancia, Antecedentes y Revisión por Sistemas)"
+            meta={metaSecciones.neurologia}
+            abiertoPorDefecto={!retraerTodoPorDefecto}
+            puedeEditar={camposActualesEditables}
+            editando={editandoSeccion.neurologia}
+            onToggleEditar={() => void toggleSeccion('neurologia')}
+            bloqueadoPorAutoria={bloqueadoPorAutoria}
+            autorNotas={autorNotas}
+            badgeExtra={
+              form.neurologia.numeroAutorizacion ? (
+                <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700 text-[10px] font-bold text-indigo-800 dark:text-indigo-200 tabular-nums">
+                  Aut. {form.neurologia.numeroAutorizacion}
+                </span>
+              ) : null
+            }
+          >
+            <div className="space-y-4">
+              {/* Acciones rápidas de la plantilla */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-700/70 print:hidden">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Incluye identificación, dominancia, ocupación, nacionalidad, 8 antecedentes y revisión por sistemas.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {camposActualesEditables && (
+                    <button
+                      type="button"
+                      onClick={rellenarDefaultsNeurologia}
+                      className="px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-bold cursor-pointer"
+                    >
+                      Rellenar negados / defaults
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void copiarPlantillaNeurologia()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    <ClipboardCopy className="w-3.5 h-3.5" />
+                    <span>{copiadoPlantillaNeuro ? '✓ Plantilla copiada' : 'Copiar plantilla completa'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Bloque de Identificación (Sincronizado con el expediente) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Nombre</span>
+                  <strong className="text-slate-900 dark:text-white">
+                    {paciente?.fullName || cabeceraReceta?.paciente || '—'}
+                  </strong>
+                </div>
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Edad</span>
+                  <strong className="text-slate-900 dark:text-white tabular-nums">
+                    {paciente?.age !== null && paciente?.age !== undefined ? `${paciente.age} A.` : '—'}
+                  </strong>
+                </div>
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Cedula</span>
+                  <strong className="text-slate-900 dark:text-white tabular-nums">
+                    {paciente?.cedula || '—'}
+                  </strong>
+                </div>
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Fecha</span>
+                  <strong className="text-slate-900 dark:text-white tabular-nums">
+                    {paciente?.fechaLabel || cabeceraReceta?.fecha || '—'}
+                  </strong>
+                </div>
+              </div>
+
+              {editandoSeccion.neurologia && camposActualesEditables ? (
+                <div className="space-y-4">
+                  {/* Datos complementarios */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
+                        No. Autorización
+                      </label>
+                      <input
+                        value={form.neurologia.numeroAutorizacion}
+                        onChange={(e) => actualizarNeurologia('numeroAutorizacion', e.target.value)}
+                        onBlur={() => void ejecutarAutosave(false)}
+                        placeholder="Ej. 000000000"
+                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
+                        Dominancia
+                      </label>
+                      <input
+                        list="neuro-dominancia-opts"
+                        value={form.neurologia.dominancia}
+                        onChange={(e) => actualizarNeurologia('dominancia', e.target.value)}
+                        onBlur={() => void ejecutarAutosave(false)}
+                        placeholder="diestra."
+                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                      />
+                      <datalist id="neuro-dominancia-opts">
+                        <option value="diestra." />
+                        <option value="zurda." />
+                        <option value="ambidiestra." />
+                      </datalist>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
+                        Ocupación
+                      </label>
+                      <input
+                        value={form.neurologia.ocupacion}
+                        onChange={(e) => actualizarNeurologia('ocupacion', e.target.value)}
+                        onBlur={() => void ejecutarAutosave(false)}
+                        placeholder="Ocupación del paciente..."
+                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
+                        Nacionalidad
+                      </label>
+                      <input
+                        value={form.neurologia.nacionalidad}
+                        onChange={(e) => actualizarNeurologia('nacionalidad', e.target.value)}
+                        onBlur={() => void ejecutarAutosave(false)}
+                        placeholder="dominicana."
+                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Antecedentes (8 campos de la plantilla) */}
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 mb-2">
+                      Antecedentes Neurológicos y Generales
+                    </p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {(
+                        [
+                          ['antecedentesPP', 'Antecedentes PP'],
+                          ['antecedentesMedicamentosos', 'Antecedentes Medicamentosos'],
+                          ['antecedentesFamiliares', 'Antecedentes Familiares'],
+                          ['antecedentesQx', 'Antecedentes Qx'],
+                          ['alergias', 'Alergias'],
+                          ['transfusiones', 'Transfusiones'],
+                          ['antecedentesTraumaticos', 'Antecedentes Traumaticos'],
+                          ['toxicos', 'Toxicos'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <div key={key}>
+                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                            {label}
+                          </label>
+                          <input
+                            value={form.neurologia[key]}
+                            onChange={(e) => actualizarNeurologia(key, e.target.value)}
+                            onBlur={() => void ejecutarAutosave(false)}
+                            placeholder="negados."
+                            className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Revisión por sistemas */}
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 mb-1">
+                      Revisión por sistemas
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={form.neurologia.revisionPorSistemas}
+                      onChange={(e) => actualizarNeurologia('revisionPorSistemas', e.target.value)}
+                      onBlur={() => void ejecutarAutosave(false)}
+                      placeholder="Negados."
+                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 text-xs">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
+                      <span className="block text-[10px] text-slate-500">No. Autorización</span>
+                      <strong className="text-slate-900 dark:text-white tabular-nums">
+                        {form.neurologia.numeroAutorizacion || '—'}
+                      </strong>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
+                      <span className="block text-[10px] text-slate-500">Dominancia</span>
+                      <strong className="text-slate-900 dark:text-white">
+                        {form.neurologia.dominancia || '—'}
+                      </strong>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
+                      <span className="block text-[10px] text-slate-500">Ocupación</span>
+                      <strong className="text-slate-900 dark:text-white">
+                        {form.neurologia.ocupacion || '—'}
+                      </strong>
+                    </div>
+                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
+                      <span className="block text-[10px] text-slate-500">Nacionalidad</span>
+                      <strong className="text-slate-900 dark:text-white">
+                        {form.neurologia.nacionalidad || '—'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
+                    {(
+                      [
+                        ['Antecedentes PP', form.neurologia.antecedentesPP],
+                        ['Antecedentes Medicamentosos', form.neurologia.antecedentesMedicamentosos],
+                        ['Antecedentes Familiares', form.neurologia.antecedentesFamiliares],
+                        ['Antecedentes Qx', form.neurologia.antecedentesQx],
+                        ['Alergias', form.neurologia.alergias],
+                        ['Transfusiones', form.neurologia.transfusiones],
+                        ['Antecedentes Traumaticos', form.neurologia.antecedentesTraumaticos],
+                        ['Toxicos', form.neurologia.toxicos],
+                      ] as const
+                    ).map(([label, value]) => (
+                      <p key={label} className="text-slate-700 dark:text-slate-200">
+                        <strong className="text-slate-900 dark:text-white">{label}:</strong>{' '}
+                        <span>{value || '—'}</span>
+                      </p>
+                    ))}
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
+                    <span className="block text-[10px] font-bold uppercase text-indigo-800 dark:text-indigo-300">
+                      Revisión por sistemas
+                    </span>
+                    <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap mt-0.5">
+                      {form.neurologia.revisionPorSistemas || 'Negados.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </AcapiteClinico>
+        )}
+
         {/* 2. DATOS ANTROPOMÉTRICOS / MEDIDAS Y BIOMETRÍA */}
         <AcapiteClinico
           titulo={esCosmiatria ? 'Medidas y Biometría' : 'Datos Antropométricos'}
@@ -1302,23 +1632,39 @@ export function FormularioConsultaClinica({
           ocultarAutoria={esPsiquiatria}
         >
           {editandoSeccion.examen && camposActualesEditables ? (
-            <textarea
-              rows={esPsiquiatria || esNeurologia || esCosmiatria ? 5 : 4}
-              autoFocus
-              value={form.physicalExam}
-              onChange={(e) => actualizarCampo('physicalExam', e.target.value)}
-              onBlur={() => void ejecutarAutosave(false)}
-              placeholder={
-                esPsiquiatria
-                  ? 'Aspecto y actitud, conciencia y orientación, atención y memoria, lenguaje, afecto/ánimo, curso y contenido del pensamiento, sensopercepción, juicio e insight, evaluación de riesgo...'
-                  : esNeurologia
-                    ? 'Glasgow / Estado de conciencia, orientación, lenguaje, pares craneales, fuerza muscular (MRC), tono, reflejos osteotendinosos, sensibilidad, coordinación, marcha, signos meníngeos...'
-                    : esCosmiatria
-                      ? 'Fototipo Fitzpatrick (I–VI), biotipo cutáneo (seca, grasa, mixta, sensible), textura, poros, discromías/melasma, lesiones de acné, líneas de expresión, flacidez, hidratación...'
-                      : 'Hallazgos cardiovasculares, respiratorios, abdomen, extremidades...'
-              }
-              className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-            />
+            <div className="space-y-2">
+              {esNeurologia && (
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actualizarCampo('physicalExam', 'fisiologico.')
+                      programarAutosave(120)
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 text-[11px] font-bold cursor-pointer"
+                  >
+                    Rellenar: fisiologico.
+                  </button>
+                </div>
+              )}
+              <textarea
+                rows={esPsiquiatria || esNeurologia || esCosmiatria ? 5 : 4}
+                autoFocus
+                value={form.physicalExam}
+                onChange={(e) => actualizarCampo('physicalExam', e.target.value)}
+                onBlur={() => void ejecutarAutosave(false)}
+                placeholder={
+                  esPsiquiatria
+                    ? 'Aspecto y actitud, conciencia y orientación, atención y memoria, lenguaje, afecto/ánimo, curso y contenido del pensamiento, sensopercepción, juicio e insight, evaluación de riesgo...'
+                    : esNeurologia
+                      ? 'fisiologico. (o detallar Glasgow, orientación, lenguaje, pares craneales, fuerza MRC, tono, reflejos, sensibilidad, coordinación, marcha, signos meníngeos...)'
+                      : esCosmiatria
+                        ? 'Fototipo Fitzpatrick (I–VI), biotipo cutáneo (seca, grasa, mixta, sensible), textura, poros, discromías/melasma, lesiones de acné, líneas de expresión, flacidez, hidratación...'
+                        : 'Hallazgos cardiovasculares, respiratorios, abdomen, extremidades...'
+                }
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
           ) : (
             renderTextoLectura(
               form.physicalExam,

@@ -4,16 +4,19 @@ import { ROLES_CLINICOS, ROLES_MEDICOS } from '@/lib/permisos'
 import {
   type ConsultaImagingData,
   type ConsultaLabsData,
+  type ConsultaNeurologiaData,
   type ConsultaRecetaItem,
   type SeccionConsultaKey,
   normalizarImagenesConsulta,
   normalizarLabsConsulta,
+  normalizarNeurologiaConsulta,
   normalizarRecetasConsulta,
   parsearLabsEImagenesConsulta,
   puedeEditarNotasConsulta,
   serializarLabsEImagenesConsulta,
   tieneImagenesConsulta,
   tieneLaboratoriosConsulta,
+  tieneNeurologiaConsulta,
   tieneNotasClinicasEscritas,
   tieneRecetasConsulta,
 } from '@/lib/consultas-auth'
@@ -49,6 +52,7 @@ export type PayloadConsultaClinica = {
   imaging?: Partial<ConsultaImagingData> | null
   recetas?: Partial<ConsultaRecetaItem>[] | null
   historiaPsiquiatricaAnterior?: string | null
+  neurologia?: Partial<ConsultaNeurologiaData> | null
   notes?: string | null
   nextAppointment?: string | null
 }
@@ -59,6 +63,7 @@ const ETIQUETAS_SECCION_AUDITORIA: Record<SeccionConsultaKey, string> = {
   motivo: 'motivo / tipo',
   enfermedad: 'enfermedad actual',
   historiaPsiquiatrica: 'historia psiquiátrica anterior',
+  neurologia: 'ficha neurológica y antecedentes',
   examen: 'examen físico',
   diagnostico: 'diagnóstico',
   receta: 'plan terapéutico / indicaciones',
@@ -286,7 +291,8 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     payload.labs !== undefined ||
     payload.imaging !== undefined ||
     payload.recetas !== undefined ||
-    payload.historiaPsiquiatricaAnterior !== undefined
+    payload.historiaPsiquiatricaAnterior !== undefined ||
+    payload.neurologia !== undefined
   const labsNuevos =
     payload.labs !== undefined ? normalizarLabsConsulta(payload.labs) : parsedAnterior.labs
   const imagingNuevos =
@@ -297,6 +303,10 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
     payload.historiaPsiquiatricaAnterior !== undefined
       ? aTextoOpcional(payload.historiaPsiquiatricaAnterior) ?? ''
       : parsedAnterior.historiaPsiquiatricaAnterior
+  const neurologiaNueva =
+    payload.neurologia !== undefined
+      ? normalizarNeurologiaConsulta(payload.neurologia)
+      : parsedAnterior.neurologia
 
   const labOrders = usaLabsEImagenes
     ? serializarLabsEImagenesConsulta(
@@ -304,7 +314,8 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
         imagingNuevos,
         parsedAnterior.legacyOrders,
         historiaPsiquiatricaNueva,
-        recetasNuevas
+        recetasNuevas,
+        neurologiaNueva
       )
     : payload.labOrders !== undefined
       ? aTextoOpcional(payload.labOrders)
@@ -414,6 +425,12 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       changedSections.push('recetas')
     }
 
+    if (JSON.stringify(parsedAnterior.neurologia) !== JSON.stringify(neurologiaNueva)) {
+      oldDiff.neurologia = parsedAnterior.neurologia
+      newDiff.neurologia = neurologiaNueva
+      changedSections.push('neurologia')
+    }
+
     track(
       'historiaPsiquiatrica',
       'historiaPsiquiatricaAnterior',
@@ -460,6 +477,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       diagnosis ||
       treatmentPlan ||
       tieneRecetasConsulta(recetasNuevas) ||
+      tieneNeurologiaConsulta(neurologiaNueva) ||
       tieneLaboratoriosConsulta(labsNuevos) ||
       tieneImagenesConsulta(imagingNuevos) ||
       notes ||

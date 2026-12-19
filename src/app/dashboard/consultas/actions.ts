@@ -13,6 +13,7 @@ import {
   serializarAntecedentesFamiliaPsiquiatria,
   type ConsultaImagingData,
   type ConsultaLabsData,
+  type ConsultaNeurologiaData,
   type ConsultaRecetaItem,
   type SeccionConsultaKey,
 } from '@/lib/consultas-auth'
@@ -550,9 +551,11 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
     const labsJsonRaw = String(formData.get('labsJson') ?? '').trim()
     const imagingJsonRaw = String(formData.get('imagingJson') ?? '').trim()
     const recetasJsonRaw = String(formData.get('recetasJson') ?? '').trim()
+    const neurologiaJsonRaw = String(formData.get('neurologiaJson') ?? '').trim()
     let labs: Partial<ConsultaLabsData> | undefined
     let imaging: Partial<ConsultaImagingData> | undefined
     let recetas: Partial<ConsultaRecetaItem>[] | undefined
+    let neurologia: Partial<ConsultaNeurologiaData> | undefined
     if (labsJsonRaw) {
       try {
         const parsed = JSON.parse(labsJsonRaw)
@@ -583,6 +586,16 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
         // Ignorar JSON inválido
       }
     }
+    if (neurologiaJsonRaw) {
+      try {
+        const parsed = JSON.parse(neurologiaJsonRaw)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          neurologia = parsed as Partial<ConsultaNeurologiaData>
+        }
+      } catch {
+        // Ignorar JSON inválido
+      }
+    }
 
     return await persistirConsultaClinica({
       consultationId: String(formData.get('consultationId') ?? ''),
@@ -604,6 +617,7 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
       ...(labs ? { labs } : {}),
       ...(imaging ? { imaging } : {}),
       ...(recetas ? { recetas } : {}),
+      ...(neurologia ? { neurologia } : {}),
       ...(formData.get('historiaPsiquiatricaAnterior') !== null
         ? { historiaPsiquiatricaAnterior: String(formData.get('historiaPsiquiatricaAnterior') ?? '') }
         : {}),

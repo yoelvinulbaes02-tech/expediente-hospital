@@ -66,6 +66,7 @@ export function BloqueNeurologico({
   nombres,
   roles,
   puedeRegistrar,
+  pacienteResumen,
 }: {
   episodeId: string
   estudios: EstudioItem[]
@@ -73,9 +74,18 @@ export function BloqueNeurologico({
   nombres: Record<string, string>
   roles: Record<string, string>
   puedeRegistrar: boolean
+  pacienteResumen?: {
+    nombre: string
+    edad: number | null
+    cedula: string | null
+    fecha: string
+  }
 }) {
   const recetas = estudios.filter((s) =>
     s.studyType.toLowerCase().includes('receta')
+  )
+  const fichasNeurologicas = estudios.filter(
+    (s) => s.studyType === 'Ficha Neurológica'
   )
   const glasgowReciente =
     estudios.find((s) => s.studyType === 'Escala de Glasgow / Conciencia') ?? null
@@ -84,9 +94,46 @@ export function BloqueNeurologico({
   const estudiosNeuro = estudios.filter(
     (s) =>
       s.studyType !== 'Receta Neurológica' &&
+      s.studyType !== 'Ficha Neurológica' &&
       s.studyType !== 'Escala de Glasgow / Conciencia' &&
       s.studyType !== 'Focalidad / Déficit Neurológico'
   )
+
+  const edadTexto =
+    pacienteResumen?.edad !== null && pacienteResumen?.edad !== undefined
+      ? `${pacienteResumen.edad} A.`
+      : ''
+  const plantillaDefaultTexto = [
+    `Nombre: ${pacienteResumen?.nombre ?? ''}        Edad: ${edadTexto}`,
+    `Cedula: ${pacienteResumen?.cedula ?? ''}`,
+    `Fecha: ${pacienteResumen?.fecha ?? fmtSoloFecha(new Date())}`,
+    'No. Autorización: ',
+    '',
+    'Dominancia: diestra.',
+    'Ocupación: ',
+    'Nacionalidad: dominicana.',
+    '',
+    'Antecedentes PP: negados.',
+    'Antecedentes Medicamentosos: negados.',
+    'Antecedentes Familiares: negados.',
+    'Antecedentes Qx: negados.',
+    'Alergias: negados.',
+    'Transfusiones: negados.',
+    'Antecedentes Traumaticos: negados.',
+    'Toxicos: negados.',
+    '',
+    'HEA:',
+    '',
+    '',
+    'Revisión por sistemas:',
+    'Negados.',
+    '',
+    'Examen neurológico: fisiologico.',
+    '',
+    'Dx: ',
+    '',
+    'Plan: ',
+  ].join('\n')
 
   return (
     <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-indigo-200 dark:border-indigo-800 mb-6 print:hidden space-y-5">
@@ -404,6 +451,94 @@ export function BloqueNeurologico({
               </div>
               <button className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
                 Guardar receta
+              </button>
+            </form>
+          </details>
+        )}
+      </div>
+
+      {/* ACÁPITE DE PLANTILLA NEUROLÓGICA COMPLETA (INGRESO / NOTA) */}
+      <div className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-slate-50/70 dark:bg-slate-900/40 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-900 dark:text-indigo-200">
+            📋 Ficha / Plantilla Neurológica Completa ({fichasNeurologicas.length})
+          </h3>
+        </div>
+
+        {fichasNeurologicas.length === 0 ? (
+          <p className="text-xs text-slate-500 dark:text-slate-400 italic">
+            Sin fichas neurológicas registradas aún. Abre el formulario abajo para completar la plantilla pre-llenada.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {fichasNeurologicas.map((ficha) => (
+              <div
+                key={ficha.id}
+                className="rounded-lg bg-white dark:bg-slate-800 border border-indigo-200/80 dark:border-indigo-800 p-3 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-xs text-slate-900 dark:text-white">{ficha.title}</strong>
+                  <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 tabular-nums">
+                    {fmtSoloFecha(ficha.studyDate)}
+                  </span>
+                </div>
+                <pre className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap font-sans leading-relaxed">
+                  {ficha.result}
+                </pre>
+                <p className="text-[10px] text-slate-400">
+                  {nombres[ficha.createdBy] || ficha.createdBy} · {fmtFechaHora(ficha.createdAt)}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {puedeRegistrar && (
+          <details className="pt-1">
+            <summary className="list-none cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">
+              + Nueva Ficha Neurológica (Plantilla)
+            </summary>
+            <form action={guardarReporteEstudio} className="mt-3 space-y-2.5 max-w-3xl">
+              <input type="hidden" name="episodeId" value={episodeId} />
+              <input type="hidden" name="studyType" value="Ficha Neurológica" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                    Título de la nota / ingreso *
+                  </label>
+                  <input
+                    name="title"
+                    required
+                    defaultValue="Evaluación Neurológica Inicial"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                    Fecha
+                  </label>
+                  <input
+                    type="date"
+                    name="studyDate"
+                    defaultValue={hoyISO()}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                  Plantilla Neurológica (Pre-llenada con datos del paciente) *
+                </label>
+                <textarea
+                  name="result"
+                  required
+                  rows={22}
+                  defaultValue={plantillaDefaultTexto}
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-mono leading-relaxed bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+              <button className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer">
+                Guardar Ficha Neurológica
               </button>
             </form>
           </details>

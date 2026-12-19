@@ -32,6 +32,7 @@ export type SeccionConsultaKey =
   | 'motivo'
   | 'enfermedad'
   | 'historiaPsiquiatrica'
+  | 'neurologia'
   | 'examen'
   | 'diagnostico'
   | 'receta'
@@ -98,6 +99,122 @@ export type ConsultaImagingData = {
   ctMri: string
   other: string
   studies: ConsultaStudyReportItem[]
+}
+
+export type ConsultaNeurologiaData = {
+  numeroAutorizacion: string
+  dominancia: string
+  ocupacion: string
+  nacionalidad: string
+  antecedentesPP: string
+  antecedentesMedicamentosos: string
+  antecedentesFamiliares: string
+  antecedentesQx: string
+  alergias: string
+  transfusiones: string
+  antecedentesTraumaticos: string
+  toxicos: string
+  revisionPorSistemas: string
+}
+
+export const NEUROLOGIA_TEMPLATE_DEFAULTS: ConsultaNeurologiaData = {
+  numeroAutorizacion: '',
+  dominancia: 'diestra.',
+  ocupacion: '',
+  nacionalidad: 'dominicana.',
+  antecedentesPP: 'negados.',
+  antecedentesMedicamentosos: 'negados.',
+  antecedentesFamiliares: 'negados.',
+  antecedentesQx: 'negados.',
+  alergias: 'negados.',
+  transfusiones: 'negados.',
+  antecedentesTraumaticos: 'negados.',
+  toxicos: 'negados.',
+  revisionPorSistemas: 'Negados.',
+}
+
+export function neurologiaVacia(): ConsultaNeurologiaData {
+  return { ...NEUROLOGIA_TEMPLATE_DEFAULTS }
+}
+
+export function normalizarNeurologiaConsulta(
+  raw?: Partial<ConsultaNeurologiaData> | null
+): ConsultaNeurologiaData {
+  const s = (val: unknown, fallback: string, maxLen = 400) => {
+    if (typeof val !== 'string') return fallback
+    return val.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, maxLen)
+  }
+  return {
+    numeroAutorizacion: s(raw?.numeroAutorizacion, '', 80),
+    dominancia: s(raw?.dominancia, '', 60),
+    ocupacion: s(raw?.ocupacion, '', 100),
+    nacionalidad: s(raw?.nacionalidad, '', 80),
+    antecedentesPP: s(raw?.antecedentesPP, '', 600),
+    antecedentesMedicamentosos: s(raw?.antecedentesMedicamentosos, '', 600),
+    antecedentesFamiliares: s(raw?.antecedentesFamiliares, '', 600),
+    antecedentesQx: s(raw?.antecedentesQx, '', 600),
+    alergias: s(raw?.alergias, '', 400),
+    transfusiones: s(raw?.transfusiones, '', 400),
+    antecedentesTraumaticos: s(raw?.antecedentesTraumaticos, '', 600),
+    toxicos: s(raw?.toxicos, '', 400),
+    revisionPorSistemas: s(raw?.revisionPorSistemas, '', 1200),
+  }
+}
+
+export function tieneNeurologiaConsulta(data?: ConsultaNeurologiaData | null): boolean {
+  if (!data) return false
+  return Object.values(data).some((v) => typeof v === 'string' && v.trim().length > 0)
+}
+
+export function construirTextoPlantillaNeurologia(params: {
+  nombre: string
+  edad?: number | string | null
+  cedula?: string | null
+  fecha: string
+  neurologia: ConsultaNeurologiaData
+  hea?: string | null
+  examenNeurologico?: string | null
+  dx?: string | null
+  plan?: string | null
+}): string {
+  const n = params.neurologia
+  const val = (v: string | null | undefined, fallback = '') => (v ?? '').trim() || fallback
+  const edadStr =
+    params.edad !== null && params.edad !== undefined && String(params.edad).trim() !== ''
+      ? `${params.edad} A.`
+      : ''
+
+  return [
+    `Nombre: ${params.nombre}        Edad: ${edadStr}`,
+    `Cedula: ${val(params.cedula)}`,
+    `Fecha: ${params.fecha}`,
+    `No. Autorización: ${val(n.numeroAutorizacion)}`,
+    '',
+    `Dominancia: ${val(n.dominancia, 'diestra.')}`,
+    `Ocupación: ${val(n.ocupacion)}`,
+    `Nacionalidad: ${val(n.nacionalidad, 'dominicana.')}`,
+    '',
+    `Antecedentes PP: ${val(n.antecedentesPP, 'negados.')}`,
+    `Antecedentes Medicamentosos: ${val(n.antecedentesMedicamentosos, 'negados.')}`,
+    `Antecedentes Familiares: ${val(n.antecedentesFamiliares, 'negados.')}`,
+    `Antecedentes Qx: ${val(n.antecedentesQx, 'negados.')}`,
+    `Alergias: ${val(n.alergias, 'negados.')}`,
+    `Transfusiones: ${val(n.transfusiones, 'negados.')}`,
+    `Antecedentes Traumaticos: ${val(n.antecedentesTraumaticos, 'negados.')}`,
+    `Toxicos: ${val(n.toxicos, 'negados.')}`,
+    '',
+    'HEA:',
+    val(params.hea),
+    '',
+    'Revisión por sistemas:',
+    val(n.revisionPorSistemas, 'Negados.'),
+    '',
+    `Examen neurológico: ${val(params.examenNeurologico, 'fisiologico.')}`,
+    '',
+    `Dx: ${val(params.dx)}`,
+    '',
+    `Plan: ${val(params.plan)}`,
+  ].join('\n')
 }
 
 export function labsVacios(): ConsultaLabsData {
@@ -259,6 +376,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
   imaging: ConsultaImagingData
   recetas: ConsultaRecetaItem[]
   historiaPsiquiatricaAnterior: string
+  neurologia: ConsultaNeurologiaData
   legacyOrders?: string
 } {
   const texto = (raw ?? '').trim()
@@ -268,6 +386,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
       imaging: imagenesVacias(),
       recetas: [],
       historiaPsiquiatricaAnterior: '',
+      neurologia: neurologiaVacia(),
     }
   }
 
@@ -279,6 +398,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
         imaging?: Partial<ConsultaImagingData>
         recetas?: Partial<ConsultaRecetaItem>[]
         historiaPsiquiatricaAnterior?: string
+        neurologia?: Partial<ConsultaNeurologiaData>
         legacyOrders?: string
       }
       if (parsed && typeof parsed === 'object' && parsed.__v === 2) {
@@ -287,6 +407,9 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
           imaging: normalizarImagenesConsulta(parsed.imaging),
           recetas: normalizarRecetasConsulta(parsed.recetas),
           historiaPsiquiatricaAnterior: limpiarTexto(parsed.historiaPsiquiatricaAnterior),
+          neurologia: parsed.neurologia
+            ? normalizarNeurologiaConsulta(parsed.neurologia)
+            : neurologiaVacia(),
           legacyOrders: limpiarTexto(parsed.legacyOrders) || undefined,
         }
       }
@@ -300,6 +423,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
     imaging: imagenesVacias(),
     recetas: [],
     historiaPsiquiatricaAnterior: '',
+    neurologia: neurologiaVacia(),
     legacyOrders: texto,
   }
 }
@@ -309,19 +433,23 @@ export function serializarLabsEImagenesConsulta(
   imagingInput?: Partial<ConsultaImagingData> | null,
   legacyOrders?: string | null,
   historiaPsiquiatricaInput?: string | null,
-  recetasInput?: Partial<ConsultaRecetaItem>[] | null
+  recetasInput?: Partial<ConsultaRecetaItem>[] | null,
+  neurologiaInput?: Partial<ConsultaNeurologiaData> | null
 ): string | null {
   const labs = normalizarLabsConsulta(labsInput)
   const imaging = normalizarImagenesConsulta(imagingInput)
   const recetas = normalizarRecetasConsulta(recetasInput)
   const legacy = limpiarTexto(legacyOrders)
   const historiaPsiquiatrica = limpiarTexto(historiaPsiquiatricaInput)
+  const neurologia = neurologiaInput ? normalizarNeurologiaConsulta(neurologiaInput) : null
+  const guardarNeuro = Boolean(neurologia && tieneNeurologiaConsulta(neurologia))
 
   if (
     !tieneLaboratoriosConsulta(labs) &&
     !tieneImagenesConsulta(imaging) &&
     !tieneRecetasConsulta(recetas) &&
     !historiaPsiquiatrica &&
+    !guardarNeuro &&
     !legacy
   ) {
     return null
@@ -333,6 +461,7 @@ export function serializarLabsEImagenesConsulta(
     imaging,
     ...(recetas.length > 0 ? { recetas } : {}),
     ...(historiaPsiquiatrica ? { historiaPsiquiatricaAnterior: historiaPsiquiatrica } : {}),
+    ...(guardarNeuro && neurologia ? { neurologia } : {}),
     ...(legacy ? { legacyOrders: legacy } : {}),
   })
 }
