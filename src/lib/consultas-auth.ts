@@ -33,6 +33,7 @@ export type SeccionConsultaKey =
   | 'examen'
   | 'diagnostico'
   | 'receta'
+  | 'recetas'
   | 'laboratorio'
   | 'imagenes'
   | 'notas'
@@ -60,6 +61,18 @@ export type ConsultaStudyReportItem = {
   title: string
   studyDate: string
   result: string
+}
+
+export type ConsultaRecetaItem = {
+  id: string
+  medication: string
+  dose: string
+  route: string
+  frequency: string
+  duration: string
+  quantity: string
+  instructions: string
+  createdAt?: string
 }
 
 export type ConsultaLabsData = {
@@ -155,6 +168,33 @@ function normalizarEstudiosImagen(raw: unknown): ConsultaStudyReportItem[] {
   return items
 }
 
+export function normalizarRecetasConsulta(raw: unknown): ConsultaRecetaItem[] {
+  if (!Array.isArray(raw)) return []
+  const items: ConsultaRecetaItem[] = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const obj = r as Partial<ConsultaRecetaItem>
+    const medication = limpiarTexto(obj.medication)
+    if (!medication) continue
+    items.push({
+      id: limpiarTexto(obj.id) || `rx-${items.length + 1}-${Date.now()}`,
+      medication,
+      dose: limpiarTexto(obj.dose),
+      route: limpiarTexto(obj.route) || 'Oral',
+      frequency: limpiarTexto(obj.frequency),
+      duration: limpiarTexto(obj.duration),
+      quantity: limpiarTexto(obj.quantity),
+      instructions: limpiarTexto(obj.instructions),
+      ...(limpiarTexto(obj.createdAt) ? { createdAt: limpiarTexto(obj.createdAt) } : {}),
+    })
+  }
+  return items
+}
+
+export function tieneRecetasConsulta(recetas?: ConsultaRecetaItem[] | null): boolean {
+  return Array.isArray(recetas) && recetas.length > 0
+}
+
 export function normalizarLabsConsulta(raw?: Partial<ConsultaLabsData> | null): ConsultaLabsData {
   return {
     date: limpiarTexto(raw?.date),
@@ -212,12 +252,18 @@ export function tieneImagenesConsulta(imaging: ConsultaImagingData): boolean {
 export function parsearLabsEImagenesConsulta(raw?: string | null): {
   labs: ConsultaLabsData
   imaging: ConsultaImagingData
+  recetas: ConsultaRecetaItem[]
   historiaPsiquiatricaAnterior: string
   legacyOrders?: string
 } {
   const texto = (raw ?? '').trim()
   if (!texto) {
-    return { labs: labsVacios(), imaging: imagenesVacias(), historiaPsiquiatricaAnterior: '' }
+    return {
+      labs: labsVacios(),
+      imaging: imagenesVacias(),
+      recetas: [],
+      historiaPsiquiatricaAnterior: '',
+    }
   }
 
   if (texto.startsWith('{')) {
@@ -226,6 +272,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
         __v?: number
         labs?: Partial<ConsultaLabsData>
         imaging?: Partial<ConsultaImagingData>
+        recetas?: Partial<ConsultaRecetaItem>[]
         historiaPsiquiatricaAnterior?: string
         legacyOrders?: string
       }
@@ -233,6 +280,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
         return {
           labs: normalizarLabsConsulta(parsed.labs),
           imaging: normalizarImagenesConsulta(parsed.imaging),
+          recetas: normalizarRecetasConsulta(parsed.recetas),
           historiaPsiquiatricaAnterior: limpiarTexto(parsed.historiaPsiquiatricaAnterior),
           legacyOrders: limpiarTexto(parsed.legacyOrders) || undefined,
         }
@@ -245,6 +293,7 @@ export function parsearLabsEImagenesConsulta(raw?: string | null): {
   return {
     labs: labsVacios(),
     imaging: imagenesVacias(),
+    recetas: [],
     historiaPsiquiatricaAnterior: '',
     legacyOrders: texto,
   }
@@ -254,16 +303,19 @@ export function serializarLabsEImagenesConsulta(
   labsInput?: Partial<ConsultaLabsData> | null,
   imagingInput?: Partial<ConsultaImagingData> | null,
   legacyOrders?: string | null,
-  historiaPsiquiatricaInput?: string | null
+  historiaPsiquiatricaInput?: string | null,
+  recetasInput?: Partial<ConsultaRecetaItem>[] | null
 ): string | null {
   const labs = normalizarLabsConsulta(labsInput)
   const imaging = normalizarImagenesConsulta(imagingInput)
+  const recetas = normalizarRecetasConsulta(recetasInput)
   const legacy = limpiarTexto(legacyOrders)
   const historiaPsiquiatrica = limpiarTexto(historiaPsiquiatricaInput)
 
   if (
     !tieneLaboratoriosConsulta(labs) &&
     !tieneImagenesConsulta(imaging) &&
+    !tieneRecetasConsulta(recetas) &&
     !historiaPsiquiatrica &&
     !legacy
   ) {
@@ -274,6 +326,7 @@ export function serializarLabsEImagenesConsulta(
     __v: 2,
     labs,
     imaging,
+    ...(recetas.length > 0 ? { recetas } : {}),
     ...(historiaPsiquiatrica ? { historiaPsiquiatricaAnterior: historiaPsiquiatrica } : {}),
     ...(legacy ? { legacyOrders: legacy } : {}),
   })

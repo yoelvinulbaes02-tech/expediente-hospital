@@ -6,6 +6,8 @@ import type { ConsultaImagingData, ConsultaStudyReportItem } from '@/lib/consult
 import { formatFechaIsoDisplay } from '@/lib/consultas-auth'
 import { TextareaConDeshacer } from '@/components/TextareaConDeshacer'
 
+import type { EspecialidadClinica } from '@/lib/especialidad-clinica'
+
 const TIPOS_ESTUDIO_NEFROLOGIA = [
   { value: 'Sonografía', label: 'Sonografía / Ultrasonido' },
   { value: 'Tomografía (TAC)', label: 'Tomografía (TAC)' },
@@ -16,6 +18,33 @@ const TIPOS_ESTUDIO_NEFROLOGIA = [
   { value: 'Biopsia', label: 'Biopsia' },
   { value: 'Laboratorio', label: 'Laboratorio especial' },
   { value: 'Otro', label: 'Otro estudio' },
+]
+
+const TIPOS_ESTUDIO_NEUROLOGIA = [
+  { value: 'Resonancia Magnética Cerebral (RMN)', label: 'Resonancia Magnética Cerebral (RMN)' },
+  { value: 'Resonancia Magnética de Columna / Médula', label: 'RMN de Columna / Médula' },
+  { value: 'Angio-RMN / Angio-TAC', label: 'Angio-RMN / Angio-TAC Cerebral y Cuello' },
+  { value: 'Tomografía Craneal (TAC)', label: 'Tomografía Craneal (TAC)' },
+  { value: 'Electroencefalograma (EEG)', label: 'Electroencefalograma (EEG / Video-EEG)' },
+  { value: 'Electromiografía (EMG/VCN)', label: 'Electromiografía y Conducción Nerviosa (EMG/VCN)' },
+  { value: 'Doppler Transcraneal / Carotídeo', label: 'Doppler Transcraneal / Carotídeo' },
+  { value: 'Potenciales Evocados', label: 'Potenciales Evocados (PEV / PEA / PESS)' },
+  { value: 'Polisomnografía', label: 'Polisomnografía / Estudio del Sueño' },
+  { value: 'Evaluación Neuropsicológica', label: 'Evaluación Neuropsicológica / Cognitiva' },
+  { value: 'Punción Lumbar / LCR', label: 'Punción Lumbar / Estudio de LCR' },
+  { value: 'Otro', label: 'Otro estudio neurológico' },
+]
+
+const TIPOS_ESTUDIO_COSMIATRIA = [
+  { value: 'Fotografía Clínica', label: 'Fotografía Clínica (Antes / Después)' },
+  { value: 'Dermatoscopía', label: 'Evaluación Dermatoscópica' },
+  { value: 'Lámpara de Wood', label: 'Lámpara de Wood' },
+  { value: 'Análisis Facial Digital', label: 'Análisis Facial Digital / Analizador de Piel' },
+  { value: 'Tricoscopía', label: 'Tricoscopía / Estudio Capilar' },
+  { value: 'Ecografía Cutánea', label: 'Ecografía Cutánea / Partes Blandas' },
+  { value: 'Prueba de Parche', label: 'Prueba de Parche / Tolerancia Cutánea' },
+  { value: 'Histopatología de Piel', label: 'Histopatología / Estudio de Piel' },
+  { value: 'Otro', label: 'Otro estudio dermatocosmético' },
 ]
 
 const TIPOS_ESTUDIO_PSIQUIATRIA = [
@@ -31,15 +60,26 @@ const TIPOS_ESTUDIO_PSIQUIATRIA = [
 export function ConsultaEstudiosPanel({
   imaging,
   esPsiquiatria = false,
+  especialidad,
   puedeEditar,
   onChangeStudies,
 }: {
   imaging: ConsultaImagingData
   esPsiquiatria?: boolean
+  especialidad?: EspecialidadClinica
   puedeEditar: boolean
   onChangeStudies: (studies: ConsultaStudyReportItem[]) => void
 }) {
-  const tiposEstudio = esPsiquiatria ? TIPOS_ESTUDIO_PSIQUIATRIA : TIPOS_ESTUDIO_NEFROLOGIA
+  const esp: EspecialidadClinica =
+    especialidad ?? (esPsiquiatria ? 'PSIQUIATRIA' : 'NEFROLOGIA')
+  const tiposEstudio =
+    esp === 'NEUROLOGIA'
+      ? TIPOS_ESTUDIO_NEUROLOGIA
+      : esp === 'COSMIATRIA'
+        ? TIPOS_ESTUDIO_COSMIATRIA
+        : esp === 'PSIQUIATRIA'
+          ? TIPOS_ESTUDIO_PSIQUIATRIA
+          : TIPOS_ESTUDIO_NEFROLOGIA
   const studies = imaging.studies ?? []
 
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({})
@@ -380,9 +420,13 @@ export function ConsultaEstudiosPanel({
                     setFormError(null)
                   }}
                   placeholder={
-                    esPsiquiatria
-                      ? 'Ej. Electroencefalograma basal / RMN cerebral...'
-                      : 'Ej. Sonografía renal y vías urinarias...'
+                    esp === 'NEUROLOGIA'
+                      ? 'Ej. RMN cerebral con contraste / EEG basal / EMG de 4 extremidades...'
+                      : esp === 'COSMIATRIA'
+                        ? 'Ej. Control fotográfico sesión 3 / Tricoscopía frontal / Lámpara de Wood...'
+                        : esp === 'PSIQUIATRIA'
+                          ? 'Ej. Electroencefalograma basal / RMN cerebral...'
+                          : 'Ej. Sonografía renal y vías urinarias...'
                   }
                   className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />

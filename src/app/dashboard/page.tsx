@@ -63,6 +63,7 @@ import {
   extraerMapaAreasPacientesMI,
   normalizarTextoAreaMI,
 } from '@/lib/medicina-interna-constants'
+import { resolverEspecialidadClinica } from '@/lib/especialidad-clinica'
 import { LegalFooter } from '@/components/LegalFooter'
 import Link from 'next/link'
 
@@ -236,6 +237,7 @@ export default async function DashboardPage({
   const esModoHematologia = ctx.interfaceMode === 'HEMATOLOGIA'
   const esModoCardiologia = ctx.interfaceMode === 'CARDIOLOGIA'
   const esModoQuirurgicoBase = esModoCirugia || esModoOrtopedia
+  const especialidadClinica = resolverEspecialidadClinica(residency)
   const esModoNefrologia =
     !esModoConsultaGeneral &&
     !esModoHemodialisis &&
@@ -243,7 +245,8 @@ export default async function DashboardPage({
     !esModoQuirurgicoBase &&
     !esModoEmergencia &&
     !esModoHematologia &&
-    !esModoCardiologia
+    !esModoCardiologia &&
+    especialidadClinica === 'NEFROLOGIA'
   const requiereTeamServicio = esModoMedicinaInterna || esModoQuirurgicoBase
 
   const vistaInicial: 'propio' | 'interconsulta' | 'curas' | 'hemodialisis' | 'biopsias' =
@@ -1675,6 +1678,7 @@ export default async function DashboardPage({
             historialActividad={esModoPsiquiatria ? [] : historialActividadConsultas}
             ahoraIso={ahoraIso}
             esPsiquiatria={esModoPsiquiatria}
+            especialidad={especialidadClinica}
             nombreMedico={nombreMedico}
             sedesPsiquiatria={
               esModoPsiquiatria ? extraerPsiquiatriaSedes(residency.surgicalStatsExtra) : undefined
@@ -1769,6 +1773,7 @@ export default async function DashboardPage({
                           ? 'CIRUGIA'
                           : 'HOSPITALIZACION'
             }
+            especialidad={especialidadClinica}
             teamData={teamData}
             sugerenciaAutoTeam={sugerenciaAutoTeam}
             resumenCirugiaAuto={resumenCirugiaAuto}

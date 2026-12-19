@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -13,10 +13,10 @@ import {
   PlusCircle,
 } from 'lucide-react'
 import {
-  TIPOS_CONSULTA_EXTERNA,
   type ConsultaImagingData,
   type ConsultaLabReportItem,
   type ConsultaLabsData,
+  type ConsultaRecetaItem,
   type ConsultaStudyReportItem,
   type HistorialVisitaResumen,
   type MapaMetaSecciones,
@@ -27,7 +27,13 @@ import {
   labsVacios,
   tieneImagenesConsulta,
   tieneLaboratoriosConsulta,
+  tieneRecetasConsulta,
 } from '@/lib/consultas-auth'
+import {
+  type EspecialidadClinica,
+  obtenerTipoConsultaPorDefecto,
+  obtenerTiposConsultaPorEspecialidad,
+} from '@/lib/especialidad-clinica'
 import {
   cambiarTipoConsulta,
   guardarConsultaClinica,
@@ -35,11 +41,13 @@ import {
 } from '@/app/dashboard/consultas/actions'
 import { ConsultaLaboratoriosPanel } from '@/components/ConsultaLaboratoriosPanel'
 import { ConsultaEstudiosPanel } from '@/components/ConsultaEstudiosPanel'
+import { ConsultaRecetasPanel } from '@/components/ConsultaRecetasPanel'
 import { useSeccionRetraible } from '@/components/ConsultaRetraibleContext'
 import {
   resolverSedePsiquiatriaDeTipo,
   resolverTipoConsultaPsiquiatria,
 } from '@/lib/psiquiatria-sedes'
+import { evaluarTfgConsulta } from '@/lib/ckd-epi'
 
 type ConsultaEditable = {
   id: string
@@ -61,6 +69,7 @@ type ConsultaEditable = {
   treatmentPlan: string | null
   labs: ConsultaLabsData
   imaging: ConsultaImagingData
+  recetas?: ConsultaRecetaItem[]
   nextAppointment: string | null
   notes: string | null
 }
@@ -84,6 +93,7 @@ type FormState = {
   treatmentPlan: string
   labs: ConsultaLabsData
   imaging: ConsultaImagingData
+  recetas: ConsultaRecetaItem[]
   notes: string
 }
 
@@ -263,7 +273,10 @@ export function FormularioConsultaClinica({
   metaSeccionesInicial = {},
   usuarioActual,
   esPsiquiatria = false,
+  especialidad,
   retraerTodoPorDefecto = false,
+  paciente,
+  cabeceraReceta,
 }: {
   consulta: ConsultaEditable
   puedeEditar: boolean
@@ -276,14 +289,31 @@ export function FormularioConsultaClinica({
   metaSeccionesInicial?: MapaMetaSecciones
   usuarioActual: { fullName: string; role: string }
   esPsiquiatria?: boolean
+  especialidad?: EspecialidadClinica
   retraerTodoPorDefecto?: boolean
+  paciente?: { age: number | null; sex: string | null }
+  cabeceraReceta?: {
+    institucion?: string
+    especialidad?: string
+    medico?: string
+    paciente?: string
+    expediente?: string
+    fecha?: string
+  }
 }) {
   const router = useRouter()
+  const esp: EspecialidadClinica =
+    especialidad ?? (esPsiquiatria ? 'PSIQUIATRIA' : 'NEFROLOGIA')
+  const esNefrologia = esp === 'NEFROLOGIA'
+  const esNeurologia = esp === 'NEUROLOGIA'
+  const esCosmiatria = esp === 'COSMIATRIA'
+  const tiposConsulta = obtenerTiposConsultaPorEspecialidad(esp)
+  const tipoConsultaPorDefecto = obtenerTipoConsultaPorDefecto(esp)
 
   const [form, setForm] = useState<FormState>({
     consultationType: esPsiquiatria
       ? resolverTipoConsultaPsiquiatria(consulta.consultationType)
-      : consulta.consultationType || 'Consulta general',
+      : consulta.consultationType || tipoConsultaPorDefecto,
     visitType: consulta.visitType,
     nextAppointment: consulta.nextAppointment ?? '',
     chiefComplaint: consulta.chiefComplaint,
@@ -301,6 +331,7 @@ export function FormularioConsultaClinica({
     treatmentPlan: consulta.treatmentPlan ?? '',
     labs: consulta.labs ?? labsVacios(),
     imaging: consulta.imaging ?? imagenesVacias(),
+    recetas: consulta.recetas ?? [],
     notes: consulta.notes ?? '',
   })
 
@@ -321,7 +352,8 @@ export function FormularioConsultaClinica({
     examen: false,
     diagnostico: false,
     receta: false,
-    laboratorio: !esPsiquiatria && camposActualesEditables,
+    recetas: false,
+    laboratorio: esNefrologia && camposActualesEditables,
     imagenes: false,
     notas: false,
     proximaCita: false,
@@ -361,6 +393,18 @@ export function FormularioConsultaClinica({
   }
 
   const imc = calcularIMC()
+
+  const evaluacionTfg = useMemo(
+    () =>
+      !esNefrologia
+        ? ({ status: 'sin_creatinina' } as const)
+        : evaluarTfgConsulta({
+            labs: form.labs,
+            age: paciente?.age,
+            sex: paciente?.sex,
+          }),
+    [esNefrologia, form.labs, paciente?.age, paciente?.sex]
+  )
 
   const ejecutarAutosave = useCallback(
     async (keepalive = false) => {
@@ -515,6 +559,18 @@ export function FormularioConsultaClinica({
     programarAutosave(120)
   }
 
+  const actualizarRecetas = (recetas: ConsultaRecetaItem[]) => {
+    if (!camposActualesEditables) return
+    dirtyRef.current = true
+    setFeedback(null)
+    setForm((prev) => {
+      const next = { ...prev, recetas }
+      formRef.current = next
+      return next
+    })
+    programarAutosave(120)
+  }
+
   const toggleSeccion = async (sec: SeccionConsultaKey | 'proximaCita') => {
     if (!camposActualesEditables) return
     const estabaEditando = editandoSeccion[sec]
@@ -593,6 +649,7 @@ export function FormularioConsultaClinica({
       fd.set('treatmentPlan', actual.treatmentPlan)
       fd.set('labsJson', JSON.stringify(actual.labs))
       fd.set('imagingJson', JSON.stringify(actual.imaging))
+      fd.set('recetasJson', JSON.stringify(actual.recetas))
       fd.set('notes', actual.notes)
 
       const res = await guardarConsultaClinica(fd)
@@ -796,7 +853,13 @@ export function FormularioConsultaClinica({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              {esPsiquiatria ? 'Historia Clínica Psiquiátrica' : 'Ficha Clínica de Consulta'}
+              {esPsiquiatria
+                ? 'Historia Clínica Psiquiátrica'
+                : esNeurologia
+                  ? 'Ficha Clínica de Neurología'
+                  : esCosmiatria
+                    ? 'Ficha Clínica de Cosmiatría'
+                    : 'Ficha Clínica de Consulta'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {camposActualesEditables
@@ -824,37 +887,75 @@ export function FormularioConsultaClinica({
           </div>
         </div>
 
-        {/* CAMBIO RÁPIDO DE TIPO DE CONSULTA / ESTATUS (SOLO NEFROLOGÍA) */}
+        {/* CAMBIO RÁPIDO DE TIPO DE CONSULTA / ESTATUS */}
         {!esPsiquiatria && (
-          <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 print:hidden">
+          <div
+            className={`rounded-xl border px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 print:hidden ${
+              esNeurologia
+                ? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20'
+                : esCosmiatria
+                  ? 'border-rose-200 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/20'
+                  : 'border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20'
+            }`}
+          >
             <div>
-              <p className="text-xs font-bold text-teal-900 dark:text-teal-200">
-                Tipo de consulta / Estatus del paciente
+              <p
+                className={`text-xs font-bold ${
+                  esNeurologia
+                    ? 'text-indigo-900 dark:text-indigo-200'
+                    : esCosmiatria
+                      ? 'text-rose-900 dark:text-rose-200'
+                      : 'text-teal-900 dark:text-teal-200'
+                }`}
+              >
+                {esCosmiatria
+                  ? 'Motivo / Protocolo estético'
+                  : esNeurologia
+                    ? 'Subespecialidad / Tipo de consulta neurológica'
+                    : 'Tipo de consulta / Estatus del paciente'}
               </p>
               <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                Modificable en cualquier momento de la evolución (ej. de Pre-diálisis a Hemodiálisis).
+                {esCosmiatria
+                  ? 'Modificable según la evolución o el tratamiento aplicado en cabina.'
+                  : esNeurologia
+                    ? 'Modificable en cualquier momento según la línea de seguimiento neurológico.'
+                    : 'Modificable en cualquier momento de la evolución (ej. de Pre-diálisis a Hemodiálisis).'}
               </p>
             </div>
             {camposActualesEditables || puedeCambiarTipo ? (
               <select
-                aria-label="Tipo de consulta o estatus del paciente"
+                aria-label="Tipo de consulta o protocolo"
                 disabled={cambiandoTipo}
                 value={form.consultationType}
                 onChange={(e) => void handleCambiarTipoRapido(e.target.value)}
-                className="px-3 py-1.5 border border-teal-300 dark:border-teal-700 rounded-lg text-xs font-bold bg-white dark:bg-slate-900 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
+                className={`px-3 py-1.5 border rounded-lg text-xs font-bold bg-white dark:bg-slate-900 cursor-pointer disabled:opacity-50 ${
+                  esNeurologia
+                    ? 'border-indigo-300 dark:border-indigo-700 text-indigo-900 dark:text-indigo-200'
+                    : esCosmiatria
+                      ? 'border-rose-300 dark:border-rose-700 text-rose-900 dark:text-rose-200'
+                      : 'border-teal-300 dark:border-teal-700 text-teal-900 dark:text-teal-200'
+                }`}
               >
-                {!TIPOS_CONSULTA_EXTERNA.includes(
-                  form.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-                ) && <option value={form.consultationType}>{form.consultationType}</option>}
-                {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                {!tiposConsulta.includes(form.consultationType) && (
+                  <option value={form.consultationType}>{form.consultationType}</option>
+                )}
+                {tiposConsulta.map((tipo) => (
                   <option key={tipo} value={tipo}>
                     {tipo}
                   </option>
                 ))}
               </select>
             ) : (
-              <span className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 text-xs font-bold text-teal-800 dark:text-teal-300">
-                {form.consultationType || 'Consulta general'}
+              <span
+                className={`px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-xs font-bold ${
+                  esNeurologia
+                    ? 'border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300'
+                    : esCosmiatria
+                      ? 'border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
+                      : 'border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300'
+                }`}
+              >
+                {form.consultationType || tipoConsultaPorDefecto}
               </span>
             )}
           </div>
@@ -921,7 +1022,10 @@ export function FormularioConsultaClinica({
                       onBlur={() => void ejecutarAutosave(false)}
                       className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                     >
-                      {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                      {!tiposConsulta.includes(form.consultationType) && (
+                        <option value={form.consultationType}>{form.consultationType}</option>
+                      )}
+                      {tiposConsulta.map((tipo) => (
                         <option key={tipo} value={tipo}>
                           {tipo}
                         </option>
@@ -971,7 +1075,11 @@ export function FormularioConsultaClinica({
                   placeholder={
                     esPsiquiatria
                       ? 'Ej. Insomnio persistente, ansiedad, seguimiento de tratamiento...'
-                      : 'Motivo principal de la consulta...'
+                      : esNeurologia
+                        ? 'Ej. Cefalea pulsátil, crisis convulsivas, temblor, mareo, pérdida de memoria...'
+                        : esCosmiatria
+                          ? 'Ej. Evaluación facial, acné activo, manchas solares, rejuvenecimiento, hidratación...'
+                          : 'Motivo principal de la consulta...'
                   }
                   className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
@@ -982,9 +1090,17 @@ export function FormularioConsultaClinica({
               <div className="flex flex-wrap gap-3 text-xs text-slate-500 dark:text-slate-400">
                 {!esPsiquiatria && (
                   <span>
-                    Tipo de consulta:{' '}
-                    <strong className="text-teal-700 dark:text-teal-300">
-                      {form.consultationType || 'Consulta general'}
+                    {esCosmiatria ? 'Protocolo:' : 'Tipo de consulta:'}{' '}
+                    <strong
+                      className={
+                        esNeurologia
+                          ? 'text-indigo-700 dark:text-indigo-300'
+                          : esCosmiatria
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-teal-700 dark:text-teal-300'
+                      }
+                    >
+                      {form.consultationType || tipoConsultaPorDefecto}
                     </strong>
                   </span>
                 )}
@@ -1005,9 +1121,9 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 2. DATOS ANTROPOMÉTRICOS */}
+        {/* 2. DATOS ANTROPOMÉTRICOS / MEDIDAS Y BIOMETRÍA */}
         <AcapiteClinico
-          titulo="Datos Antropométricos"
+          titulo={esCosmiatria ? 'Medidas y Biometría' : 'Datos Antropométricos'}
           meta={esPsiquiatria ? null : metaSecciones.antropometria}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.antropometria}
@@ -1122,7 +1238,11 @@ export function FormularioConsultaClinica({
               placeholder={
                 esPsiquiatria
                   ? 'Evolución del cuadro clínico, desencadenantes, patrón del sueño, apetito, adherencia y respuesta a psicofármacos...'
-                  : 'Inicio, duración, síntomas asociados...'
+                  : esNeurologia
+                    ? 'Inicio, frecuencia, duración, aura o pródromos, desencadenantes, focalidad, adherencia a anticonvulsivantes/medicación neurológica...'
+                    : esCosmiatria
+                      ? 'Antecedentes cutáneos, exposición solar, rutina domiciliaria actual, tratamientos estéticos previos, alergias a activos cosméticos...'
+                      : 'Inicio, duración, síntomas asociados...'
               }
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             />
@@ -1164,7 +1284,15 @@ export function FormularioConsultaClinica({
 
         {/* 4. EXAMEN FÍSICO / EXAMEN MENTAL */}
         <AcapiteClinico
-          titulo={esPsiquiatria ? 'Examen Mental' : 'Examen Físico'}
+          titulo={
+            esPsiquiatria
+              ? 'Examen Mental'
+              : esNeurologia
+                ? 'Examen Neurológico'
+                : esCosmiatria
+                  ? 'Evaluación Dermatocosmética / Análisis de Piel'
+                  : 'Examen Físico'
+          }
           meta={esPsiquiatria ? null : metaSecciones.examen}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.examen}
@@ -1175,7 +1303,7 @@ export function FormularioConsultaClinica({
         >
           {editandoSeccion.examen && camposActualesEditables ? (
             <textarea
-              rows={esPsiquiatria ? 5 : 4}
+              rows={esPsiquiatria || esNeurologia || esCosmiatria ? 5 : 4}
               autoFocus
               value={form.physicalExam}
               onChange={(e) => actualizarCampo('physicalExam', e.target.value)}
@@ -1183,14 +1311,24 @@ export function FormularioConsultaClinica({
               placeholder={
                 esPsiquiatria
                   ? 'Aspecto y actitud, conciencia y orientación, atención y memoria, lenguaje, afecto/ánimo, curso y contenido del pensamiento, sensopercepción, juicio e insight, evaluación de riesgo...'
-                  : 'Hallazgos cardiovasculares, respiratorios, abdomen, extremidades...'
+                  : esNeurologia
+                    ? 'Glasgow / Estado de conciencia, orientación, lenguaje, pares craneales, fuerza muscular (MRC), tono, reflejos osteotendinosos, sensibilidad, coordinación, marcha, signos meníngeos...'
+                    : esCosmiatria
+                      ? 'Fototipo Fitzpatrick (I–VI), biotipo cutáneo (seca, grasa, mixta, sensible), textura, poros, discromías/melasma, lesiones de acné, líneas de expresión, flacidez, hidratación...'
+                      : 'Hallazgos cardiovasculares, respiratorios, abdomen, extremidades...'
               }
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             />
           ) : (
             renderTextoLectura(
               form.physicalExam,
-              esPsiquiatria ? 'Sin examen mental registrado.' : 'Sin examen físico registrado.'
+              esPsiquiatria
+                ? 'Sin examen mental registrado.'
+                : esNeurologia
+                  ? 'Sin examen neurológico registrado.'
+                  : esCosmiatria
+                    ? 'Sin evaluación dermatocosmética registrada.'
+                    : 'Sin examen físico registrado.'
             )
           )}
         </AcapiteClinico>
@@ -1296,7 +1434,11 @@ export function FormularioConsultaClinica({
           titulo={
             esPsiquiatria
               ? 'Diagnóstico Psiquiátrico (DSM-5 / CIE-10)'
-              : 'Diagnóstico / Impresión Clínica'
+              : esNeurologia
+                ? 'Diagnóstico Neurológico / Síndrome (CIE-10)'
+                : esCosmiatria
+                  ? 'Diagnóstico Estético / Plan de Protocolo'
+                  : 'Diagnóstico / Impresión Clínica'
           }
           meta={esPsiquiatria ? null : metaSecciones.diagnostico}
           puedeEditar={camposActualesEditables}
@@ -1315,7 +1457,11 @@ export function FormularioConsultaClinica({
               placeholder={
                 esPsiquiatria
                   ? 'Ej. Trastorno depresivo mayor episodio moderado (F32.1) / Trastorno de ansiedad generalizada'
-                  : 'Ej. Hipertensión arterial esencial compensada / Diabetes Mellitus tipo 2'
+                  : esNeurologia
+                    ? 'Ej. Migraña sin aura (G43.0) / Epilepsia focal (G40.1) / Secuela de ACV isquémico'
+                    : esCosmiatria
+                      ? 'Ej. Melasma centrofacial / Fotoenvejecimiento Glogau II / Acné inflamatorio leve-moderado'
+                      : 'Ej. Hipertensión arterial esencial compensada / Diabetes Mellitus tipo 2'
               }
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             />
@@ -1329,7 +1475,11 @@ export function FormularioConsultaClinica({
           titulo={
             esPsiquiatria
               ? 'Plan Psicofarmacológico y Psicoterapéutico'
-              : 'Plan Terapéutico / Indicaciones'
+              : esNeurologia
+                ? 'Plan Terapéutico / Indicaciones Generales'
+                : esCosmiatria
+                  ? 'Protocolo Aplicado / Rutina Domiciliaria e Indicaciones'
+                  : 'Plan Terapéutico / Indicaciones'
           }
           meta={esPsiquiatria ? null : metaSecciones.receta}
           puedeEditar={camposActualesEditables}
@@ -1349,16 +1499,57 @@ export function FormularioConsultaClinica({
               placeholder={
                 esPsiquiatria
                   ? '1. Sertralina 50 mg VO cada mañana\n2. Higiene del sueño y psicoterapia de apoyo\n3. Pautas de alarma y control evolutivo'
-                  : '1. Losartán 50 mg VO cada 24 horas\n2. Medidas higiénico-dietéticas y control de presión arterial'
+                  : esNeurologia
+                    ? '1. Medidas preventivas y diario de crisis/cefaleas\n2. Signos de alarma para acudir a emergencia\n3. Solicitud de neuroimagen o EEG de control'
+                    : esCosmiatria
+                      ? '1. Procedimiento realizado hoy (productos, concentraciones, tiempos, zonas y número de sesión)\n2. Rutina AM/PM (limpiador, sérum, hidratante, protector solar FPS 50+)\n3. Cuidados post-procedimiento y fecha sugerida de próxima sesión'
+                      : '1. Losartán 50 mg VO cada 24 horas\n2. Medidas higiénico-dietéticas y control de presión arterial'
               }
               className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
             />
           ) : (
-            renderTextoLectura(form.treatmentPlan, 'Sin plan terapéutico ni indicaciones registradas.')
+            renderTextoLectura(
+              form.treatmentPlan,
+              esCosmiatria
+                ? 'Sin protocolo ni indicaciones registradas.'
+                : 'Sin plan terapéutico ni indicaciones registradas.'
+            )
           )}
         </AcapiteClinico>
 
-        {/* 8. LABORATORIOS (MISMO FORMATO DE NEFROLOGÍA + LUPA + HEMATOCRITO + OTROS DESPLEGABLE) */}
+        {/* ACÁPITE DEDICADO DE RECETAS / PRESCRIPCIÓN NEUROLÓGICA */}
+        {esNeurologia && (
+          <AcapiteClinico
+            titulo="Recetas / Prescripción Neurológica"
+            meta={metaSecciones.recetas}
+            abiertoPorDefecto={tieneRecetasConsulta(form.recetas) || !retraerTodoPorDefecto}
+            puedeEditar={camposActualesEditables}
+            editando={editandoSeccion.recetas}
+            onToggleEditar={() => void toggleSeccion('recetas')}
+            bloqueadoPorAutoria={bloqueadoPorAutoria}
+            autorNotas={autorNotas}
+            badgeExtra={
+              form.recetas.length > 0 ? (
+                <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700 text-[10px] font-bold text-indigo-800 dark:text-indigo-200 tabular-nums">
+                  {form.recetas.length} {form.recetas.length === 1 ? 'medicamento' : 'medicamentos'}
+                </span>
+              ) : null
+            }
+          >
+            <ConsultaRecetasPanel
+              recetas={form.recetas}
+              puedeEditar={camposActualesEditables}
+              editando={editandoSeccion.recetas}
+              onChangeRecetas={actualizarRecetas}
+              cabeceraImpresion={{
+                ...cabeceraReceta,
+                diagnostico: form.diagnosis || undefined,
+              }}
+            />
+          </AcapiteClinico>
+        )}
+
+        {/* 8. LABORATORIOS */}
         <AcapiteClinico
           titulo="Laboratorios"
           meta={esPsiquiatria ? null : metaSecciones.laboratorio}
@@ -1370,32 +1561,50 @@ export function FormularioConsultaClinica({
           autorNotas={autorNotas}
           ocultarAutoria={esPsiquiatria}
           badgeExtra={
-            tieneLaboratoriosConsulta(form.labs) ? (
-              <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
-                {reportesLabCount > 0
-                  ? `${reportesLabCount} análisis`
-                  : form.labs.date || 'Registrado'}
-              </span>
-            ) : null
+            <div className="flex flex-wrap items-center gap-1.5">
+              {esNefrologia && evaluacionTfg.status === 'ok' && (
+                <span
+                  className={`px-2 py-0.5 rounded border text-[10px] font-bold tabular-nums ${evaluacionTfg.resultado.badgeClass}`}
+                  title={`CKD-EPI 2021 · ${evaluacionTfg.resultado.descripcion}`}
+                >
+                  TFG (CKD-EPI): {evaluacionTfg.resultado.tfgDisplay} mL/min ·{' '}
+                  {evaluacionTfg.resultado.estadio}
+                </span>
+              )}
+              {tieneLaboratoriosConsulta(form.labs) && (
+                <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
+                  {reportesLabCount > 0
+                    ? `${reportesLabCount} análisis`
+                    : form.labs.date || 'Registrado'}
+                </span>
+              )}
+            </div>
           }
         >
           <ConsultaLaboratoriosPanel
             labs={form.labs}
             esPsiquiatria={esPsiquiatria}
+            especialidad={esp}
             puedeEditar={camposActualesEditables}
             editandoResumen={editandoSeccion.laboratorio}
+            pacienteAge={paciente?.age ?? null}
+            pacienteSex={paciente?.sex ?? null}
             onChangeField={actualizarLab}
             onChangeReports={actualizarLabReports}
             onBlurField={() => void ejecutarAutosave(false)}
           />
         </AcapiteClinico>
 
-        {/* 9. ESTUDIOS DE IMÁGENES / COMPLEMENTARIOS (FORMATO DE REPORTES DE ESTUDIOS) */}
+        {/* 9. ESTUDIOS DE IMÁGENES / COMPLEMENTARIOS */}
         <AcapiteClinico
           titulo={
             esPsiquiatria
               ? 'Estudios Complementarios / Neuroimagen'
-              : 'Estudios de Imágenes'
+              : esNeurologia
+                ? 'Neuroimagen y Estudios Neurofisiológicos'
+                : esCosmiatria
+                  ? 'Registro Fotográfico y Estudios Cutáneos'
+                  : 'Estudios de Imágenes'
           }
           meta={esPsiquiatria ? null : metaSecciones.imagenes}
           abiertoPorDefecto={!retraerTodoPorDefecto}
@@ -1418,6 +1627,7 @@ export function FormularioConsultaClinica({
           <ConsultaEstudiosPanel
             imaging={form.imaging}
             esPsiquiatria={esPsiquiatria}
+            especialidad={esp}
             puedeEditar={camposActualesEditables}
             onChangeStudies={actualizarEstudiosImagen}
           />

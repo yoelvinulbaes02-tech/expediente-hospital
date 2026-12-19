@@ -20,6 +20,8 @@ import {
   parseResultadoLab,
   renderTextoClinico,
 } from '@/lib/texto-clinico'
+import { evaluarTfgConsulta } from '@/lib/ckd-epi'
+import type { EspecialidadClinica } from '@/lib/especialidad-clinica'
 
 const CATALOGO_LAB_NEFROLOGIA: Record<string, string[]> = {
   'I- HEMATOLOGÍA': [
@@ -141,6 +143,97 @@ const CATALOGO_LAB_PSIQUIATRIA: Record<string, string[]> = {
   ],
 }
 
+const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
+  'I- NEUROFÁRMACOS Y NIVELES SÉRICOS': [
+    'Ácido Valproico sérico',
+    'Carbamazepina sérica',
+    'Fenitoína sérica',
+    'Levetiracetam (niveles séricos)',
+    'Lamotrigina (niveles séricos)',
+    'Topiramato / Fenobarbital',
+    'Screening de Tóxicos en Orina',
+  ],
+  'II- LÍQUIDO CEFALORRAQUÍDEO (LCR)': [
+    'Citoquímico de LCR (células, proteínas, glucosa)',
+    'Tinción de Gram y Cultivo de LCR',
+    'Bandas Oligoclonales / Índice de IgG',
+    'Panel Viral / PCR en LCR (HSV, VZV, Enterovirus)',
+    'VDRL / FTA-ABS en LCR',
+    'Citología de LCR',
+  ],
+  'III- VITAMINAS, METABÓLICO Y TIROIDEO': [
+    'Vitamina B12',
+    'Ácido Fólico',
+    'Vitamina D (25-OH)',
+    'TSH / T4 Libre',
+    'Perfil Lipídico (Colesterol / LDL / HDL / TG)',
+    'Glicemia en Ayunas / HbA1c',
+    'Electrolitos Séricos (Na, K, Ca, Mg)',
+    'Transaminasas (AST / ALT) y Bilirrubina',
+    'Amonio Sérico',
+    'Ceruloplasmina / Cobre Sérico',
+  ],
+  'IV- HEMATOLOGÍA, COAGULACIÓN Y VASCULAR': [
+    'Hemograma Completo',
+    'Recuento de Plaquetas',
+    'TP / TPT / INR',
+    'Dímero D',
+    'Eritrosedimentación (VSG) / PCR',
+    'Homocisteína Sérica',
+    'Perfil de Trombofilia (Proteína C, S, Antifosfolípidos)',
+  ],
+  'V- INMUNOLOGÍA, AUTOINMUNIDAD Y OTROS': [
+    'Anticuerpos Anti-NMDA / Encefalitis Autoinmune',
+    'ANA / Anti-dsDNA / ENA',
+    'Anti-AQP4 / Anti-MOG',
+    'Anti-Receptor de Acetilcolina (AChR) / MuSK',
+    'CK Total (Creatina Quinasa)',
+    'HIV I-II / Sífilis (VDRL / RPR)',
+    'HBsAg / HCV',
+  ],
+}
+
+const CATALOGO_LAB_COSMIATRIA: Record<string, string[]> = {
+  'I- PERFIL HORMONAL Y ENDOCRINO': [
+    'TSH / T3 / T4 Libre',
+    'Testosterona Total y Libre',
+    'DHEA-S / Androstenediona',
+    'Prolactina Sérica',
+    'FSH / LH / Estradiol',
+    'Insulina Basal / Índice HOMA',
+    'Cortisol Basal',
+    'Test de Embarazo (β-hCG)',
+  ],
+  'II- VITAMINAS, MICRONUTRIENTES Y CAPILAR': [
+    'Vitamina D (25-OH)',
+    'Vitamina B12 / Ácido Fólico',
+    'Ferritina Sérica / Hierro / Transferrina',
+    'Zinc Sérico',
+    'Biotina / Panel Nutricional',
+  ],
+  'III- METABÓLICO Y HEPÁTICO (CONTROL TRATAMIENTO)': [
+    'Glicemia en Ayunas / HbA1c',
+    'Perfil Lipídico (Colesterol / Triglicéridos / HDL / LDL)',
+    'Transaminasas (AST / ALT)',
+    'Gamma-GT / Fosfatasa Alcalina',
+    'Bilirrubina Total y Fraccionada',
+  ],
+  'IV- HEMATOLOGÍA Y COAGULACIÓN': [
+    'Hemograma Completo',
+    'Recuento de Plaquetas',
+    'TP / TPT / INR',
+    'VSG / PCR',
+  ],
+  'V- INMUNOLOGÍA, ALERGIAS Y CULTIVOS CUTÁNEOS': [
+    'IgE Total',
+    'Panel de Alergenos / Prueba de Parche',
+    'ANA / Anticuerpos Antinucleares',
+    'Cultivo de Lesión / Pústula y Antibiograma',
+    'KOH / Micológico Directo',
+    'Histopatología / Biopsia de Piel',
+  ],
+}
+
 const CATALOGO_OTROS_NEFRO = [
   '25-OH Vitamina D',
   'Cistatina C',
@@ -153,6 +246,27 @@ const CATALOGO_OTROS_NEFRO = [
   'Ácido Micofenólico',
   'Beta-2 Microglobulina',
   'Inmunofijación en Suero / Orina',
+]
+
+const CATALOGO_OTROS_NEUROLOGIA = [
+  'Anticuerpos Anti-GAD65',
+  'Anticuerpos Antigangliósidos (GM1 / GQ1b)',
+  'Panel Paraneoplásico Neurológico',
+  'Proteína 14-3-3 / Tau en LCR',
+  'Lactato y Piruvato Sérico',
+  'Ácido Metilmalónico',
+  'Cobre en Orina de 24h',
+  'Panel Genético / Cariotipo',
+]
+
+const CATALOGO_OTROS_COSMIATRIA = [
+  'SHBG (Globulina Fijadora de Hormonas Sexuales)',
+  '17-OH Progesterona',
+  'Anti-TPO / Antitiroglobulina',
+  'Proteína C Reactiva Ultrasensible',
+  'Selenio Sérico',
+  'Panel de Intolerancias Alimentarias',
+  'Serología Herpes Simple (HSV-1/2)',
 ]
 
 const CATALOGO_OTROS_PSIQUIATRIA = [
@@ -177,6 +291,24 @@ const GRUPOS_NEFROLOGIA = [
   { id: 'OTRAS ANALÍTICAS', icono: '📋', titulo: 'Otras Analíticas' },
 ]
 
+const GRUPOS_NEUROLOGIA = [
+  { id: 'NEUROFÁRMACOS Y NIVELES SÉRICOS', icono: '💊', titulo: 'Neurofármacos y Niveles Séricos' },
+  { id: 'LÍQUIDO CEFALORRAQUÍDEO (LCR)', icono: '🧠', titulo: 'Líquido Cefalorraquídeo (LCR)' },
+  { id: 'VITAMINAS, METABÓLICO Y TIROIDEO', icono: '🧪', titulo: 'Vitaminas, Metabólico y Tiroideo' },
+  { id: 'HEMATOLOGÍA, COAGULACIÓN Y VASCULAR', icono: '🩸', titulo: 'Hematología, Coagulación y Vascular' },
+  { id: 'INMUNOLOGÍA, AUTOINMUNIDAD Y OTROS', icono: '🛡️', titulo: 'Inmunología y Autoinmunidad' },
+  { id: 'OTRAS ANALÍTICAS', icono: '📋', titulo: 'Otras Analíticas' },
+]
+
+const GRUPOS_COSMIATRIA = [
+  { id: 'PERFIL HORMONAL Y ENDOCRINO', icono: '⚖️', titulo: 'Perfil Hormonal y Endocrino' },
+  { id: 'VITAMINAS, MICRONUTRIENTES Y CAPILAR', icono: '✨', titulo: 'Vitaminas, Micronutrientes y Capilar' },
+  { id: 'METABÓLICO Y HEPÁTICO (CONTROL TRATAMIENTO)', icono: '🧪', titulo: 'Metabólico y Hepático' },
+  { id: 'HEMATOLOGÍA Y COAGULACIÓN', icono: '🩸', titulo: 'Hematología y Coagulación' },
+  { id: 'INMUNOLOGÍA, ALERGIAS Y CULTIVOS CUTÁNEOS', icono: '🔬', titulo: 'Alergias, Inmunología y Cultivos Cutáneos' },
+  { id: 'OTRAS ANALÍTICAS', icono: '📋', titulo: 'Otras Analíticas' },
+]
+
 const GRUPOS_PSIQUIATRIA = [
   { id: 'PSICOFÁRMACOS Y NIVELES SÉRICOS', icono: '💊', titulo: 'Psicofármacos y Niveles Séricos' },
   { id: 'PERFIL TIROIDEO Y ENDOCRINO', icono: '🦋', titulo: 'Perfil Tiroideo y Endocrino' },
@@ -194,9 +326,43 @@ function normalizar(texto?: string | null): string {
     .trim()
 }
 
-function normalizarCat(cat: string, esPsiquiatria: boolean): string {
+function normalizarCat(cat: string, esp: EspecialidadClinica): string {
   const c = normalizar(cat)
-  if (esPsiquiatria) {
+  if (esp === 'NEUROLOGIA') {
+    if (c.includes('neurofarm') || c.includes('nivel') || c.includes('valpro') || c.includes('toxic')) {
+      return 'NEUROFÁRMACOS Y NIVELES SÉRICOS'
+    }
+    if (c.includes('lcr') || c.includes('cefalorraq') || c.includes('liquid')) {
+      return 'LÍQUIDO CEFALORRAQUÍDEO (LCR)'
+    }
+    if (c.includes('vitam') || c.includes('metab') || c.includes('tiroid') || c.includes('quim')) {
+      return 'VITAMINAS, METABÓLICO Y TIROIDEO'
+    }
+    if (c.includes('hemato') || c.includes('coag') || c.includes('vascular')) {
+      return 'HEMATOLOGÍA, COAGULACIÓN Y VASCULAR'
+    }
+    if (c.includes('inmuno') || c.includes('auto') || c.includes('serol')) {
+      return 'INMUNOLOGÍA, AUTOINMUNIDAD Y OTROS'
+    }
+    return 'OTRAS ANALÍTICAS'
+  }
+  if (esp === 'COSMIATRIA') {
+    if (c.includes('hormon') || c.includes('endocr') || c.includes('tiroid')) {
+      return 'PERFIL HORMONAL Y ENDOCRINO'
+    }
+    if (c.includes('vitam') || c.includes('micro') || c.includes('capil') || c.includes('ferrit')) {
+      return 'VITAMINAS, MICRONUTRIENTES Y CAPILAR'
+    }
+    if (c.includes('metab') || c.includes('hepat') || c.includes('quim') || c.includes('lipid')) {
+      return 'METABÓLICO Y HEPÁTICO (CONTROL TRATAMIENTO)'
+    }
+    if (c.includes('hemato') || c.includes('coag')) return 'HEMATOLOGÍA Y COAGULACIÓN'
+    if (c.includes('alerg') || c.includes('inmuno') || c.includes('cultiv') || c.includes('cutan') || c.includes('piel')) {
+      return 'INMUNOLOGÍA, ALERGIAS Y CULTIVOS CUTÁNEOS'
+    }
+    return 'OTRAS ANALÍTICAS'
+  }
+  if (esp === 'PSIQUIATRIA') {
     if (c.includes('psicofarm') || c.includes('litio') || c.includes('nivel') || c.includes('toxic')) {
       return 'PSICOFÁRMACOS Y NIVELES SÉRICOS'
     }
@@ -513,16 +679,22 @@ function SearchableOtrosDropdown({
 export function ConsultaLaboratoriosPanel({
   labs,
   esPsiquiatria = false,
+  especialidad,
   puedeEditar,
   editandoResumen,
+  pacienteAge = null,
+  pacienteSex = null,
   onChangeField,
   onChangeReports,
   onBlurField,
 }: {
   labs: ConsultaLabsData
   esPsiquiatria?: boolean
+  especialidad?: EspecialidadClinica
   puedeEditar: boolean
   editandoResumen: boolean
+  pacienteAge?: number | null
+  pacienteSex?: string | null
   onChangeField: <K extends Exclude<keyof ConsultaLabsData, 'reports'>>(
     campo: K,
     valor: string
@@ -530,16 +702,55 @@ export function ConsultaLaboratoriosPanel({
   onChangeReports: (reports: ConsultaLabReportItem[]) => void
   onBlurField: () => void
 }) {
-  const catalogo = esPsiquiatria ? CATALOGO_LAB_PSIQUIATRIA : CATALOGO_LAB_NEFROLOGIA
-  const grupos = esPsiquiatria ? GRUPOS_PSIQUIATRIA : GRUPOS_NEFROLOGIA
+  const esp: EspecialidadClinica =
+    especialidad ?? (esPsiquiatria ? 'PSIQUIATRIA' : 'NEFROLOGIA')
+  const esNefrologia = esp === 'NEFROLOGIA'
+
+  const catalogo =
+    esp === 'NEUROLOGIA'
+      ? CATALOGO_LAB_NEUROLOGIA
+      : esp === 'COSMIATRIA'
+        ? CATALOGO_LAB_COSMIATRIA
+        : esp === 'PSIQUIATRIA'
+          ? CATALOGO_LAB_PSIQUIATRIA
+          : CATALOGO_LAB_NEFROLOGIA
+  const grupos =
+    esp === 'NEUROLOGIA'
+      ? GRUPOS_NEUROLOGIA
+      : esp === 'COSMIATRIA'
+        ? GRUPOS_COSMIATRIA
+        : esp === 'PSIQUIATRIA'
+          ? GRUPOS_PSIQUIATRIA
+          : GRUPOS_NEFROLOGIA
   const todasCatalogo = useMemo(() => Object.values(catalogo).flat(), [catalogo])
-  const opcionesOtros = esPsiquiatria ? CATALOGO_OTROS_PSIQUIATRIA : CATALOGO_OTROS_NEFRO
+  const opcionesOtros =
+    esp === 'NEUROLOGIA'
+      ? CATALOGO_OTROS_NEUROLOGIA
+      : esp === 'COSMIATRIA'
+        ? CATALOGO_OTROS_COSMIATRIA
+        : esp === 'PSIQUIATRIA'
+          ? CATALOGO_OTROS_PSIQUIATRIA
+          : CATALOGO_OTROS_NEFRO
 
   const [busqueda, setBusqueda] = useState('')
   const [soloImportantes, setSoloImportantes] = useState(false)
   const [mostrarFechaNefro, setMostrarFechaNefro] = useState(Boolean(labs.date))
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>((): Record<string, boolean> => {
-    if (esPsiquiatria) {
+    if (esp === 'NEUROLOGIA') {
+      return {
+        'NEUROFÁRMACOS Y NIVELES SÉRICOS': true,
+        'LÍQUIDO CEFALORRAQUÍDEO (LCR)': true,
+        'VITAMINAS, METABÓLICO Y TIROIDEO': true,
+      }
+    }
+    if (esp === 'COSMIATRIA') {
+      return {
+        'PERFIL HORMONAL Y ENDOCRINO': true,
+        'VITAMINAS, MICRONUTRIENTES Y CAPILAR': true,
+        'METABÓLICO Y HEPÁTICO (CONTROL TRATAMIENTO)': true,
+      }
+    }
+    if (esp === 'PSIQUIATRIA') {
       return {
         'PSICOFÁRMACOS Y NIVELES SÉRICOS': true,
         'PERFIL TIROIDEO Y ENDOCRINO': true,
@@ -556,9 +767,7 @@ export function ConsultaLaboratoriosPanel({
   // Nuevo análisis
   const [formAbierto, setFormAbierto] = useState(false)
   const [analiticaElegida, setAnaliticaElegida] = useState('')
-  const [categoriaElegida, setCategoriaElegida] = useState(
-    esPsiquiatria ? 'PSICOFÁRMACOS Y NIVELES SÉRICOS' : 'HEMATOLOGÍA'
-  )
+  const [categoriaElegida, setCategoriaElegida] = useState(grupos[0].id)
   const [customTest, setCustomTest] = useState('')
   const [sampleDate, setSampleDate] = useState('')
   const [resultText, setResultText] = useState('')
@@ -604,7 +813,7 @@ export function ConsultaLaboratoriosPanel({
   const gruposConDatos = useMemo(() => {
     const mapa: Record<string, ConsultaLabReportItem[]> = {}
     for (const r of filtrados) {
-      const cat = normalizarCat(r.category, esPsiquiatria)
+      const cat = normalizarCat(r.category, esp)
       if (!mapa[cat]) mapa[cat] = []
       mapa[cat].push(r)
     }
@@ -612,7 +821,7 @@ export function ConsultaLaboratoriosPanel({
       mapa[k].sort((a, b) => (b.sampleDate || '').localeCompare(a.sampleDate || ''))
     }
     return mapa
-  }, [filtrados, esPsiquiatria])
+  }, [filtrados, esp])
 
   const hayBusqueda = busqueda.trim().length > 0
   const gruposActivos = grupos.filter((g) => (gruposConDatos[g.id]?.length ?? 0) > 0)
@@ -641,7 +850,7 @@ export function ConsultaLaboratoriosPanel({
     }
     const nuevo: ConsultaLabReportItem = {
       id: `lab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      category: normalizarCat(categoriaElegida, esPsiquiatria),
+      category: normalizarCat(categoriaElegida, esp),
       testName: testFinal,
       sampleDate: sampleDate.trim(),
       result: marcarResultadoLab(resultText.trim(), isImportant),
@@ -663,13 +872,13 @@ export function ConsultaLaboratoriosPanel({
     const parsed = parseResultadoLab(rep.result)
     const estaEnCat = todasCatalogo.includes(rep.testName)
     setEditId(rep.id)
-    setEditCategoria(normalizarCat(rep.category, esPsiquiatria))
+    setEditCategoria(normalizarCat(rep.category, esp))
     if (estaEnCat) {
       setEditAnalitica(rep.testName)
       setEditCustomTest('')
     } else {
       setEditAnalitica(
-        normalizarCat(rep.category, esPsiquiatria) === 'CULTIVOS Y BACTERIOLOGÍA'
+        normalizarCat(rep.category, esp) === 'CULTIVOS Y BACTERIOLOGÍA'
           ? 'OTRO_CULTIVO'
           : 'OTRO'
       )
@@ -690,7 +899,7 @@ export function ConsultaLaboratoriosPanel({
       r.id === editId
         ? {
             ...r,
-            category: normalizarCat(editCategoria, esPsiquiatria),
+            category: normalizarCat(editCategoria, esp),
             testName: testFinal,
             sampleDate: editSampleDate.trim(),
             result: marcarResultadoLab(editResultText.trim(), editImportant),
@@ -721,7 +930,19 @@ export function ConsultaLaboratoriosPanel({
     onChangeReports(reports.filter((r) => r.id !== id))
   }
 
-  const tieneResumenRapido = esPsiquiatria
+  const evaluacionTfg = useMemo(
+    () =>
+      !esNefrologia
+        ? ({ status: 'sin_creatinina' } as const)
+        : evaluarTfgConsulta({
+            labs,
+            age: pacienteAge,
+            sex: pacienteSex,
+          }),
+    [esNefrologia, labs, pacienteAge, pacienteSex]
+  )
+
+  const tieneResumenRapido = !esNefrologia
     ? Boolean(labs.date || labs.hgb || labs.hct || labs.glucose)
     : Boolean(
         labs.date ||
@@ -731,7 +952,8 @@ export function ConsultaLaboratoriosPanel({
           labs.urea ||
           labs.glucose ||
           labs.potassium ||
-          labs.ego
+          labs.ego ||
+          evaluacionTfg.status === 'ok'
       )
 
   return (
@@ -823,7 +1045,7 @@ export function ConsultaLaboratoriosPanel({
               />
             </div>
 
-            {!esPsiquiatria && (
+            {esNefrologia && (
               <>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
@@ -865,7 +1087,7 @@ export function ConsultaLaboratoriosPanel({
               />
             </div>
 
-            {!esPsiquiatria && (
+            {esNefrologia && (
               <>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
@@ -894,6 +1116,72 @@ export function ConsultaLaboratoriosPanel({
               </>
             )}
           </div>
+
+          {/* CÁLCULO AUTOMÁTICO DE TFG (CKD-EPI 2021) EN TIEMPO REAL — SOLO NEFROLOGÍA */}
+          {esNefrologia && (
+            <div
+              className={`rounded-xl border px-3.5 py-2.5 transition-colors ${
+                evaluacionTfg.status === 'ok'
+                  ? evaluacionTfg.resultado.panelClass
+                  : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              {evaluacionTfg.status === 'ok' ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        TFG estimada (CKD-EPI 2021)
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[10px] font-extrabold ${evaluacionTfg.resultado.badgeClass}`}
+                      >
+                        Estadio {evaluacionTfg.resultado.estadio} · {evaluacionTfg.resultado.descripcion}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 tabular-nums">
+                      Calculada automáticamente con Creatinina {evaluacionTfg.resultado.creatinineMgDl} mg/dL
+                      {evaluacionTfg.resultado.creatinineSource === 'reporte' ? ' (desde reportes)' : ''} ·{' '}
+                      {evaluacionTfg.resultado.age} años · {evaluacionTfg.resultado.sex}
+                    </p>
+                  </div>
+                  <div className="flex items-baseline gap-1 shrink-0">
+                    <strong className={`text-xl font-black tabular-nums ${evaluacionTfg.resultado.textClass}`}>
+                      {evaluacionTfg.resultado.tfgDisplay}
+                    </strong>
+                    <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      mL/min/1.73m²
+                    </span>
+                  </div>
+                </div>
+              ) : evaluacionTfg.status === 'sin_creatinina' ? (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <strong className="text-slate-700 dark:text-slate-200">
+                    TFG automática (CKD-EPI 2021):
+                  </strong>{' '}
+                  Ingresa la Creatinina (mg/dL) para calcularla automáticamente usando la edad (
+                  {pacienteAge ?? 'sin edad'}) y sexo ({pacienteSex || 'sin sexo'}) del paciente.
+                </p>
+              ) : evaluacionTfg.status === 'creatinina_invalida' ? (
+                <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                  <strong>TFG (CKD-EPI 2021):</strong> Ingresa un valor numérico válido de creatinina
+                  entre 0.1 y 30 mg/dL (valor actual: &ldquo;{evaluacionTfg.raw}&rdquo;).
+                </p>
+              ) : evaluacionTfg.status === 'menor_edad' ? (
+                <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                  <strong>TFG (CKD-EPI 2021):</strong> El paciente tiene {evaluacionTfg.age} años; la
+                  ecuación CKD-EPI 2021 aplica para adultos (≥ 18 años).
+                </p>
+              ) : (
+                <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                  <strong>TFG (CKD-EPI 2021):</strong> Falta registrar{' '}
+                  {evaluacionTfg.status === 'falta_edad' ? 'la edad (≥ 18 años)' : 'el sexo'} en{' '}
+                  <em>Datos del Paciente</em> para calcular automáticamente con Creatinina{' '}
+                  {evaluacionTfg.creatinineMgDl} mg/dL.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         tieneResumenRapido && (
@@ -925,7 +1213,7 @@ export function ConsultaLaboratoriosPanel({
                   <strong className="text-slate-900 dark:text-white tabular-nums">{labs.hct}</strong>
                 </div>
               )}
-              {!esPsiquiatria && labs.creatinine && (
+              {esNefrologia && labs.creatinine && (
                 <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
                   <span className="block text-[10px] text-slate-500">Creatinina</span>
                   <strong className="text-slate-900 dark:text-white tabular-nums">
@@ -933,7 +1221,31 @@ export function ConsultaLaboratoriosPanel({
                   </strong>
                 </div>
               )}
-              {!esPsiquiatria && labs.urea && (
+              {esNefrologia && evaluacionTfg.status === 'ok' && (
+                <div
+                  className={`col-span-2 sm:col-span-2 rounded-lg border px-2.5 py-1.5 print:bg-white print:border-slate-400 ${evaluacionTfg.resultado.panelClass}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="block text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                      TFG (CKD-EPI 2021)
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${evaluacionTfg.resultado.badgeClass}`}
+                    >
+                      {evaluacionTfg.resultado.estadio}
+                    </span>
+                  </div>
+                  <strong
+                    className={`text-sm font-black tabular-nums ${evaluacionTfg.resultado.textClass} print:text-slate-900`}
+                  >
+                    {evaluacionTfg.resultado.tfgDisplay} mL/min/1.73m²
+                  </strong>
+                  <span className="block text-[10px] text-slate-600 dark:text-slate-400">
+                    {evaluacionTfg.resultado.descripcion}
+                  </span>
+                </div>
+              )}
+              {esNefrologia && labs.urea && (
                 <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
                   <span className="block text-[10px] text-slate-500">Urea / BUN</span>
                   <strong className="text-slate-900 dark:text-white tabular-nums">{labs.urea}</strong>
@@ -947,7 +1259,7 @@ export function ConsultaLaboratoriosPanel({
                   </strong>
                 </div>
               )}
-              {!esPsiquiatria && labs.potassium && (
+              {esNefrologia && labs.potassium && (
                 <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
                   <span className="block text-[10px] text-slate-500">Potasio (K+)</span>
                   <strong className="text-slate-900 dark:text-white tabular-nums">
@@ -955,7 +1267,7 @@ export function ConsultaLaboratoriosPanel({
                   </strong>
                 </div>
               )}
-              {!esPsiquiatria && labs.ego && (
+              {esNefrologia && labs.ego && (
                 <div className="col-span-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
                   <span className="block text-[10px] text-slate-500">Orina / Proteinuria</span>
                   <strong className="text-slate-900 dark:text-white">{labs.ego}</strong>
@@ -1059,7 +1371,13 @@ export function ConsultaLaboratoriosPanel({
         {reports.length === 0 ? (
           <p className="text-xs text-slate-400 italic py-2">
             {tieneResumenRapido
-              ? 'Puedes añadir aquí leucocitos, plaquetas, sodio, calcio, fósforo, PTH, perfil lipídico, urocultivo, serologías u otros análisis usando "+ Agregar nueva analítica".'
+              ? esp === 'NEUROLOGIA'
+                ? 'Puedes añadir aquí niveles de anticonvulsivantes, estudio de LCR, vitamina B12, perfil tiroideo, coagulación, autoinmunidad u otros análisis usando "+ Agregar nueva analítica".'
+                : esp === 'COSMIATRIA'
+                  ? 'Puedes añadir aquí perfil hormonal, tiroideo, vitamina D, ferritina, zinc, perfil hepático/lipídico, alergias o cultivos cutáneos usando "+ Agregar nueva analítica".'
+                  : esp === 'PSIQUIATRIA'
+                    ? 'Puedes añadir aquí niveles de psicofármacos, perfil tiroideo, hepático, metabólico, vitaminas u otros análisis usando "+ Agregar nueva analítica".'
+                    : 'Puedes añadir aquí leucocitos, plaquetas, sodio, calcio, fósforo, PTH, perfil lipídico, urocultivo, serologías u otros análisis usando "+ Agregar nueva analítica".'
               : 'Sin otros laboratorios registrados.'}
           </p>
         ) : Object.keys(gruposConDatos).length === 0 ? (
@@ -1120,7 +1438,7 @@ export function ConsultaLaboratoriosPanel({
                                   <SearchableAnaliticaDropdown
                                     value={editAnalitica}
                                     catalogo={catalogo}
-                                    incluirOtroCultivo={!esPsiquiatria}
+                                    incluirOtroCultivo={esNefrologia}
                                     onSelect={(name, cat) => {
                                       setEditAnalitica(name)
                                       setEditCategoria(cat)
@@ -1357,7 +1675,7 @@ export function ConsultaLaboratoriosPanel({
                     <SearchableAnaliticaDropdown
                       value={analiticaElegida}
                       catalogo={catalogo}
-                      incluirOtroCultivo={!esPsiquiatria}
+                      incluirOtroCultivo={esNefrologia}
                       onSelect={(name, cat) => {
                         setAnaliticaElegida(name)
                         setCategoriaElegida(cat)
@@ -1428,9 +1746,13 @@ export function ConsultaLaboratoriosPanel({
                       setFormError(null)
                     }}
                     placeholder={
-                      esPsiquiatria
-                        ? 'Ej. Litemia: 0.85 mEq/L, TSH: 2.1 uUI/mL...'
-                        : 'Ej. WBC: 8.5, Hb: ==6.8 g/dL==, Hct: 21%...'
+                      esp === 'NEUROLOGIA'
+                        ? 'Ej. Ácido valproico: 78 mcg/mL, Vitamina B12: 410 pg/mL, LCR: normal...'
+                        : esp === 'COSMIATRIA'
+                          ? 'Ej. TSH: 2.3 uUI/mL, Ferritina: 45 ng/mL, Vitamina D: 32 ng/mL...'
+                          : esp === 'PSIQUIATRIA'
+                            ? 'Ej. Litemia: 0.85 mEq/L, TSH: 2.1 uUI/mL...'
+                            : 'Ej. WBC: 8.5, Hb: ==6.8 g/dL==, Hct: 21%...'
                     }
                     className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-teal-500"
                   />

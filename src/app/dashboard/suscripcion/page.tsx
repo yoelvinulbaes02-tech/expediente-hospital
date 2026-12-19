@@ -15,6 +15,11 @@ import { PagoHibridoSuscripcion } from '@/components/PagoHibridoSuscripcion'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { LegalFooter } from '@/components/LegalFooter'
+import {
+  obtenerEtiquetaConsultaEspecialidad,
+  obtenerEtiquetaHospitalizacionEspecialidad,
+  resolverEspecialidadClinica,
+} from '@/lib/especialidad-clinica'
 
 const ETIQUETA_PLAN: Record<string, { texto: string; clase: string }> = {
   ACTIVE: { texto: 'Activa', clase: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
@@ -68,6 +73,7 @@ export default async function SuscripcionPage({
 
   const metaPlan = ETIQUETA_PLAN[ctx.suscripcion.estadoEfectivo] ?? ETIQUETA_PLAN.ACTIVE
   const interfaceModeStr = String(ctx.residency.interfaceMode)
+  const especialidadClinica = resolverEspecialidadClinica(ctx.residency)
   const paypalClientId = obtenerPayPalClientId()
   const paypalConfigurado = estaPayPalConfigurado()
   const paypalWebhookConfigurado = estaPayPalWebhookConfigurado()
@@ -124,7 +130,7 @@ export default async function SuscripcionPage({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Interfaz:{' '}
               {interfaceModeStr === 'CONSULTAS'
-                ? 'Consulta de Nefrología'
+                ? obtenerEtiquetaConsultaEspecialidad(especialidadClinica)
                 : interfaceModeStr === 'PSIQUIATRIA'
                   ? 'Psiquiatría'
                   : interfaceModeStr === 'MEDICINA_INTERNA'
@@ -141,7 +147,7 @@ export default async function SuscripcionPage({
                               ? 'Unidad de Hemodiálisis'
                               : interfaceModeStr === 'CARDIOLOGIA'
                                 ? 'Cardiología'
-                                : 'Hospitalización / Nefrología'}
+                                : obtenerEtiquetaHospitalizacionEspecialidad(especialidadClinica)}
             </p>
           </div>
 

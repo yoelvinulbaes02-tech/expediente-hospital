@@ -8,12 +8,12 @@ import {
   AGUJA_BIOPSIA,
   ARS_BIOPSIA,
   KIT_BIOPSIA,
-  TIPOS_CONSULTA_EXTERNA,
   normalizarNombreCompleto,
   puedeEditarNotasConsulta,
   serializarAntecedentesFamiliaPsiquiatria,
   type ConsultaImagingData,
   type ConsultaLabsData,
+  type ConsultaRecetaItem,
   type SeccionConsultaKey,
 } from '@/lib/consultas-auth'
 import { persistirConsultaClinica } from '@/lib/consultas-persist'
@@ -27,6 +27,12 @@ import {
   type PsiquiatriaSedeKey,
   type PsiquiatriaSedesNombres,
 } from '@/lib/psiquiatria-sedes'
+import {
+  esTipoConsultaValidoEspecialidad,
+  obtenerTipoConsultaPorDefecto,
+  resolverEspecialidadClinica,
+  validarTipoConsultaEspecialidad,
+} from '@/lib/especialidad-clinica'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
 
@@ -107,16 +113,15 @@ export async function crearConsulta(formData: FormData): Promise<{
     const residencyId = ctx.residency!.id
 
     const esPsiquiatria = ctx.interfaceMode === 'PSIQUIATRIA'
+    const especialidad = resolverEspecialidadClinica(ctx.residency)
     const patientMode = String(formData.get('patientMode') ?? 'new')
     const visitType = String(formData.get('visitType') ?? 'Primera vez').trim() || 'Primera vez'
-    const consultationTypeRaw = String(formData.get('consultationType') ?? 'Consulta general').trim()
+    const consultationTypeRaw = String(
+      formData.get('consultationType') ?? obtenerTipoConsultaPorDefecto(especialidad)
+    ).trim()
     const consultationType = esPsiquiatria
       ? resolverTipoConsultaPsiquiatria(consultationTypeRaw)
-      : TIPOS_CONSULTA_EXTERNA.includes(
-            consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-          )
-        ? consultationTypeRaw
-        : 'Consulta general'
+      : validarTipoConsultaEspecialidad(consultationTypeRaw, especialidad)
     const chiefComplaintInput = String(formData.get('chiefComplaint') ?? '').trim()
     const consultationDateStr = String(formData.get('consultationDate') ?? '').trim()
     const doctorIdInput = String(formData.get('doctorId') ?? '').trim()
@@ -473,27 +478,23 @@ export async function cambiarTipoConsulta(
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const tipoLimpio = String(nuevoTipo ?? '').trim()
-    if (
-      !TIPOS_CONSULTA_EXTERNA.includes(
-        tipoLimpio as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-      )
-    ) {
-      return { ok: false, error: 'Tipo de consulta no válido.' }
-    }
-
     const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
     if (!consulta) return { ok: false, error: 'Consulta no encontrada.' }
+    const especialidad = resolverEspecialidadClinica(consulta.residency)
+    if (!esTipoConsultaValidoEspecialidad(tipoLimpio, especialidad)) {
+      return { ok: false, error: 'Tipo de consulta no válido para esta especialidad.' }
+    }
     if (
       esResidenciaPsiquiatria(consulta.residency) ||
       (!ctx.esSuperAdmin && ctx.interfaceMode !== 'CONSULTAS')
     ) {
-      return { ok: false, error: 'Esta acción solo está disponible en Consulta de Nefrología.' }
+      return { ok: false, error: 'Esta acción solo está disponible en Consulta Externa.' }
     }
     if (consulta.status === 'CANCELADA') {
       return { ok: false, error: 'No se puede cambiar el estatus de una consulta cancelada.' }
     }
 
-    const tipoAnterior = consulta.consultationType || 'Consulta general'
+    const tipoAnterior = consulta.consultationType || obtenerTipoConsultaPorDefecto(especialidad)
     if (tipoAnterior === tipoLimpio) {
       return { ok: true }
     }
@@ -548,8 +549,10 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
 
     const labsJsonRaw = String(formData.get('labsJson') ?? '').trim()
     const imagingJsonRaw = String(formData.get('imagingJson') ?? '').trim()
+    const recetasJsonRaw = String(formData.get('recetasJson') ?? '').trim()
     let labs: Partial<ConsultaLabsData> | undefined
     let imaging: Partial<ConsultaImagingData> | undefined
+    let recetas: Partial<ConsultaRecetaItem>[] | undefined
     if (labsJsonRaw) {
       try {
         const parsed = JSON.parse(labsJsonRaw)
@@ -565,6 +568,16 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
         const parsed = JSON.parse(imagingJsonRaw)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           imaging = parsed as Partial<ConsultaImagingData>
+        }
+      } catch {
+        // Ignorar JSON inválido
+      }
+    }
+    if (recetasJsonRaw) {
+      try {
+        const parsed = JSON.parse(recetasJsonRaw)
+        if (Array.isArray(parsed)) {
+          recetas = parsed as Partial<ConsultaRecetaItem>[]
         }
       } catch {
         // Ignorar JSON inválido
@@ -590,6 +603,7 @@ export async function guardarConsultaClinica(formData: FormData): Promise<{
       treatmentPlan: String(formData.get('treatmentPlan') ?? ''),
       ...(labs ? { labs } : {}),
       ...(imaging ? { imaging } : {}),
+      ...(recetas ? { recetas } : {}),
       ...(formData.get('historiaPsiquiatricaAnterior') !== null
         ? { historiaPsiquiatricaAnterior: String(formData.get('historiaPsiquiatricaAnterior') ?? '') }
         : {}),

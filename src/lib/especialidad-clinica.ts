@@ -1,0 +1,190 @@
+export type EspecialidadClinica = 'NEFROLOGIA' | 'NEUROLOGIA' | 'COSMIATRIA' | 'PSIQUIATRIA'
+
+function esPsiquiatriaPuro(
+  residency?: {
+    interfaceMode?: string | null
+    name?: string | null
+    specialty?: string | null
+    slug?: string | null
+  } | null
+): boolean {
+  if (!residency) return false
+  if (residency.interfaceMode === 'PSIQUIATRIA') return true
+  if (residency.interfaceMode !== 'CONSULTAS') return false
+  const texto = normalizarClave(
+    `${residency.name ?? ''} ${residency.specialty ?? ''} ${residency.slug ?? ''}`
+  )
+  return texto.includes('psiquiat') || texto.includes('psychiat')
+}
+
+export const TIPOS_CONSULTA_NEFROLOGIA = [
+  'Consulta general',
+  'Glomerulopatías',
+  'Biopsias',
+  'Pre-diálisis',
+  'Hemodiálisis',
+] as const
+
+export const TIPOS_CONSULTA_NEUROLOGIA = [
+  'Consulta neurológica general',
+  'Cefaleas / Migraña',
+  'Epilepsia / Convulsiones',
+  'ACV / Neurovascular',
+  'Trastornos del movimiento',
+  'Neuropatías / Neuromuscular',
+  'Memoria / Demencias',
+] as const
+
+export const TIPOS_CONSULTA_COSMIATRIA = [
+  'Evaluación facial / Diagnóstico cutáneo',
+  'Limpieza profunda / Peeling químico',
+  'Rejuvenecimiento / Toxina botulínica',
+  'Bioestimulación / Rellenos',
+  'Tratamiento de acné / Manchas',
+  'Capilar / Corporal',
+  'Control post-procedimiento',
+] as const
+
+function normalizarClave(texto?: string | null): string {
+  return (texto ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
+export function resolverEspecialidadClinica(
+  residency?: {
+    interfaceMode?: string | null
+    name?: string | null
+    specialty?: string | null
+    slug?: string | null
+  } | null
+): EspecialidadClinica {
+  if (!residency) return 'NEFROLOGIA'
+  if (esPsiquiatriaPuro(residency)) return 'PSIQUIATRIA'
+
+  const texto = normalizarClave(
+    `${residency.name ?? ''} ${residency.specialty ?? ''} ${residency.slug ?? ''}`
+  )
+
+  if (texto.includes('neurolog')) {
+    return 'NEUROLOGIA'
+  }
+
+  if (
+    texto.includes('cosmiatr') ||
+    texto.includes('dermocosm') ||
+    texto.includes('estetica facial') ||
+    texto.includes('medicina estetica') ||
+    texto.includes('estetica clinica')
+  ) {
+    return 'COSMIATRIA'
+  }
+
+  return 'NEFROLOGIA'
+}
+
+export function obtenerTiposConsultaPorEspecialidad(
+  especialidad: EspecialidadClinica
+): readonly string[] {
+  if (especialidad === 'NEUROLOGIA') return TIPOS_CONSULTA_NEUROLOGIA
+  if (especialidad === 'COSMIATRIA') return TIPOS_CONSULTA_COSMIATRIA
+  return TIPOS_CONSULTA_NEFROLOGIA
+}
+
+export function obtenerTipoConsultaPorDefecto(especialidad: EspecialidadClinica): string {
+  if (especialidad === 'NEUROLOGIA') return TIPOS_CONSULTA_NEUROLOGIA[0]
+  if (especialidad === 'COSMIATRIA') return TIPOS_CONSULTA_COSMIATRIA[0]
+  if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'
+  return TIPOS_CONSULTA_NEFROLOGIA[0]
+}
+
+export function validarTipoConsultaEspecialidad(
+  tipoRaw: string | null | undefined,
+  especialidad: EspecialidadClinica
+): string {
+  const limpio = String(tipoRaw ?? '').trim()
+  const lista = obtenerTiposConsultaPorEspecialidad(especialidad)
+  if (lista.includes(limpio)) return limpio
+  return obtenerTipoConsultaPorDefecto(especialidad)
+}
+
+export function esTipoConsultaValidoEspecialidad(
+  tipo: string,
+  especialidad: EspecialidadClinica
+): boolean {
+  const lista = obtenerTiposConsultaPorEspecialidad(especialidad)
+  return lista.includes(tipo)
+}
+
+export function obtenerEtiquetaConsultaEspecialidad(
+  especialidad: EspecialidadClinica
+): string {
+  if (especialidad === 'NEUROLOGIA') return 'Consulta de Neurología'
+  if (especialidad === 'COSMIATRIA') return 'Consulta de Cosmiatría'
+  if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'
+  return 'Consulta de Nefrología'
+}
+
+export function obtenerEtiquetaHospitalizacionEspecialidad(
+  especialidad: EspecialidadClinica
+): string {
+  if (especialidad === 'NEUROLOGIA') return 'Hospitalización / Neurología'
+  if (especialidad === 'COSMIATRIA') return 'Clínica / Cosmiatría'
+  if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'
+  return 'Hospitalización / Nefrología'
+}
+
+export const SUGERENCIAS_MEDICAMENTOS_NEUROLOGIA = [
+  'Levetiracetam 500 mg',
+  'Levetiracetam 1000 mg',
+  'Ácido Valproico 500 mg',
+  'Carbamazepina 200 mg',
+  'Oxcarbazepina 300 mg',
+  'Lamotrigina 25 mg',
+  'Lamotrigina 100 mg',
+  'Topiramato 25 mg',
+  'Topiramato 50 mg',
+  'Fenitoína 100 mg',
+  'Pregabalina 75 mg',
+  'Pregabalina 150 mg',
+  'Gabapentina 300 mg',
+  'Sumatriptán 50 mg',
+  'Sumatriptán 100 mg',
+  'Zolmitriptán 2.5 mg',
+  'Propranolol 40 mg',
+  'Amitriptilina 10 mg',
+  'Amitriptilina 25 mg',
+  'Flunarizina 5 mg',
+  'Betahistina 16 mg',
+  'Betahistina 24 mg',
+  'Levodopa / Carbidopa 250/25 mg',
+  'Pramipexol 0.25 mg',
+  'Donepezilo 5 mg',
+  'Donepezilo 10 mg',
+  'Memantina 10 mg',
+  'Clonazepam 0.5 mg',
+  'Clonazepam 2 mg',
+  'Ácido Acetilsalicílico (Aspirina) 81 mg',
+  'Ácido Acetilsalicílico (Aspirina) 100 mg',
+  'Clopidogrel 75 mg',
+  'Atorvastatina 40 mg',
+  'Atorvastatina 80 mg',
+  'Citicolina 500 mg',
+  'Complejo B / Tiamina / Cianocobalamina',
+  'Baclofeno 10 mg',
+  'Naproxeno 500 mg',
+] as const
+
+export const VIAS_ADMINISTRACION_RECETA = [
+  'Oral',
+  'Sublingual',
+  'Intravenosa (IV)',
+  'Intramuscular (IM)',
+  'Subcutánea (SC)',
+  'Nasal',
+  'Tópica',
+  'Parche transdérmico',
+  'Otra',
+] as const

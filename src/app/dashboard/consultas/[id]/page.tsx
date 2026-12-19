@@ -30,6 +30,8 @@ import {
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import { extraerPsiquiatriaSedes, resolverSedePsiquiatriaDeTipo } from '@/lib/psiquiatria-sedes'
 import { SelectorSedePsiquiatria } from '@/components/SelectorSedePsiquiatria'
+import { resolverEspecialidadClinica } from '@/lib/especialidad-clinica'
+import { tieneRecetasConsulta } from '@/lib/consultas-auth'
 
 const fmtFecha = (d: Date) =>
   d.toLocaleString('es-DO', {
@@ -137,6 +139,7 @@ export default async function ConsultaDetallePage({
   }
 
   const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
+  const especialidad = resolverEspecialidadClinica(consulta.residency)
 
   const [logsConsulta, logUltimoAntecedente] = await Promise.all([
     prisma.auditLog.findMany({
@@ -184,6 +187,7 @@ export default async function ConsultaDetallePage({
     'examen',
     'diagnostico',
     'receta',
+    'recetas',
     'laboratorio',
     'imagenes',
     'notas',
@@ -279,6 +283,9 @@ export default async function ConsultaDetallePage({
     if (!metaSecciones.examen && consulta.physicalExam) metaSecciones.examen = fallbackMeta
     if (!metaSecciones.diagnostico && consulta.diagnosis) metaSecciones.diagnostico = fallbackMeta
     if (!metaSecciones.receta && consulta.treatmentPlan) metaSecciones.receta = fallbackMeta
+    if (!metaSecciones.recetas && tieneRecetasConsulta(parsedLabsImagenes.recetas)) {
+      metaSecciones.recetas = fallbackMeta
+    }
     if (!metaSecciones.laboratorio && tieneLaboratoriosConsulta(parsedLabsImagenes.labs)) {
       metaSecciones.laboratorio = fallbackMeta
     }
@@ -656,7 +663,25 @@ export default async function ConsultaDetallePage({
                   role: String(ctx.user.role),
                 }}
                 esPsiquiatria={esPsiquiatria}
+                especialidad={especialidad}
                 retraerTodoPorDefecto={esExpedienteAnterior}
+                paciente={{
+                  age: consulta.patient.age,
+                  sex: consulta.patient.sex,
+                }}
+                cabeceraReceta={{
+                  institucion: consulta.residency.name,
+                  especialidad:
+                    especialidad === 'NEUROLOGIA'
+                      ? 'Neurología'
+                      : especialidad === 'COSMIATRIA'
+                        ? 'Cosmiatría'
+                        : consulta.residency.specialty,
+                  medico: consulta.doctorName || ctx.user.fullName,
+                  paciente: `${consulta.patient.firstName} ${consulta.patient.lastName}`,
+                  expediente: consulta.patient.expedienteNumber,
+                  fecha: fmtFecha(consulta.consultationDate),
+                }}
                 consulta={{
                 id: consulta.id,
                 status: consulta.status,
@@ -676,6 +701,7 @@ export default async function ConsultaDetallePage({
                 treatmentPlan: consulta.treatmentPlan,
                 labs: parsedLabsImagenes.labs,
                 imaging: parsedLabsImagenes.imaging,
+                recetas: parsedLabsImagenes.recetas,
                 historiaPsiquiatricaAnterior: parsedLabsImagenes.historiaPsiquiatricaAnterior,
                 nextAppointment: consulta.nextAppointment
                   ? esPsiquiatria

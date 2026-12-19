@@ -33,12 +33,15 @@ import { renderTextoClinico } from '@/lib/texto-clinico'
 // Componentes clínicos
 import { NotasImportantes } from '@/components/NotasImportantes'
 import { BloqueNefrologico } from '@/components/BloqueNefrologico'
+import { BloqueNeurologico } from '@/components/BloqueNeurologico'
+import { BloqueCosmiatria } from '@/components/BloqueCosmiatria'
 import { BloqueCardiologico } from '@/components/BloqueCardiologico'
 import { BloqueMedicinaInterna } from '@/components/BloqueMedicinaInterna'
 import { BloqueCirugia } from '@/components/BloqueCirugia'
 import { BloqueOrtopedia } from '@/components/BloqueOrtopedia'
 import { BloqueHematologia } from '@/components/BloqueHematologia'
 import { BloqueEmergencia } from '@/components/BloqueEmergencia'
+import { resolverEspecialidadClinica } from '@/lib/especialidad-clinica'
 import { SeccionAntecedentes } from '@/components/SeccionAntecedentes'
 import { ReportesLaboratorio } from '@/components/ReportesLaboratorio'
 import { ReportesEstudios } from '@/components/ReportesEstudios'
@@ -180,6 +183,9 @@ export default async function ExpedientePage({
       },
       viralSerologies: { orderBy: { updatedAt: 'desc' }, take: 1 },
       vascularAccesses: { where: { isActive: true }, take: 1 },
+      residency: {
+        select: { name: true, specialty: true, slug: true, interfaceMode: true },
+      },
     },
   })
 
@@ -1124,7 +1130,7 @@ export default async function ExpedientePage({
                       <input
                         name="consultingDepartment"
                         required
-                        placeholder="Ej. UCI, Nefrología, Cirugía..."
+                        placeholder="Ej. UCI, Neurología, Cirugía, Medicina Interna..."
                         className="w-full px-2.5 py-1.5 border rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-purple-500"
                       />
                     </div>
@@ -1648,6 +1654,26 @@ export default async function ExpedientePage({
               nombres={nombres}
               roles={roles}
               historialCambios={historialCambios}
+              puedeRegistrar={permisos.puedeRegistrar}
+            />
+          ) : resolverEspecialidadClinica(episode.residency ?? ctx.residency) === 'NEUROLOGIA' ? (
+            <BloqueNeurologico
+              episodeId={episode.id}
+              estudios={episode.studyReports}
+              tipificacion={{
+                bloodType: episode.patient.bloodType,
+                recordedBy: episode.patient.bloodTypeRecordedBy,
+                updatedAt: episode.patient.bloodTypeUpdatedAt,
+              }}
+              nombres={nombres}
+              roles={roles}
+              puedeRegistrar={permisos.puedeRegistrar}
+            />
+          ) : resolverEspecialidadClinica(episode.residency ?? ctx.residency) === 'COSMIATRIA' ? (
+            <BloqueCosmiatria
+              episodeId={episode.id}
+              estudios={episode.studyReports}
+              nombres={nombres}
               puedeRegistrar={permisos.puedeRegistrar}
             />
           ) : (

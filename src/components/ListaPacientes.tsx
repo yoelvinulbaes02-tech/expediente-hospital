@@ -23,6 +23,7 @@ import { EmergenciaTablaPanel } from '@/components/EmergenciaTablaPanel'
 import { HematologiaResumenPanel } from '@/components/HematologiaResumenPanel'
 import { CardiologiaGuardiaPanel } from '@/components/CardiologiaGuardiaPanel'
 import { CardiologiaPasePanel } from '@/components/CardiologiaPasePanel'
+import type { EspecialidadClinica } from '@/lib/especialidad-clinica'
 import { ESTADOS_CIRUGIA, type TeamServicioData } from '@/lib/cirugia-constants'
 import { ESTADOS_ORTOPEDIA } from '@/lib/ortopedia-constants'
 import type { EmergenciaGuardiaAutoStats, EmergenciaGuardiaData } from '@/lib/emergencia-constants'
@@ -216,6 +217,7 @@ export function ListaPacientes({
   areaInicialMI,
   suscripcionBloqueada = false,
   ahoraIso = '',
+  especialidad = 'NEFROLOGIA',
 }: {
   episodes: Episodio[]
   userId: string
@@ -260,6 +262,7 @@ export function ListaPacientes({
   areaInicialMI?: string
   suscripcionBloqueada?: boolean
   ahoraIso?: string
+  especialidad?: EspecialidadClinica
 }) {
   const esMedicinaInterna = interfaceMode === 'MEDICINA_INTERNA'
   const esCirugia = interfaceMode === 'CIRUGIA'
@@ -268,7 +271,7 @@ export function ListaPacientes({
   const esEmergencia = interfaceMode === 'EMERGENCIA'
   const esHematologia = interfaceMode === 'HEMATOLOGIA'
   const esCardiologia = interfaceMode === 'CARDIOLOGIA'
-  const esNefrologia = interfaceMode === 'HOSPITALIZACION'
+  const esNefrologia = interfaceMode === 'HOSPITALIZACION' && especialidad === 'NEFROLOGIA'
   const router = useRouter()
   const [areaGuardia, setAreaGuardia] = useState<
     'propio' | 'interconsulta' | 'curas' | 'hemodialisis' | 'biopsias'

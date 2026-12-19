@@ -2,22 +2,29 @@ import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import { ROLES_CLINICOS, ROLES_MEDICOS } from '@/lib/permisos'
 import {
-  TIPOS_CONSULTA_EXTERNA,
   type ConsultaImagingData,
   type ConsultaLabsData,
+  type ConsultaRecetaItem,
   type SeccionConsultaKey,
   normalizarImagenesConsulta,
   normalizarLabsConsulta,
+  normalizarRecetasConsulta,
   parsearLabsEImagenesConsulta,
   puedeEditarNotasConsulta,
   serializarLabsEImagenesConsulta,
   tieneImagenesConsulta,
   tieneLaboratoriosConsulta,
   tieneNotasClinicasEscritas,
+  tieneRecetasConsulta,
 } from '@/lib/consultas-auth'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import { resolverTipoConsultaPsiquiatria } from '@/lib/psiquiatria-sedes'
+import {
+  esTipoConsultaValidoEspecialidad,
+  obtenerTipoConsultaPorDefecto,
+  resolverEspecialidadClinica,
+} from '@/lib/especialidad-clinica'
 import { revalidatePath } from 'next/cache'
 
 export type PayloadConsultaClinica = {
@@ -40,6 +47,7 @@ export type PayloadConsultaClinica = {
   labOrders?: string | null
   labs?: Partial<ConsultaLabsData> | null
   imaging?: Partial<ConsultaImagingData> | null
+  recetas?: Partial<ConsultaRecetaItem>[] | null
   historiaPsiquiatricaAnterior?: string | null
   notes?: string | null
   nextAppointment?: string | null
@@ -54,6 +62,7 @@ const ETIQUETAS_SECCION_AUDITORIA: Record<SeccionConsultaKey, string> = {
   examen: 'examen físico',
   diagnostico: 'diagnóstico',
   receta: 'plan terapéutico / indicaciones',
+  recetas: 'recetas / prescripción',
   laboratorio: 'laboratorios',
   imagenes: 'estudios de imágenes',
   notas: 'notas internas',
@@ -195,17 +204,17 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       ? String(payload.visitType).trim() || 'Primera vez'
       : consulta.visitType
 
+  const especialidad = resolverEspecialidadClinica(consulta.residency)
+  const tipoDefaultEsp = obtenerTipoConsultaPorDefecto(especialidad)
   const consultationTypeRaw =
     payload.consultationType !== undefined
       ? String(payload.consultationType).trim()
-      : consulta.consultationType || (esPsiquiatria ? 'Psiquiatría' : 'Consulta general')
+      : consulta.consultationType || tipoDefaultEsp
   const consultationType = esPsiquiatria
     ? resolverTipoConsultaPsiquiatria(consultationTypeRaw)
-    : TIPOS_CONSULTA_EXTERNA.includes(
-          consultationTypeRaw as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-        )
+    : esTipoConsultaValidoEspecialidad(consultationTypeRaw, especialidad)
       ? consultationTypeRaw
-      : consulta.consultationType || 'Consulta general'
+      : consulta.consultationType || tipoDefaultEsp
 
   const bloodPressureRaw =
     payload.bloodPressure !== undefined ? aTextoOpcional(payload.bloodPressure) : consulta.bloodPressure
@@ -268,11 +277,14 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   const usaLabsEImagenes =
     payload.labs !== undefined ||
     payload.imaging !== undefined ||
+    payload.recetas !== undefined ||
     payload.historiaPsiquiatricaAnterior !== undefined
   const labsNuevos =
     payload.labs !== undefined ? normalizarLabsConsulta(payload.labs) : parsedAnterior.labs
   const imagingNuevos =
     payload.imaging !== undefined ? normalizarImagenesConsulta(payload.imaging) : parsedAnterior.imaging
+  const recetasNuevas =
+    payload.recetas !== undefined ? normalizarRecetasConsulta(payload.recetas) : parsedAnterior.recetas
   const historiaPsiquiatricaNueva =
     payload.historiaPsiquiatricaAnterior !== undefined
       ? aTextoOpcional(payload.historiaPsiquiatricaAnterior) ?? ''
@@ -283,7 +295,8 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
         labsNuevos,
         imagingNuevos,
         parsedAnterior.legacyOrders,
-        historiaPsiquiatricaNueva
+        historiaPsiquiatricaNueva,
+        recetasNuevas
       )
     : payload.labOrders !== undefined
       ? aTextoOpcional(payload.labOrders)
@@ -387,6 +400,12 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       changedSections.push('imagenes')
     }
 
+    if (JSON.stringify(parsedAnterior.recetas) !== JSON.stringify(recetasNuevas)) {
+      oldDiff.recetas = parsedAnterior.recetas
+      newDiff.recetas = recetasNuevas
+      changedSections.push('recetas')
+    }
+
     track(
       'historiaPsiquiatrica',
       'historiaPsiquiatricaAnterior',
@@ -432,6 +451,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       physicalExam ||
       diagnosis ||
       treatmentPlan ||
+      tieneRecetasConsulta(recetasNuevas) ||
       tieneLaboratoriosConsulta(labsNuevos) ||
       tieneImagenesConsulta(imagingNuevos) ||
       notes ||

@@ -370,7 +370,7 @@ export function SuperAdminImporter({
       let buffer = ''
       let pingCount = 0
       let lastStage = 'Conectando con el servidor...'
-      let finalResult: StreamLinePayload | null = null
+      const resultHolder: { value: StreamLinePayload | null } = { value: null }
 
       const parseStreamLine = (clean: string): StreamLinePayload | null => {
         if (!clean) return null
@@ -401,17 +401,18 @@ export function SuperAdminImporter({
         buffer = lines.pop() ?? ''
         for (const line of lines) {
           const resMsg = parseStreamLine(line.trim())
-          if (resMsg) finalResult = resMsg
+          if (resMsg) resultHolder.value = resMsg
         }
       }
 
       if (buffer.trim()) {
         for (const line of buffer.split('\n')) {
           const resMsg = parseStreamLine(line.trim())
-          if (resMsg) finalResult = resMsg
+          if (resMsg) resultHolder.value = resMsg
         }
       }
 
+      const finalResult = resultHolder.value
       if (finalResult?.ok) {
         return {
           ok: true,

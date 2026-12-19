@@ -19,10 +19,15 @@ import {
   X,
 } from 'lucide-react'
 import {
-  TIPOS_CONSULTA_EXTERNA,
   etiquetaRolClinico,
   normalizarTextoClinico,
 } from '@/lib/consultas-auth'
+import {
+  type EspecialidadClinica,
+  obtenerEtiquetaConsultaEspecialidad,
+  obtenerTipoConsultaPorDefecto,
+  obtenerTiposConsultaPorEspecialidad,
+} from '@/lib/especialidad-clinica'
 import {
   DEFAULT_PSIQUIATRIA_SEDES,
   PSIQUIATRIA_CONSULTATION_TYPES,
@@ -266,6 +271,7 @@ export function ConsultasDashboard({
   historialActividad = [],
   ahoraIso = '',
   esPsiquiatria = false,
+  especialidad,
   sedesPsiquiatria,
   sedeInicial = 'sede1',
 }: {
@@ -287,11 +293,20 @@ export function ConsultasDashboard({
   }>
   ahoraIso?: string
   esPsiquiatria?: boolean
+  especialidad?: EspecialidadClinica
   nombreMedico?: string
   sedesPsiquiatria?: PsiquiatriaSedesNombres
   sedeInicial?: PsiquiatriaSedeKey
 }) {
   const router = useRouter()
+  const esp: EspecialidadClinica =
+    especialidad ?? (esPsiquiatria ? 'PSIQUIATRIA' : 'NEFROLOGIA')
+  const esNeurologia = esp === 'NEUROLOGIA'
+  const esCosmiatria = esp === 'COSMIATRIA'
+  const tiposConsulta = obtenerTiposConsultaPorEspecialidad(esp)
+  const tipoConsultaPorDefecto = obtenerTipoConsultaPorDefecto(esp)
+  const etiquetaConsulta = obtenerEtiquetaConsultaEspecialidad(esp)
+
   const [sedeActiva, setSedeActiva] = useState<PsiquiatriaSedeKey>(sedeInicial)
   const [sedesNombres, setSedesNombres] = useState<PsiquiatriaSedesNombres>(
     () => sedesPsiquiatria ?? DEFAULT_PSIQUIATRIA_SEDES
@@ -307,7 +322,7 @@ export function ConsultasDashboard({
   const [nombreNuevo, setNombreNuevo] = useState('')
   const [apellidoNuevo, setApellidoNuevo] = useState('')
   const [consultationTypeInput, setConsultationTypeInput] = useState<string>(
-    esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeInicial] : 'Consulta general'
+    esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeInicial] : tipoConsultaPorDefecto
   )
   const [motivoInput, setMotivoInput] = useState('')
   const [visitTypeInput, setVisitTypeInput] = useState('Primera vez')
@@ -962,8 +977,16 @@ export function ConsultasDashboard({
       ) : (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
           <div>
-            <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">
-              Consulta de Nefrología · {specialty}
+            <p
+              className={`text-xs font-semibold ${
+                esNeurologia
+                  ? 'text-indigo-700 dark:text-indigo-400'
+                  : esCosmiatria
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-teal-700 dark:text-teal-400'
+              }`}
+            >
+              {etiquetaConsulta} · {specialty}
             </p>
             <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
               {residencyName}
@@ -980,7 +1003,13 @@ export function ConsultasDashboard({
                     setSourceConsultationId('')
                   }
                 }}
-                className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className={`text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  esNeurologia
+                    ? 'bg-indigo-600 hover:bg-indigo-700'
+                    : esCosmiatria
+                      ? 'bg-rose-600 hover:bg-rose-700'
+                      : 'bg-teal-600 hover:bg-teal-700'
+                }`}
               >
                 {mostrarFormulario ? 'Cerrar formulario' : '+ Nueva Consulta / Cita'}
               </button>
@@ -1105,7 +1134,7 @@ export function ConsultasDashboard({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              {esPsiquiatria ? 'Registrar Consulta / Cita' : 'Registrar Consulta de Nefrología / Cita'}
+              {esPsiquiatria ? 'Registrar Consulta / Cita' : `Registrar ${etiquetaConsulta} / Cita`}
             </h3>
             <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-700 rounded-lg">
               <button
@@ -1148,21 +1177,41 @@ export function ConsultasDashboard({
           />
           <input type="hidden" name="initialStatus" value="EN_SALA" />
 
-          {/* RENGLÓN INICIAL: TIPO DE CONSULTA (SOLO NEFROLOGÍA) */}
+          {/* RENGLÓN INICIAL: TIPO DE CONSULTA / PROTOCOLO */}
           {!esPsiquiatria && (
-            <div className="rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20 p-3.5 space-y-2">
-              <label className="block text-xs font-bold text-teal-900 dark:text-teal-200">
-                Tipo de consulta *
+            <div
+              className={`rounded-xl border p-3.5 space-y-2 ${
+                esNeurologia
+                  ? 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/20'
+                  : esCosmiatria
+                    ? 'border-rose-200 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/20'
+                    : 'border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-950/20'
+              }`}
+            >
+              <label
+                className={`block text-xs font-bold ${
+                  esNeurologia
+                    ? 'text-indigo-900 dark:text-indigo-200'
+                    : esCosmiatria
+                      ? 'text-rose-900 dark:text-rose-200'
+                      : 'text-teal-900 dark:text-teal-200'
+                }`}
+              >
+                {esCosmiatria ? 'Motivo / Protocolo estético *' : 'Tipo de consulta *'}
               </label>
               <div className="flex flex-wrap gap-2">
-                {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                {tiposConsulta.map((tipo) => (
                   <button
                     key={tipo}
                     type="button"
                     onClick={() => setConsultationTypeInput(tipo)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
                       consultationTypeInput === tipo
-                        ? 'bg-teal-600 text-white border-teal-600'
+                        ? esNeurologia
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : esCosmiatria
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-teal-600 text-white border-teal-600'
                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
@@ -1490,7 +1539,11 @@ export function ConsultasDashboard({
                 placeholder={
                   esPsiquiatria
                     ? 'Ej. Insomnio, ansiedad, seguimiento terapéutico...'
-                    : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
+                    : esNeurologia
+                      ? 'Ej. Migraña, epilepsia, vértigo, temblor, neuropatía, control de ACV...'
+                      : esCosmiatria
+                        ? 'Ej. Evaluación facial, limpieza profunda, melasma, acné, rejuvenecimiento...'
+                        : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
                 }
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />
@@ -1785,14 +1838,14 @@ export function ConsultasDashboard({
                     <select
                       aria-label="Cambiar tipo de consulta o estatus"
                       disabled={procesando}
-                      value={c.consultationType || 'Consulta general'}
+                      value={c.consultationType || tipoConsultaPorDefecto}
                       onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
                       className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
                     >
-                      {!TIPOS_CONSULTA_EXTERNA.includes(
-                        c.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-                      ) && <option value={c.consultationType}>{c.consultationType}</option>}
-                      {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                      {!tiposConsulta.includes(c.consultationType) && (
+                        <option value={c.consultationType}>{c.consultationType}</option>
+                      )}
+                      {tiposConsulta.map((tipo) => (
                         <option key={tipo} value={tipo}>
                           {tipo}
                         </option>
@@ -2091,16 +2144,14 @@ export function ConsultasDashboard({
                                   <select
                                     aria-label="Cambiar tipo de consulta o estatus"
                                     disabled={actualizandoId === c.id}
-                                    value={c.consultationType || 'Consulta general'}
+                                    value={c.consultationType || tipoConsultaPorDefecto}
                                     onChange={(e) => void handleCambiarTipo(c.id, e.target.value)}
                                     className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-teal-300 dark:border-teal-700 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200 cursor-pointer disabled:opacity-50"
                                   >
-                                    {!TIPOS_CONSULTA_EXTERNA.includes(
-                                      c.consultationType as (typeof TIPOS_CONSULTA_EXTERNA)[number]
-                                    ) && (
+                                    {!tiposConsulta.includes(c.consultationType) && (
                                       <option value={c.consultationType}>{c.consultationType}</option>
                                     )}
-                                    {TIPOS_CONSULTA_EXTERNA.map((tipo) => (
+                                    {tiposConsulta.map((tipo) => (
                                       <option key={tipo} value={tipo}>
                                         {tipo}
                                       </option>
@@ -2144,7 +2195,7 @@ export function ConsultasDashboard({
               <ChevronDown className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-0 -rotate-90 shrink-0" />
               <History className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>
-                Historial reciente de modificaciones · Consulta de Nefrología ({historialActividad.length})
+                Historial reciente de modificaciones · {etiquetaConsulta} ({historialActividad.length})
               </span>
             </span>
             <span className="text-[11px] text-slate-500 dark:text-slate-400 group-open:hidden">
