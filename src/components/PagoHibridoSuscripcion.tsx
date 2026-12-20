@@ -429,7 +429,7 @@ export function PagoHibridoSuscripcion({
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             {esPlanUnico
-              ? 'Renovar Mi Plan Único Personal'
+              ? 'Renovar Plan Único'
               : esIndividual
                 ? 'Renovar Mi Suscripción Individual'
                 : 'Renovar Suscripción Mensual'}

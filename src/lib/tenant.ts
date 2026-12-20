@@ -87,18 +87,21 @@ export function evaluarPlanEstado({
   if (ahora <= vence) {
     const diasRestantes = Math.max(1, Math.ceil((vence.getTime() - ahora.getTime()) / msPorDia))
     const porVencer = diasRestantes <= 5
+    const esPrueba = planStatus === 'TRIAL'
     return {
       modoCobro,
-      estadoEfectivo: planStatus === 'TRIAL' ? 'TRIAL' : 'ACTIVE',
+      estadoEfectivo: esPrueba ? 'TRIAL' : 'ACTIVE',
       bloqueada: false,
       enGracia: false,
       porVencer,
       diasRestantes,
       diasGraciaRestantes: null,
       mensajeAviso: porVencer
-        ? esIndividual
-          ? `Tu suscripción individual vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
-          : `El plan mensual de esta residencia vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
+        ? esPrueba
+          ? `Tu período de prueba finaliza en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}. Activa tu plan para evitar interrupciones.`
+          : esIndividual
+            ? `Tu suscripción individual vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
+            : `El plan mensual de esta residencia vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
         : null,
     }
   }
@@ -114,9 +117,12 @@ export function evaluarPlanEstado({
       porVencer: true,
       diasRestantes: 0,
       diasGraciaRestantes,
-      mensajeAviso: esIndividual
-        ? `Tu suscripción individual venció. Tienes ${diasGraciaRestantes} día(s) de gracia antes de pasar a solo lectura.`
-        : `Suscripción vencida. Tienes ${diasGraciaRestantes} día(s) de gracia antes del paso a solo lectura.`,
+      mensajeAviso:
+        planStatus === 'TRIAL'
+          ? `Tu prueba gratis de 15 días finalizó. El cobro ha iniciado y tienes ${diasGraciaRestantes} día(s) de gracia para activar tu suscripción antes del paso a solo lectura.`
+          : esIndividual
+            ? `Tu suscripción individual venció. Tienes ${diasGraciaRestantes} día(s) de gracia antes de pasar a solo lectura.`
+            : `Suscripción vencida. Tienes ${diasGraciaRestantes} día(s) de gracia antes del paso a solo lectura.`,
     }
   }
 
@@ -128,9 +134,12 @@ export function evaluarPlanEstado({
     porVencer: false,
     diasRestantes: 0,
     diasGraciaRestantes: 0,
-    mensajeAviso: esIndividual
-      ? 'Tu período de gracia individual expiró. Pasaste a modo solo lectura hasta renovar tu suscripción.'
-      : 'El período de gracia mensual expiró. La residencia pasó a modo solo lectura hasta registrar el pago.',
+    mensajeAviso:
+      planStatus === 'TRIAL'
+        ? 'Tu prueba gratis de 15 días y el período de gracia finalizaron. Pasaste a solo lectura hasta activar tu suscripción.'
+        : esIndividual
+          ? 'Tu período de gracia individual expiró. Pasaste a modo solo lectura hasta renovar tu suscripción.'
+          : 'El período de gracia mensual expiró. La residencia pasó a modo solo lectura hasta registrar el pago.',
   }
 }
 

@@ -5,7 +5,18 @@ import {
   PRESET_SECURITY_QUESTIONS,
 } from '@/lib/account-recovery'
 import { redirect } from 'next/navigation'
-import { resolverClaveTemaInterfaz } from '@/lib/especialidad-clinica'
+import {
+  etiquetaInterfazResidencia,
+  etiquetaPlanModalidad,
+  extraerAutoBillAfterTrial,
+  extraerPlanModalidad,
+  resolverClaveTemaInterfaz,
+} from '@/lib/especialidad-clinica'
+import { esResidenciaModeloDemo } from '@/lib/modelo-demo-bootstrap'
+import {
+  extenderPruebaResidencia,
+  iniciarCobroResidencia,
+} from '@/app/dashboard/plataforma/actions'
 import Link from 'next/link'
 import { AlertTriangle, Bell, CheckCircle2, Clock } from 'lucide-react'
 import { aceptarEntregaTurno } from '@/app/dashboard/turnos-pendientes/actions'
@@ -24,7 +35,7 @@ export default async function NotificacionesPage() {
     ctx.interfaceMode === 'HEMODIALISIS' ||
     ctx.esSuperAdmin
 
-  const [estadoRecuperacion, handoffs] = await Promise.all([
+  const [estadoRecuperacion, handoffs, residenciasTrialRaw] = await Promise.all([
     obtenerEstadoRecuperacionUsuario(ctx.user.id),
     esModoSinTurnos
       ? Promise.resolve([])
@@ -41,11 +52,42 @@ export default async function NotificacionesPage() {
           },
           orderBy: { createdAt: 'desc' },
         }),
+    ctx.esSuperAdmin
+      ? prisma.residency.findMany({
+          where: { planStatus: 'TRIAL' },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            specialty: true,
+            interfaceMode: true,
+            billingMode: true,
+            planStatus: true,
+            subscriptionEndsAt: true,
+            surgicalStatsExtra: true,
+          },
+          orderBy: { subscriptionEndsAt: 'asc' },
+        })
+      : Promise.resolve([]),
   ])
+
+  const msPorDia = 1000 * 60 * 60 * 24
+  const ahoraMs = new Date().getTime()
+  const pruebasPorVencer = residenciasTrialRaw
+    .filter((r) => !esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra))
+    .map((r) => {
+      const diasRestantes = r.subscriptionEndsAt
+        ? Math.ceil((r.subscriptionEndsAt.getTime() - ahoraMs) / msPorDia)
+        : null
+      const autoCobro = extraerAutoBillAfterTrial(r.surgicalStatsExtra)
+      return { residency: r, diasRestantes, autoCobro }
+    })
+    .filter((item) => item.diasRestantes === null || item.diasRestantes <= 5)
 
   const recuperacionPendiente =
     !ctx.esModeloDemo && estadoRecuperacion.configuredMethodsCount === 0
-  const totalNotificaciones = handoffs.length + (recuperacionPendiente ? 1 : 0)
+  const totalNotificaciones =
+    handoffs.length + (recuperacionPendiente ? 1 : 0) + pruebasPorVencer.length
   const backHref = ctx.esSuperAdmin ? '/dashboard/plataforma' : '/dashboard'
   const backLabel = ctx.esSuperAdmin ? '← Volver a Plataforma' : '← Volver al Dashboard'
 
@@ -213,7 +255,106 @@ export default async function NotificacionesPage() {
           </section>
         )}
 
-        {esModoSinTurnos && !recuperacionPendiente && handoffs.length === 0 && (
+        {/* NOTIFICACIONES DE PERÍODOS DE PRUEBA PARA SUPER ADMIN */}
+        {ctx.esSuperAdmin && pruebasPorVencer.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-amber-500" />
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                Períodos de prueba próximos a finalizar
+              </h2>
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-bold">
+                {pruebasPorVencer.length}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Decide si deseas agregar más días de prueba o dejar que comience el cobro automático al finalizar los 15 días de prueba.
+            </p>
+            <div className="space-y-3">
+              {pruebasPorVencer.map(({ residency: r, diasRestantes, autoCobro }) => (
+                <div
+                  key={r.id}
+                  className="bg-white dark:bg-slate-800 p-4 rounded-xl border-2 border-amber-200 dark:border-amber-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {r.name}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-bold tabular-nums">
+                        {diasRestantes === null
+                          ? 'Sin fecha límite'
+                          : diasRestantes <= 0
+                            ? 'Prueba finalizada'
+                            : `${diasRestantes} día${diasRestantes === 1 ? '' : 's'} restante${diasRestantes === 1 ? '' : 's'}`}
+                      </span>
+                      {autoCobro && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                          Cobro automático tras prueba activo
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      {etiquetaInterfazResidencia(r)} · {etiquetaPlanModalidad(extraerPlanModalidad(r))}
+                      {r.subscriptionEndsAt
+                        ? ` · Vence: ${r.subscriptionEndsAt.toLocaleDateString('es-DO', { timeZone: 'America/Santo_Domingo' })}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <form action={extenderPruebaResidencia} className="inline-flex items-center gap-1">
+                      <input type="hidden" name="residencyId" value={r.id} />
+                      <input type="hidden" name="redirectTo" value="/dashboard/notificaciones" />
+                      <input
+                        name="dias"
+                        type="number"
+                        min={1}
+                        max={365}
+                        defaultValue={7}
+                        className="w-14 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        + días prueba
+                      </button>
+                    </form>
+
+                    {!autoCobro && (
+                      <form action={iniciarCobroResidencia}>
+                        <input type="hidden" name="residencyId" value={r.id} />
+                        <input type="hidden" name="modo" value="auto_tras_prueba" />
+                        <input type="hidden" name="redirectTo" value="/dashboard/notificaciones" />
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          Cobrar al finalizar
+                        </button>
+                      </form>
+                    )}
+
+                    <form action={iniciarCobroResidencia}>
+                      <input type="hidden" name="residencyId" value={r.id} />
+                      <input type="hidden" name="modo" value="iniciar_ahora" />
+                      <input type="hidden" name="redirectTo" value="/dashboard/notificaciones" />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        Empezar a cobrar
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {esModoSinTurnos && !recuperacionPendiente && handoffs.length === 0 && pruebasPorVencer.length === 0 && (
           <div className="text-center py-12 text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
             No tienes notificaciones pendientes en este momento.
           </div>

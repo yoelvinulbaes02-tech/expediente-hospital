@@ -7,6 +7,7 @@ import {
 } from '@/lib/tenant'
 import { crearOrdenPayPal, estaPayPalConfigurado } from '@/lib/paypal'
 import { registrarAceptacionLegal } from '@/lib/legal'
+import { esModoPersonalUnico, obtenerTarifaPlanUnico } from '@/lib/especialidad-clinica'
 
 const PERIODOS_VALIDOS = [1, 3, 6, 12]
 
@@ -23,9 +24,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const esIndividual = ctx.residency.billingMode === 'INDIVIDUAL'
+    const esPlanUnico = esModoPersonalUnico(ctx.residency)
+    const esIndividual = ctx.residency.billingMode === 'INDIVIDUAL' && !esPlanUnico
 
-    if (!esIndividual && ctx.user.role !== 'ADMIN' && ctx.user.role !== 'SUPERADMIN') {
+    if (!esIndividual && !esPlanUnico && ctx.user.role !== 'ADMIN' && ctx.user.role !== 'SUPERADMIN') {
       return NextResponse.json(
         { error: 'Solo el administrador de la residencia puede realizar pagos grupales.' },
         { status: 403 }
@@ -58,12 +60,14 @@ export async function POST(req: NextRequest) {
     const periodMonthsRaw = Number(body.periodMonths ?? 1)
     const periodMonths = PERIODOS_VALIDOS.includes(periodMonthsRaw) ? periodMonthsRaw : 1
 
-    const tarifaMensual = esIndividual
-      ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
-      : calcularTarifaGrupalResidencia(
-          ctx.residency,
-          await contarUsuariosActivosResidencia(ctx.residency.id)
-        ).totalUsd
+    const tarifaMensual = esPlanUnico
+      ? obtenerTarifaPlanUnico(ctx.residency)
+      : esIndividual
+        ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
+        : calcularTarifaGrupalResidencia(
+            ctx.residency,
+            await contarUsuariosActivosResidencia(ctx.residency.id)
+          ).totalUsd
     const amountUsd = Number((tarifaMensual * periodMonths).toFixed(2))
 
     if (amountUsd <= 0) {

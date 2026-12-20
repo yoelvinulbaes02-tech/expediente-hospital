@@ -2213,13 +2213,13 @@ export function ConsultasDashboard({
                   </>
                 )}
 
-                {!esEstiloUnico && !esNeurologia && c.doctorName && (
+                {!esEstiloUnico && !esNeurologia && !esCosmiatria && c.doctorName && (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Médico: <strong>{c.doctorName}</strong>
                     {c.doctorRole ? ` (${etiquetaRolClinico(c.doctorRole)})` : ''}
                   </p>
                 )}
-                {!esEstiloUnico && !esNeurologia && c.updatedByName && (
+                {!esEstiloUnico && !esNeurologia && !esCosmiatria && c.updatedByName && (
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
                     Última modif.: {c.updatedByName}
                     {c.updatedByRole ? ` (${etiquetaRolClinico(c.updatedByRole)})` : ''} ·{' '}
@@ -2411,7 +2411,7 @@ export function ConsultasDashboard({
                                 <strong>Última visita:</strong>{' '}
                                 {fmtFechaHora(masReciente.consultationDate)}
                               </span>
-                              {!esEstiloUnico && (
+                              {!esEstiloUnico && !esNeurologia && !esCosmiatria && (
                                 <span>
                                   <strong>Médico que lo vio:</strong>{' '}
                                   {masReciente.doctorName || 'Sin asignar'}
@@ -2421,6 +2421,13 @@ export function ConsultasDashboard({
                                 </span>
                               )}
                             </div>
+
+                            <p className="text-xs text-slate-700 dark:text-slate-200">
+                              <strong className="text-indigo-700 dark:text-indigo-300">
+                                Motivo de consulta:
+                              </strong>{' '}
+                              {masReciente.chiefComplaint?.trim() || 'Sin motivo registrado'}
+                            </p>
 
                             <p className="text-xs text-slate-800 dark:text-slate-100">
                               <strong className="text-emerald-700 dark:text-emerald-400">DX:</strong>{' '}
@@ -2507,13 +2514,20 @@ export function ConsultasDashboard({
                                 </span>
                               </div>
 
-                              {!esEstiloUnico && (
+                              {!esEstiloUnico && !esNeurologia && !esCosmiatria && (
                                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
                                   <strong>Médico que lo vio:</strong>{' '}
                                   {c.doctorName || 'Sin asignar'}
                                   {c.doctorRole ? ` (${etiquetaRolClinico(c.doctorRole)})` : ''}
                                 </p>
                               )}
+
+                              <p className="text-xs text-slate-700 dark:text-slate-200">
+                                <strong className="text-indigo-700 dark:text-indigo-300">
+                                  Motivo de consulta:
+                                </strong>{' '}
+                                {c.chiefComplaint?.trim() || 'Sin motivo registrado'}
+                              </p>
 
                               <p className="text-xs text-slate-800 dark:text-slate-100">
                                 <strong className="text-emerald-700 dark:text-emerald-400">DX:</strong>{' '}
@@ -2526,11 +2540,7 @@ export function ConsultasDashboard({
                                 </strong>{' '}
                                 {planItem || 'Sin plan de seguimiento registrado'}
                               </p>
-
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                <strong>Motivo:</strong> {c.chiefComplaint}
-                              </p>
-                              {!esEstiloUnico && c.updatedByName && (
+                              {!esEstiloUnico && !esNeurologia && !esCosmiatria && c.updatedByName && (
                                 <p className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
                                   Última modif.: {c.updatedByName}
                                   {c.updatedByRole

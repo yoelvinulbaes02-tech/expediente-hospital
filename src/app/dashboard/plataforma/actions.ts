@@ -348,6 +348,7 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
 
   const extraNormal: Record<string, unknown> = {
     planModalidad,
+    ...(planStatus === 'TRIAL' ? { autoBillAfterTrial: true } : {}),
   }
   if (especialidadClinica) {
     extraNormal.especialidadClinica = especialidadClinica
@@ -705,6 +706,173 @@ export async function extenderSuscripcion(formData: FormData): Promise<void> {
   revalidatePath('/dashboard/plataforma')
   revalidatePath(`/dashboard/plataforma/residencia/${residencyId}`)
   revalidatePath('/dashboard/suscripcion')
+}
+
+export async function extenderPruebaResidencia(formData: FormData): Promise<void> {
+  const superAdmin = await exigirSuperAdmin()
+  const residencyId = String(formData.get('residencyId') ?? '').trim()
+  const diasRaw = parseInt(String(formData.get('dias') ?? '7'), 10)
+  const dias = Number.isFinite(diasRaw) ? Math.min(365, Math.max(1, diasRaw)) : 7
+  const redirectToRaw = String(formData.get('redirectTo') ?? '').trim()
+  const dest = redirectToRaw.startsWith('/dashboard/')
+    ? redirectToRaw
+    : '/dashboard/plataforma'
+
+  if (!residencyId) return
+
+  const actual = await prisma.residency.findUnique({
+    where: { id: residencyId },
+    select: {
+      id: true,
+      name: true,
+      subscriptionEndsAt: true,
+      surgicalStatsExtra: true,
+    },
+  })
+  if (!actual) return
+
+  const base =
+    actual.subscriptionEndsAt && actual.subscriptionEndsAt.getTime() > Date.now()
+      ? actual.subscriptionEndsAt.getTime()
+      : Date.now()
+  const nuevaFecha = new Date(base + dias * 24 * 60 * 60 * 1000)
+
+  await prisma.residency.update({
+    where: { id: residencyId },
+    data: {
+      planStatus: 'TRIAL',
+      isActive: true,
+      subscriptionEndsAt: nuevaFecha,
+    },
+  })
+
+  await logAudit({
+    actorId: superAdmin.id,
+    actorRole: 'SUPERADMIN',
+    action: 'update',
+    entity: 'residency',
+    entityId: residencyId,
+    newValue: { diasPruebaAgregados: dias, subscriptionEndsAt: nuevaFecha.toISOString() },
+    reason: `Período de prueba de ${actual.name} extendido por ${dias} día(s)`,
+  })
+
+  revalidatePath('/dashboard/plataforma')
+  revalidatePath(`/dashboard/plataforma/residencia/${residencyId}`)
+  revalidatePath('/dashboard/notificaciones')
+  revalidatePath('/dashboard/suscripcion')
+  revalidatePath('/dashboard')
+
+  redirect(
+    `${dest}?ok=${encodeURIComponent(
+      `Se agregaron +${dias} día(s) de prueba a "${actual.name}".`
+    )}`
+  )
+}
+
+export async function iniciarCobroResidencia(formData: FormData): Promise<void> {
+  const superAdmin = await exigirSuperAdmin()
+  const residencyId = String(formData.get('residencyId') ?? '').trim()
+  const modo = String(formData.get('modo') ?? 'iniciar_ahora').trim()
+  const redirectToRaw = String(formData.get('redirectTo') ?? '').trim()
+  const dest = redirectToRaw.startsWith('/dashboard/')
+    ? redirectToRaw
+    : '/dashboard/plataforma'
+
+  if (!residencyId) return
+
+  const actual = await prisma.residency.findUnique({
+    where: { id: residencyId },
+    select: {
+      id: true,
+      name: true,
+      billingMode: true,
+      monthlyPriceUsd: true,
+      individualPriceUsd: true,
+      planStatus: true,
+      subscriptionEndsAt: true,
+      surgicalStatsExtra: true,
+    },
+  })
+  if (!actual) return
+
+  const modalidad = extraerPlanModalidad(actual)
+  const precioBaseFallback = modalidad === 'UNICO' ? 15 : 49
+  const nuevoMonthlyPrice =
+    actual.monthlyPriceUsd > 0
+      ? actual.monthlyPriceUsd
+      : actual.individualPriceUsd > 0 && modalidad === 'UNICO'
+        ? actual.individualPriceUsd
+        : precioBaseFallback
+
+  const nuevoExtra = fusionarSurgicalStatsExtra(actual.surgicalStatsExtra, {
+    autoBillAfterTrial: true,
+  })
+
+  let mensaje = ''
+  if (modo === 'auto_tras_prueba') {
+    const fechaPrueba =
+      actual.subscriptionEndsAt ?? new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)
+    await prisma.residency.update({
+      where: { id: residencyId },
+      data: {
+        planStatus: actual.planStatus === 'TRIAL' ? 'TRIAL' : 'TRIAL',
+        isActive: true,
+        subscriptionEndsAt: fechaPrueba,
+        monthlyPriceUsd: nuevoMonthlyPrice,
+        surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+      },
+    })
+    mensaje = `Cobro automático activado para "${actual.name}": comenzará a cobrar al finalizar sus días de prueba.`
+  } else if (modo === 'iniciar_prueba_15') {
+    const en15Dias = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)
+    await prisma.residency.update({
+      where: { id: residencyId },
+      data: {
+        planStatus: 'TRIAL',
+        isActive: true,
+        subscriptionEndsAt: en15Dias,
+        monthlyPriceUsd: nuevoMonthlyPrice,
+        surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+      },
+    })
+    mensaje = `Prueba gratis de 15 días iniciada para "${actual.name}". Al finalizar comenzará el cobro automático.`
+  } else {
+    const ahora = new Date()
+    await prisma.residency.update({
+      where: { id: residencyId },
+      data: {
+        planStatus: 'PAST_DUE',
+        isActive: true,
+        subscriptionEndsAt: ahora,
+        monthlyPriceUsd: nuevoMonthlyPrice,
+        lastPaymentNote: 'Cobro iniciado por SuperAdmin (5 días de gracia)',
+        surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+      },
+    })
+    mensaje = `Cobro iniciado para "${actual.name}" (5 días de gracia para completar el pago antes de solo lectura).`
+  }
+
+  await logAudit({
+    actorId: superAdmin.id,
+    actorRole: 'SUPERADMIN',
+    action: 'update',
+    entity: 'residency',
+    entityId: residencyId,
+    newValue: {
+      modo,
+      autoBillAfterTrial: true,
+      monthlyPriceUsd: nuevoMonthlyPrice,
+    },
+    reason: mensaje,
+  })
+
+  revalidatePath('/dashboard/plataforma')
+  revalidatePath(`/dashboard/plataforma/residencia/${residencyId}`)
+  revalidatePath('/dashboard/notificaciones')
+  revalidatePath('/dashboard/suscripcion')
+  revalidatePath('/dashboard')
+
+  redirect(`${dest}?ok=${encodeURIComponent(mensaje)}`)
 }
 
 export async function cambiarModalidadCobroResidencia(formData: FormData): Promise<void> {

@@ -19,6 +19,7 @@ import {
   extraerPlanModalidad,
   obtenerEtiquetaConsultaEspecialidad,
   obtenerEtiquetaHospitalizacionEspecialidad,
+  obtenerTarifaPlanUnico,
   resolverEspecialidadClinica,
 } from '@/lib/especialidad-clinica'
 
@@ -87,10 +88,16 @@ export default async function SuscripcionPage({
       ? calcularTarifaGrupalResidencia(ctx.residency, usuariosActivos)
       : null
   const precioAplicable = esPlanUnico
-    ? ctx.residency.monthlyPriceUsd
+    ? obtenerTarifaPlanUnico(ctx.residency)
     : esIndividual
       ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
       : tarifaGrupal!.totalUsd
+  const enPrueba = ctx.suscripcion.estadoEfectivo === 'TRIAL'
+  const diasPruebaTexto = enPrueba
+    ? ctx.suscripcion.diasRestantes !== null && ctx.suscripcion.diasRestantes > 0
+      ? `Prueba · ${ctx.suscripcion.diasRestantes} día${ctx.suscripcion.diasRestantes === 1 ? '' : 's'} restante${ctx.suscripcion.diasRestantes === 1 ? '' : 's'}`
+      : 'Prueba por finalizar'
+    : metaPlan.texto
   const fechaVencimientoAplicable = esIndividual
     ? ctx.user.subscriptionEndsAt
     : ctx.residency.subscriptionEndsAt
@@ -108,7 +115,7 @@ export default async function SuscripcionPage({
             </Link>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
               {esPlanUnico
-                ? 'Mi Plan Único Personal'
+                ? 'Plan Único'
                 : esIndividual
                   ? 'Mi Suscripción Individual'
                   : 'Suscripción Mensual de la Residencia'}
@@ -121,8 +128,8 @@ export default async function SuscripcionPage({
                   : 'Modelo B2B por residencia o servicio · Un solo pago mensual para todo tu equipo clínico.'}
             </p>
           </div>
-          <span className={`px-3 py-1 rounded-lg border text-xs font-bold ${metaPlan.clase}`}>
-            {metaPlan.texto}
+          <span className={`px-3 py-1 rounded-lg border text-xs font-bold tabular-nums ${metaPlan.clase}`}>
+            {diasPruebaTexto}
           </span>
         </div>
 
@@ -198,7 +205,7 @@ export default async function SuscripcionPage({
                   : 'Tarifa Mensual B2B'}
             </p>
             <p className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-              {(esIndividual || esPlanUnico) && precioAplicable === 0 ? (
+              {esIndividual && precioAplicable === 0 ? (
                 'Exonerado'
               ) : (
                 <>
@@ -261,12 +268,18 @@ export default async function SuscripcionPage({
             <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
               {fechaVencimientoAplicable ? fmtFecha(fechaVencimientoAplicable) : 'Sin vencimiento'}
             </p>
-            {ctx.suscripcion.diasRestantes !== null && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                {ctx.suscripcion.diasRestantes > 0
-                  ? `${ctx.suscripcion.diasRestantes} día(s) restantes`
-                  : 'Período expirado'}
+            {enPrueba ? (
+              <p className="text-xs font-bold text-blue-700 dark:text-blue-300 tabular-nums mt-0.5">
+                {diasPruebaTexto}
               </p>
+            ) : (
+              ctx.suscripcion.diasRestantes !== null && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  {ctx.suscripcion.diasRestantes > 0
+                    ? `${ctx.suscripcion.diasRestantes} día(s) restantes`
+                    : 'Período expirado'}
+                </p>
+              )
             )}
           </div>
         </div>

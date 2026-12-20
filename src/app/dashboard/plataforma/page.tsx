@@ -30,7 +30,9 @@ import { isGeminiImporterConfigured } from '@/lib/importer-ai'
 import {
   etiquetaInterfazResidencia,
   etiquetaPlanModalidad,
+  extraerAutoBillAfterTrial,
   extraerPlanModalidad,
+  obtenerTarifaPlanUnico,
   valorSelectorInterfaz,
 } from '@/lib/especialidad-clinica'
 import { redirect } from 'next/navigation'
@@ -45,7 +47,9 @@ import {
 import {
   actualizarResidencia,
   cambiarModalidadCobroResidencia,
+  extenderPruebaResidencia,
   extenderSuscripcion,
+  iniciarCobroResidencia,
   procesarPagoSuscripcion,
   reiniciarPagosPrueba,
   sincronizarModeloDemoAction,
@@ -361,6 +365,20 @@ export default async function PlataformaPage({
   const residenciasNormales = residencias.filter(
     (r) => !esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra)
   )
+  const msPorDia = 1000 * 60 * 60 * 24
+  const ahoraMs = new Date().getTime()
+  const residenciasPruebaPorVencer = residenciasNormales
+    .filter((r) => r.planStatus === 'TRIAL')
+    .map((r) => {
+      const diasRestantes = r.subscriptionEndsAt
+        ? Math.ceil((r.subscriptionEndsAt.getTime() - ahoraMs) / msPorDia)
+        : null
+      const autoCobro = extraerAutoBillAfterTrial(r.surgicalStatsExtra)
+      return { residency: r, diasRestantes, autoCobro }
+    })
+    .filter((item) => item.diasRestantes === null || item.diasRestantes <= 5)
+    .sort((a, b) => (a.diasRestantes ?? -999) - (b.diasRestantes ?? -999))
+  const totalNotifBadge = notifRecuperacionPendiente + residenciasPruebaPorVencer.length
 
   const usuariosPorResidenciaMap = new Map<string, { ids: Set<string>; hasProtectedEmail: boolean }>()
   for (const u of usuariosReset) {
@@ -459,9 +477,9 @@ export default async function PlataformaPage({
           >
             <Bell className="w-3.5 h-3.5" />
             <span>Notificaciones</span>
-            {notifRecuperacionPendiente > 0 && (
+            {totalNotifBadge > 0 && (
               <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[10px] font-bold min-w-5 h-5 px-1 flex items-center justify-center rounded-full border-2 border-white dark:border-slate-800 shadow-md">
-                {notifRecuperacionPendiente}
+                {totalNotifBadge}
               </span>
             )}
           </Link>
@@ -490,8 +508,113 @@ export default async function PlataformaPage({
         )}
         {error && (
           <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm font-medium">
-            ⚠️ {error}
+            {error}
           </div>
+        )}
+
+        {residenciasPruebaPorVencer.length > 0 && (
+          <section className="bg-amber-50 dark:bg-amber-950/35 border-2 border-amber-300 dark:border-amber-700 rounded-xl p-4 space-y-3 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div>
+                  <h2 className="text-sm font-extrabold text-amber-950 dark:text-amber-100">
+                    Períodos de prueba próximos a finalizar ({residenciasPruebaPorVencer.length})
+                  </h2>
+                  <p className="text-xs text-amber-900/90 dark:text-amber-200/90">
+                    ¿Quieres agregar más días de prueba o dejar que comience el cobro automático al finalizar?
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/dashboard/notificaciones"
+                className="text-xs font-bold text-amber-900 dark:text-amber-200 hover:underline whitespace-nowrap"
+              >
+                Ver en Notificaciones →
+              </Link>
+            </div>
+
+            <div className="space-y-2">
+              {residenciasPruebaPorVencer.map(({ residency: r, diasRestantes, autoCobro }) => (
+                <div
+                  key={`trial-alert-${r.id}`}
+                  className="bg-white dark:bg-slate-900/70 border border-amber-200 dark:border-amber-800 rounded-lg p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-slate-900 dark:text-white">
+                        {r.name}
+                      </span>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200 tabular-nums">
+                        {diasRestantes === null
+                          ? 'Prueba sin fecha'
+                          : diasRestantes <= 0
+                            ? 'Prueba finalizada'
+                            : `${diasRestantes} día${diasRestantes === 1 ? '' : 's'} restante${diasRestantes === 1 ? '' : 's'}`}
+                      </span>
+                      {autoCobro && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          Cobro automático tras prueba activo
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {etiquetaInterfazResidencia(r)} · {etiquetaPlanModalidad(extraerPlanModalidad(r))}
+                      {r.subscriptionEndsAt ? ` · Fin de prueba: ${fmtFecha(r.subscriptionEndsAt)}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <form action={extenderPruebaResidencia} className="inline-flex items-center gap-1">
+                      <input type="hidden" name="residencyId" value={r.id} />
+                      <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                      <input
+                        name="dias"
+                        type="number"
+                        min={1}
+                        max={365}
+                        defaultValue={7}
+                        title="Días de prueba a agregar"
+                        className="w-14 px-2 py-1 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-xs font-bold tabular-nums"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        + días prueba
+                      </button>
+                    </form>
+
+                    {!autoCobro && (
+                      <form action={iniciarCobroResidencia}>
+                        <input type="hidden" name="residencyId" value={r.id} />
+                        <input type="hidden" name="modo" value="auto_tras_prueba" />
+                        <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                        <button
+                          type="submit"
+                          className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          Cobrar al finalizar
+                        </button>
+                      </form>
+                    )}
+
+                    <form action={iniciarCobroResidencia}>
+                      <input type="hidden" name="residencyId" value={r.id} />
+                      <input type="hidden" name="modo" value="iniciar_ahora" />
+                      <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        Empezar a cobrar
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* METRICAS DE PLATAFORMA */}
@@ -1466,13 +1589,22 @@ export default async function PlataformaPage({
                           }`}
                         >
                           {esPlanUnico
-                            ? `⭐ Único (1 usuario · $${r.monthlyPriceUsd})`
+                            ? `Plan Único (1 usuario · $${obtenerTarifaPlanUnico(r)})`
                             : esIndividual
-                              ? `👤 Individual ($${r.individualPriceUsd}/u)`
+                              ? `Individual ($${r.individualPriceUsd}/u)`
                               : tarifaGrupal.esDinamico
-                                ? `🏢 Grupal dinámico ($${tarifaGrupal.totalUsd.toFixed(2)} · ${r._count.users}u)`
-                                : `🏢 Grupal ($${r.monthlyPriceUsd})`}
+                                ? `Grupal dinámico ($${tarifaGrupal.totalUsd.toFixed(2)} · ${r._count.users}u)`
+                                : `Grupal ($${r.monthlyPriceUsd})`}
                         </span>
+                        {r.planStatus === 'TRIAL' && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border bg-sky-50 text-sky-800 border-sky-200 tabular-nums">
+                            {(() => {
+                              if (!r.subscriptionEndsAt) return 'Prueba'
+                              const d = Math.ceil((r.subscriptionEndsAt.getTime() - ahoraMs) / msPorDia)
+                              return d > 0 ? `Prueba · ${d}d rest.` : 'Prueba vencida'
+                            })()}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {r.specialty} · <span className="font-mono">{r.slug}</span>
@@ -1611,6 +1743,40 @@ export default async function PlataformaPage({
                         >
                           👤 Gestionar Usuarios ({r._count.users})
                         </Link>
+                        {(!r.subscriptionEndsAt || r.planStatus === 'TRIAL') && (
+                          <form action={iniciarCobroResidencia} className="inline-flex">
+                            <input type="hidden" name="residencyId" value={r.id} />
+                            <input type="hidden" name="modo" value="iniciar_ahora" />
+                            <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                            <button
+                              type="submit"
+                              className="px-2.5 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              Empezar a cobrar
+                            </button>
+                          </form>
+                        )}
+                        {r.planStatus === 'TRIAL' && (
+                          <form action={extenderPruebaResidencia} className="inline-flex items-center gap-1">
+                            <input type="hidden" name="residencyId" value={r.id} />
+                            <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                            <input
+                              name="dias"
+                              type="number"
+                              min={1}
+                              max={365}
+                              defaultValue={7}
+                              title="Días de prueba a agregar"
+                              className="w-12 px-1.5 py-1 border rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                            />
+                            <button
+                              type="submit"
+                              className="px-2 py-1 rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              +d prueba
+                            </button>
+                          </form>
+                        )}
                         {!esIndividual && (
                           <form action={extenderSuscripcion} className="inline-flex">
                             <input type="hidden" name="residencyId" value={r.id} />

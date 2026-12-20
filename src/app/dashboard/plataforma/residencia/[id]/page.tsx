@@ -17,6 +17,8 @@ import {
   actualizarTarifaGrupalDinamica,
   aplicarVigenciaATodosUsuarios,
   cambiarModalidadCobroResidencia,
+  extenderPruebaResidencia,
+  iniciarCobroResidencia,
   togglePermisoImportadorFormAction,
 } from '../../actions'
 import { usuarioEnListaImportador } from '@/lib/importer-permissions'
@@ -30,7 +32,11 @@ import {
   esResidenciaModeloDemo,
   extraerMetaModeloDemo,
 } from '@/lib/modelo-demo-bootstrap'
-import { extraerPlanModalidad, valorSelectorInterfaz } from '@/lib/especialidad-clinica'
+import {
+  extraerAutoBillAfterTrial,
+  extraerPlanModalidad,
+  valorSelectorInterfaz,
+} from '@/lib/especialidad-clinica'
 
 const INTERFACES_DISPONIBLES = [
   {
@@ -393,6 +399,116 @@ export default async function ControlResidenciaSuperAdminPage({
             </button>
           </form>
         </div>
+
+        {/* CONTROL DE PERÍODO DE PRUEBA (15 DÍAS) Y COBRO AUTOMÁTICO */}
+        {(() => {
+          const enPruebaRes = residency.planStatus === 'TRIAL'
+          const autoCobro = extraerAutoBillAfterTrial(residency.surgicalStatsExtra)
+          const diasRestPrueba = residency.subscriptionEndsAt
+            ? Math.ceil((residency.subscriptionEndsAt.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24))
+            : null
+          return (
+            <div className="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/70 dark:bg-sky-950/30 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+                  Prueba gratis (15 días) y cobro automático
+                </p>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                  {enPruebaRes
+                    ? diasRestPrueba !== null && diasRestPrueba > 0
+                      ? `En período de prueba · ${diasRestPrueba} día(s) restante(s)`
+                      : 'Período de prueba finalizado o sin fecha límite'
+                    : 'Plan fuera de período de prueba'}
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                  {residency.subscriptionEndsAt
+                    ? `Vigencia actual hasta: ${fmtFecha(residency.subscriptionEndsAt)}. `
+                    : 'Sin fecha de vencimiento configurada. '}
+                  {autoCobro
+                    ? 'Al terminar la prueba comenzará el cobro automático (5 días de gracia y luego solo lectura).'
+                    : 'Puedes activar el cobro automático tras la prueba, sumar más días de prueba o empezar a cobrar hoy.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <form action={extenderPruebaResidencia} className="inline-flex items-center gap-1.5">
+                  <input type="hidden" name="residencyId" value={residency.id} />
+                  <input
+                    type="hidden"
+                    name="redirectTo"
+                    value={`/dashboard/plataforma/residencia/${residency.id}`}
+                  />
+                  <input
+                    name="dias"
+                    type="number"
+                    min={1}
+                    max={365}
+                    defaultValue={15}
+                    className="w-16 px-2.5 py-2 rounded-lg border border-sky-300 dark:border-sky-700 bg-white dark:bg-slate-900 text-xs font-bold tabular-nums"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    + Agregar días de prueba
+                  </button>
+                </form>
+
+                {!enPruebaRes && (
+                  <form action={iniciarCobroResidencia}>
+                    <input type="hidden" name="residencyId" value={residency.id} />
+                    <input type="hidden" name="modo" value="iniciar_prueba_15" />
+                    <input
+                      type="hidden"
+                      name="redirectTo"
+                      value={`/dashboard/plataforma/residencia/${residency.id}`}
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-2 rounded-lg border border-sky-300 bg-white hover:bg-sky-100 text-sky-900 text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      Iniciar prueba 15d
+                    </button>
+                  </form>
+                )}
+
+                {enPruebaRes && !autoCobro && (
+                  <form action={iniciarCobroResidencia}>
+                    <input type="hidden" name="residencyId" value={residency.id} />
+                    <input type="hidden" name="modo" value="auto_tras_prueba" />
+                    <input
+                      type="hidden"
+                      name="redirectTo"
+                      value={`/dashboard/plataforma/residencia/${residency.id}`}
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      Cobro automático al finalizar
+                    </button>
+                  </form>
+                )}
+
+                <form action={iniciarCobroResidencia}>
+                  <input type="hidden" name="residencyId" value={residency.id} />
+                  <input type="hidden" name="modo" value="iniciar_ahora" />
+                  <input
+                    type="hidden"
+                    name="redirectTo"
+                    value={`/dashboard/plataforma/residencia/${residency.id}`}
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    Empezar a cobrar ahora
+                  </button>
+                </form>
+              </div>
+            </div>
+          )
+        })()}
 
         {/* CONFIGURACIÓN DE INTERFAZ Y TARIFAS BASE DE ESTA RESIDENCIA */}
         <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-4">

@@ -11,6 +11,7 @@ import {
   estaPayPalConfigurado,
 } from '@/lib/paypal'
 import { registrarAceptacionLegal } from '@/lib/legal'
+import { esModoPersonalUnico, obtenerTarifaPlanUnico } from '@/lib/especialidad-clinica'
 
 export async function POST(req: NextRequest) {
   try {
@@ -25,9 +26,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const esIndividual = ctx.residency.billingMode === 'INDIVIDUAL'
+    const esPlanUnico = esModoPersonalUnico(ctx.residency)
+    const esIndividual = ctx.residency.billingMode === 'INDIVIDUAL' && !esPlanUnico
 
-    if (!esIndividual && ctx.user.role !== 'ADMIN' && ctx.user.role !== 'SUPERADMIN') {
+    if (!esIndividual && !esPlanUnico && ctx.user.role !== 'ADMIN' && ctx.user.role !== 'SUPERADMIN') {
       return NextResponse.json(
         { error: 'Solo el administrador de la residencia puede activar la suscripción grupal.' },
         { status: 403 }
@@ -56,12 +58,14 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const tarifaMensual = esIndividual
-      ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
-      : calcularTarifaGrupalResidencia(
-          ctx.residency,
-          await contarUsuariosActivosResidencia(ctx.residency.id)
-        ).totalUsd
+    const tarifaMensual = esPlanUnico
+      ? obtenerTarifaPlanUnico(ctx.residency)
+      : esIndividual
+        ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
+        : calcularTarifaGrupalResidencia(
+            ctx.residency,
+            await contarUsuariosActivosResidencia(ctx.residency.id)
+          ).totalUsd
 
     if (tarifaMensual <= 0) {
       return NextResponse.json(

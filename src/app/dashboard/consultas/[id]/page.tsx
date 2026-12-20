@@ -36,6 +36,7 @@ import {
 } from '@/lib/psiquiatria-sedes'
 import { SelectorSedePsiquiatria } from '@/components/SelectorSedePsiquiatria'
 import { ExpedienteRapidoHeader } from '@/components/ExpedienteRapidoHeader'
+import { ResumenVisitaAnterior } from '@/components/ResumenVisitaAnterior'
 import {
   esModoPersonalUnico,
   resolverClaveTemaInterfaz,
@@ -597,7 +598,10 @@ export default async function ConsultaDetallePage({
           <p className="mt-3 text-sm font-bold text-slate-900">
             Paciente: {consulta.patient.firstName} {consulta.patient.lastName} ({consulta.patient.age ?? '—'} años · {consulta.patient.sex})
           </p>
-          {!esEstiloUnico && consulta.doctorName && (
+          {!esEstiloUnico &&
+            especialidad !== 'NEUROLOGIA' &&
+            especialidad !== 'COSMIATRIA' &&
+            consulta.doctorName && (
             <p className="text-xs text-slate-700">
               Médico tratante: {consulta.doctorName}
               {consulta.doctor?.role ? ` (${etiquetaRolClinico(String(consulta.doctor.role))})` : ''}
@@ -650,7 +654,7 @@ export default async function ConsultaDetallePage({
 
         <ConsultaRetraibleProvider>
           {esEstiloUnico && (
-            <BotonesRetraerExpandirTodo esExpedienteAnterior={esExpedienteAnterior} />
+            <BotonesRetraerExpandirTodo esExpedienteAnterior={false} />
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -662,7 +666,7 @@ export default async function ConsultaDetallePage({
                 puedeEditarFechaRegistro={puedeEditarNotas}
                 ocultarAutoria={esEstiloUnico}
                 retraible={esEstiloUnico}
-                abiertoPorDefecto={!esExpedienteAnterior}
+                abiertoPorDefecto={true}
                 esNeurologia={especialidad === 'NEUROLOGIA'}
                 esCosmiatria={especialidad === 'COSMIATRIA'}
                 neurologiaMeta={
@@ -701,7 +705,7 @@ export default async function ConsultaDetallePage({
                 <AlergiasConsultaCard
                   consultationId={consulta.id}
                   retraible={esEstiloUnico}
-                  abiertoPorDefecto={!esExpedienteAnterior}
+                  abiertoPorDefecto={true}
                 />
               )}
 
@@ -710,7 +714,7 @@ export default async function ConsultaDetallePage({
                 inicial={antecedentesInicial}
                 puedeEditar={puedeEditar}
                 ocultarAutoria={esEstiloUnico}
-                abiertoPorDefecto={false}
+                abiertoPorDefecto={esExpedienteAnterior || viendoIngresoAnterior}
                 esPsiquiatria={esPsiquiatria}
                 esConsultaUnico={esConsultaUnico}
                 esNeurologia={especialidad === 'NEUROLOGIA'}
@@ -718,7 +722,20 @@ export default async function ConsultaDetallePage({
             </div>
 
             {/* COLUMNA DERECHA: FORMULARIO CLÍNICO PRINCIPAL */}
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-2 space-y-5">
+              {!viendoIngresoAnterior && consultasDelPaciente.length > 0 && (
+                <ResumenVisitaAnterior
+                  visitasAnteriores={consultasDelPaciente}
+                  actualParaRetorno={actualParaRetorno}
+                  especialidad={especialidad}
+                  ocultarAutoria={
+                    esEstiloUnico ||
+                    especialidad === 'NEUROLOGIA' ||
+                    especialidad === 'COSMIATRIA'
+                  }
+                />
+              )}
+
               <FormularioConsultaClinica
                 puedeEditar={puedeEditarNotas}
                 puedeCambiarTipo={
@@ -737,7 +754,7 @@ export default async function ConsultaDetallePage({
                 esPsiquiatria={esPsiquiatria}
                 esPersonalUnico={esPersonalUnico}
                 especialidad={especialidad}
-                retraerTodoPorDefecto={esExpedienteAnterior}
+                retraerTodoPorDefecto={false}
                 paciente={{
                   age: consulta.patient.age,
                   sex: consulta.patient.sex,

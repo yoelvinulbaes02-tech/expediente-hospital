@@ -128,6 +128,26 @@ export function etiquetaPlanModalidad(mode: PlanModalidad): string {
   return 'Grupal'
 }
 
+export const TARIFA_PLAN_UNICO_DEFAULT_USD = 15
+
+export function obtenerTarifaPlanUnico(residency?: {
+  monthlyPriceUsd?: number | null
+  individualPriceUsd?: number | null
+} | null): number {
+  const mensual = Number(residency?.monthlyPriceUsd ?? 0)
+  if (Number.isFinite(mensual) && mensual > 0) return mensual
+  const individual = Number(residency?.individualPriceUsd ?? 0)
+  if (Number.isFinite(individual) && individual > 0) return individual
+  return TARIFA_PLAN_UNICO_DEFAULT_USD
+}
+
+export function extraerAutoBillAfterTrial(surgicalStatsExtra: unknown): boolean {
+  if (!surgicalStatsExtra || typeof surgicalStatsExtra !== 'object' || Array.isArray(surgicalStatsExtra)) {
+    return false
+  }
+  return Boolean((surgicalStatsExtra as Record<string, unknown>).autoBillAfterTrial)
+}
+
 export function billingModeBaseDesdePlanModalidad(
   mode: PlanModalidad
 ): 'RESIDENCY' | 'INDIVIDUAL' {
