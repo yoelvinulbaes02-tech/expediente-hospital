@@ -31,6 +31,13 @@ type Props = {
   ocultarAutoria?: boolean
   retraible?: boolean
   abiertoPorDefecto?: boolean
+  esNeurologia?: boolean
+  neurologiaMeta?: {
+    numeroAutorizacion: string
+    dominancia: string
+    ocupacion: string
+    nacionalidad: string
+  }
 }
 
 export function DatosPacienteConsultaCard({
@@ -42,6 +49,8 @@ export function DatosPacienteConsultaCard({
   ocultarAutoria = false,
   retraible = false,
   abiertoPorDefecto = true,
+  esNeurologia = false,
+  neurologiaMeta,
 }: Props) {
   const router = useRouter()
   const { abierto, toggle, abrir } = useSeccionRetraible(abiertoPorDefecto)
@@ -58,6 +67,12 @@ export function DatosPacienteConsultaCard({
   const [phone, setPhone] = useState(paciente.phone ?? '')
   const [cedula, setCedula] = useState(paciente.cedula ?? '')
   const [bloodType, setBloodType] = useState(paciente.bloodType ?? '')
+  const [numeroAutorizacion, setNumeroAutorizacion] = useState(
+    neurologiaMeta?.numeroAutorizacion ?? ''
+  )
+  const [dominancia, setDominancia] = useState(neurologiaMeta?.dominancia ?? '')
+  const [ocupacion, setOcupacion] = useState(neurologiaMeta?.ocupacion ?? '')
+  const [nacionalidad, setNacionalidad] = useState(neurologiaMeta?.nacionalidad ?? '')
   const [consultationDate, setConsultationDate] = useState(registro.consultationDateLocal)
 
   const handleCancelar = () => {
@@ -69,6 +84,10 @@ export function DatosPacienteConsultaCard({
     setPhone(paciente.phone ?? '')
     setCedula(paciente.cedula ?? '')
     setBloodType(paciente.bloodType ?? '')
+    setNumeroAutorizacion(neurologiaMeta?.numeroAutorizacion ?? '')
+    setDominancia(neurologiaMeta?.dominancia ?? '')
+    setOcupacion(neurologiaMeta?.ocupacion ?? '')
+    setNacionalidad(neurologiaMeta?.nacionalidad ?? '')
     setConsultationDate(registro.consultationDateLocal)
     setFeedback(null)
     setEditando(false)
@@ -90,7 +109,15 @@ export function DatosPacienteConsultaCard({
       fd.set('sex', sex)
       fd.set('phone', phone)
       fd.set('cedula', cedula)
-      fd.set('bloodType', bloodType)
+      if (!esNeurologia) {
+        fd.set('bloodType', bloodType)
+      } else {
+        fd.set('actualizarNeuroMeta', '1')
+        fd.set('numeroAutorizacion', numeroAutorizacion)
+        fd.set('dominancia', dominancia)
+        fd.set('ocupacion', ocupacion)
+        fd.set('nacionalidad', nacionalidad)
+      }
       if (puedeEditarFechaRegistro) {
         fd.set('consultationDate', consultationDate)
       }
@@ -154,6 +181,10 @@ export function DatosPacienteConsultaCard({
                 setPhone(paciente.phone ?? '')
                 setCedula(paciente.cedula ?? '')
                 setBloodType(paciente.bloodType ?? '')
+                setNumeroAutorizacion(neurologiaMeta?.numeroAutorizacion ?? '')
+                setDominancia(neurologiaMeta?.dominancia ?? '')
+                setOcupacion(neurologiaMeta?.ocupacion ?? '')
+                setNacionalidad(neurologiaMeta?.nacionalidad ?? '')
                 setConsultationDate(registro.consultationDateLocal)
                 setFeedback(null)
                 setEditando(true)
@@ -233,17 +264,31 @@ export function DatosPacienteConsultaCard({
                 className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Grupo Sanguíneo
-              </label>
-              <input
-                value={bloodType}
-                onChange={(e) => setBloodType(e.target.value)}
-                placeholder="Ej. O+"
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
+            {esNeurologia ? (
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                  No. Autorización
+                </label>
+                <input
+                  value={numeroAutorizacion}
+                  onChange={(e) => setNumeroAutorizacion(e.target.value)}
+                  placeholder="Ej. AUT-12345"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                />
+              </div>
+            ) : (
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                  Grupo Sanguíneo
+                </label>
+                <input
+                  value={bloodType}
+                  onChange={(e) => setBloodType(e.target.value)}
+                  placeholder="Ej. O+"
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -301,6 +346,52 @@ export function DatosPacienteConsultaCard({
             </div>
           </div>
 
+          {esNeurologia && (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Dominancia
+                  </label>
+                  <input
+                    list="dominancia-neuro-opciones"
+                    value={dominancia}
+                    onChange={(e) => setDominancia(e.target.value)}
+                    placeholder="diestra."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                  <datalist id="dominancia-neuro-opciones">
+                    <option value="diestra." />
+                    <option value="zurda." />
+                    <option value="ambidiestra." />
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Nacionalidad
+                  </label>
+                  <input
+                    value={nacionalidad}
+                    onChange={(e) => setNacionalidad(e.target.value)}
+                    placeholder="dominicana."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                  Ocupación
+                </label>
+                <input
+                  value={ocupacion}
+                  onChange={(e) => setOcupacion(e.target.value)}
+                  placeholder="Ej. Docente, comerciante..."
+                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+            </>
+          )}
+
           {puedeEditarFechaRegistro && (
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
@@ -342,22 +433,42 @@ export function DatosPacienteConsultaCard({
           <p className="tabular-nums">
             <strong>Cédula:</strong> {paciente.cedula || 'No registrada'}
           </p>
-          <p>
-            <strong>Grupo Sanguíneo:</strong> {paciente.bloodType || 'Pendiente'}
-          </p>
+          {esNeurologia ? (
+            <>
+              <p className="tabular-nums">
+                <strong>No. Autorización:</strong>{' '}
+                {neurologiaMeta?.numeroAutorizacion || 'No registrado'}
+              </p>
+              <p>
+                <strong>Dominancia:</strong> {neurologiaMeta?.dominancia || 'No registrada'}
+              </p>
+              <p>
+                <strong>Ocupación:</strong> {neurologiaMeta?.ocupacion || 'No registrada'}
+              </p>
+              <p>
+                <strong>Nacionalidad:</strong> {neurologiaMeta?.nacionalidad || 'No registrada'}
+              </p>
+            </>
+          ) : (
+            <p>
+              <strong>Grupo Sanguíneo:</strong> {paciente.bloodType || 'Pendiente'}
+            </p>
+          )}
           <p className="tabular-nums">
             <strong>Fecha y hora:</strong> {registro.consultationDateLabel}
           </p>
-          {!ocultarAutoria && (
+          {!ocultarAutoria && !esNeurologia && (
             <p>
               <strong>Médico / Firma:</strong>{' '}
               {registro.doctorName || 'Por asignar'}
               {registro.doctorRole ? ` (${etiquetaRolClinico(registro.doctorRole)})` : ''}
             </p>
           )}
-          <p>
-            <strong>Estado:</strong> {registro.estadoLabel}
-          </p>
+          {!esNeurologia && (
+            <p>
+              <strong>Estado:</strong> {registro.estadoLabel}
+            </p>
+          )}
         </div>
       )}
         </div>

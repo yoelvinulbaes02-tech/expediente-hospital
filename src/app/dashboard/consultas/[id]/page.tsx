@@ -313,6 +313,8 @@ export default async function ConsultaDetallePage({
     family: familyParsed.family,
     psychiatricPast: familyParsed.psychiatricPast,
     psychiatricFamily: familyParsed.psychiatricFamily,
+    transfusions: familyParsed.transfusions,
+    traumatic: familyParsed.traumatic,
     habits: mh?.habits ?? '',
     authorName:
       (typeof mhLogData?.authorName === 'string' && mhLogData.authorName) ||
@@ -628,6 +630,17 @@ export default async function ConsultaDetallePage({
                 ocultarAutoria={esPsiquiatria}
                 retraible={esPsiquiatria}
                 abiertoPorDefecto={!esExpedienteAnterior}
+                esNeurologia={especialidad === 'NEUROLOGIA'}
+                neurologiaMeta={
+                  especialidad === 'NEUROLOGIA'
+                    ? {
+                        numeroAutorizacion: parsedLabsImagenes.neurologia.numeroAutorizacion,
+                        dominancia: parsedLabsImagenes.neurologia.dominancia,
+                        ocupacion: parsedLabsImagenes.neurologia.ocupacion,
+                        nacionalidad: parsedLabsImagenes.neurologia.nacionalidad,
+                      }
+                    : undefined
+                }
                 paciente={{
                   firstName: consulta.patient.firstName,
                   lastName: consulta.patient.lastName,
@@ -665,6 +678,7 @@ export default async function ConsultaDetallePage({
                 ocultarAutoria={esPsiquiatria}
                 abiertoPorDefecto={false}
                 esPsiquiatria={esPsiquiatria}
+                esNeurologia={especialidad === 'NEUROLOGIA'}
               />
             </div>
 
@@ -731,7 +745,7 @@ export default async function ConsultaDetallePage({
                 neurologia: parsedLabsImagenes.neurologia,
                 historiaPsiquiatricaAnterior: parsedLabsImagenes.historiaPsiquiatricaAnterior,
                 nextAppointment: consulta.nextAppointment
-                  ? esPsiquiatria
+                  ? esPsiquiatria || especialidad === 'NEUROLOGIA'
                     ? fmtFechaLocalInput(consulta.nextAppointment)
                     : fmtFechaLocalInput(consulta.nextAppointment).slice(0, 10)
                   : null,

@@ -23,8 +23,6 @@ import {
   type MapaMetaSecciones,
   type SeccionAutorMeta,
   type SeccionConsultaKey,
-  NEUROLOGIA_TEMPLATE_DEFAULTS,
-  construirTextoPlantillaNeurologia,
   etiquetaRolClinico,
   imagenesVacias,
   labsVacios,
@@ -372,7 +370,6 @@ export function FormularioConsultaClinica({
     notas: false,
     proximaCita: false,
   })
-  const [copiadoPlantillaNeuro, setCopiadoPlantillaNeuro] = useState(false)
 
   const [estadoGuardado, setEstadoGuardado] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [ultimaHoraGuardado, setUltimaHoraGuardado] = useState<string | null>(null)
@@ -604,53 +601,36 @@ export function FormularioConsultaClinica({
     programarAutosave(700)
   }
 
-  const rellenarDefaultsNeurologia = () => {
-    if (!camposActualesEditables) return
-    dirtyRef.current = true
-    setFeedback({
-      tipo: 'ok',
-      texto: 'Se rellenaron los valores por defecto de la plantilla neurológica.',
-    })
+  const neuroNumAut = consulta.neurologia?.numeroAutorizacion ?? ''
+  const neuroDom = consulta.neurologia?.dominancia ?? ''
+  const neuroOcup = consulta.neurologia?.ocupacion ?? ''
+  const neuroNac = consulta.neurologia?.nacionalidad ?? ''
+
+  useEffect(() => {
+    if (!esNeurologia) return
     setForm((prev) => {
+      if (
+        prev.neurologia.numeroAutorizacion === neuroNumAut &&
+        prev.neurologia.dominancia === neuroDom &&
+        prev.neurologia.ocupacion === neuroOcup &&
+        prev.neurologia.nacionalidad === neuroNac
+      ) {
+        return prev
+      }
       const next = {
         ...prev,
         neurologia: {
-          ...NEUROLOGIA_TEMPLATE_DEFAULTS,
-          numeroAutorizacion: prev.neurologia.numeroAutorizacion,
-          ocupacion: prev.neurologia.ocupacion,
+          ...prev.neurologia,
+          numeroAutorizacion: neuroNumAut,
+          dominancia: neuroDom,
+          ocupacion: neuroOcup,
+          nacionalidad: neuroNac,
         },
-        physicalExam: prev.physicalExam.trim() ? prev.physicalExam : 'fisiologico.',
       }
       formRef.current = next
       return next
     })
-    programarAutosave(120)
-  }
-
-  const copiarPlantillaNeurologia = async () => {
-    const texto = construirTextoPlantillaNeurologia({
-      nombre: paciente?.fullName || cabeceraReceta?.paciente || '',
-      edad: paciente?.age ?? null,
-      cedula: paciente?.cedula ?? null,
-      fecha: paciente?.fechaLabel || cabeceraReceta?.fecha || '',
-      neurologia: formRef.current.neurologia,
-      hea: formRef.current.historyIllness,
-      examenNeurologico: formRef.current.physicalExam,
-      dx: formRef.current.diagnosis,
-      plan: formRef.current.treatmentPlan,
-    })
-    try {
-      await navigator.clipboard.writeText(texto)
-      setCopiadoPlantillaNeuro(true)
-      setFeedback({ tipo: 'ok', texto: 'Plantilla neurológica copiada al portapapeles.' })
-      setTimeout(() => setCopiadoPlantillaNeuro(false), 2500)
-    } catch {
-      setFeedback({
-        tipo: 'error',
-        texto: 'No se pudo copiar automáticamente; verifica los permisos del navegador.',
-      })
-    }
-  }
+  }, [esNeurologia, neuroNumAut, neuroDom, neuroOcup, neuroNac])
 
   const toggleSeccion = async (sec: SeccionConsultaKey | 'proximaCita') => {
     if (!camposActualesEditables) return
@@ -1095,7 +1075,11 @@ export function FormularioConsultaClinica({
                   </select>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div
+                  className={`grid grid-cols-1 ${
+                    esNeurologia ? 'md:grid-cols-2' : 'md:grid-cols-3'
+                  } gap-4`}
+                >
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       Tipo de Consulta
@@ -1132,18 +1116,20 @@ export function FormularioConsultaClinica({
                       <option value="Urgencia ambulatoria">Urgencia ambulatoria</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      Próxima Cita (Opcional)
-                    </label>
-                    <input
-                      type="date"
-                      value={form.nextAppointment}
-                      onChange={(e) => actualizarCampo('nextAppointment', e.target.value)}
-                      onBlur={() => void ejecutarAutosave(false)}
-                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                    />
-                  </div>
+                  {!esNeurologia && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
+                        Próxima Cita (Opcional)
+                      </label>
+                      <input
+                        type="date"
+                        value={form.nextAppointment}
+                        onChange={(e) => actualizarCampo('nextAppointment', e.target.value)}
+                        onBlur={() => void ejecutarAutosave(false)}
+                        className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1191,7 +1177,7 @@ export function FormularioConsultaClinica({
                 <span>
                   Visita: <strong className="text-slate-800 dark:text-slate-200">{form.visitType}</strong>
                 </span>
-                {!esPsiquiatria && form.nextAppointment && (
+                {!esPsiquiatria && !esNeurologia && form.nextAppointment && (
                   <span>
                     Próxima cita:{' '}
                     <strong className="text-slate-800 dark:text-slate-200 tabular-nums">
@@ -1204,252 +1190,6 @@ export function FormularioConsultaClinica({
             </div>
           )}
         </AcapiteClinico>
-
-        {/* PLANTILLA NEUROLÓGICA COMPLETA (EXCLUSIVO NEUROLOGÍA) */}
-        {esNeurologia && (
-          <AcapiteClinico
-            titulo="Ficha Neurológica (Identificación, Dominancia, Antecedentes y Revisión por Sistemas)"
-            meta={metaSecciones.neurologia}
-            abiertoPorDefecto={!retraerTodoPorDefecto}
-            puedeEditar={camposActualesEditables}
-            editando={editandoSeccion.neurologia}
-            onToggleEditar={() => void toggleSeccion('neurologia')}
-            bloqueadoPorAutoria={bloqueadoPorAutoria}
-            autorNotas={autorNotas}
-            badgeExtra={
-              form.neurologia.numeroAutorizacion ? (
-                <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700 text-[10px] font-bold text-indigo-800 dark:text-indigo-200 tabular-nums">
-                  Aut. {form.neurologia.numeroAutorizacion}
-                </span>
-              ) : null
-            }
-          >
-            <div className="space-y-4">
-              {/* Acciones rápidas de la plantilla */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-700/70 print:hidden">
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Incluye identificación, dominancia, ocupación, nacionalidad, 8 antecedentes y revisión por sistemas.
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {camposActualesEditables && (
-                    <button
-                      type="button"
-                      onClick={rellenarDefaultsNeurologia}
-                      className="px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-bold cursor-pointer"
-                    >
-                      Rellenar negados / defaults
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void copiarPlantillaNeurologia()}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
-                  >
-                    <ClipboardCopy className="w-3.5 h-3.5" />
-                    <span>{copiadoPlantillaNeuro ? '✓ Plantilla copiada' : 'Copiar plantilla completa'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Bloque de Identificación (Sincronizado con el expediente) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
-                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Nombre</span>
-                  <strong className="text-slate-900 dark:text-white">
-                    {paciente?.fullName || cabeceraReceta?.paciente || '—'}
-                  </strong>
-                </div>
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
-                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Edad</span>
-                  <strong className="text-slate-900 dark:text-white tabular-nums">
-                    {paciente?.age !== null && paciente?.age !== undefined ? `${paciente.age} A.` : '—'}
-                  </strong>
-                </div>
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
-                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Cedula</span>
-                  <strong className="text-slate-900 dark:text-white tabular-nums">
-                    {paciente?.cedula || '—'}
-                  </strong>
-                </div>
-                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
-                  <span className="block text-[10px] font-semibold text-slate-500 uppercase">Fecha</span>
-                  <strong className="text-slate-900 dark:text-white tabular-nums">
-                    {paciente?.fechaLabel || cabeceraReceta?.fecha || '—'}
-                  </strong>
-                </div>
-              </div>
-
-              {editandoSeccion.neurologia && camposActualesEditables ? (
-                <div className="space-y-4">
-                  {/* Datos complementarios */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                        No. Autorización
-                      </label>
-                      <input
-                        value={form.neurologia.numeroAutorizacion}
-                        onChange={(e) => actualizarNeurologia('numeroAutorizacion', e.target.value)}
-                        onBlur={() => void ejecutarAutosave(false)}
-                        placeholder="Ej. 000000000"
-                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                        Dominancia
-                      </label>
-                      <input
-                        list="neuro-dominancia-opts"
-                        value={form.neurologia.dominancia}
-                        onChange={(e) => actualizarNeurologia('dominancia', e.target.value)}
-                        onBlur={() => void ejecutarAutosave(false)}
-                        placeholder="diestra."
-                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                      />
-                      <datalist id="neuro-dominancia-opts">
-                        <option value="diestra." />
-                        <option value="zurda." />
-                        <option value="ambidiestra." />
-                      </datalist>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                        Ocupación
-                      </label>
-                      <input
-                        value={form.neurologia.ocupacion}
-                        onChange={(e) => actualizarNeurologia('ocupacion', e.target.value)}
-                        onBlur={() => void ejecutarAutosave(false)}
-                        placeholder="Ocupación del paciente..."
-                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-200 mb-1">
-                        Nacionalidad
-                      </label>
-                      <input
-                        value={form.neurologia.nacionalidad}
-                        onChange={(e) => actualizarNeurologia('nacionalidad', e.target.value)}
-                        onBlur={() => void ejecutarAutosave(false)}
-                        placeholder="dominicana."
-                        className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Antecedentes (8 campos de la plantilla) */}
-                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 mb-2">
-                      Antecedentes Neurológicos y Generales
-                    </p>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {(
-                        [
-                          ['antecedentesPP', 'Antecedentes PP'],
-                          ['antecedentesMedicamentosos', 'Antecedentes Medicamentosos'],
-                          ['antecedentesFamiliares', 'Antecedentes Familiares'],
-                          ['antecedentesQx', 'Antecedentes Qx'],
-                          ['alergias', 'Alergias'],
-                          ['transfusiones', 'Transfusiones'],
-                          ['antecedentesTraumaticos', 'Antecedentes Traumaticos'],
-                          ['toxicos', 'Toxicos'],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <div key={key}>
-                          <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                            {label}
-                          </label>
-                          <input
-                            value={form.neurologia[key]}
-                            onChange={(e) => actualizarNeurologia(key, e.target.value)}
-                            onBlur={() => void ejecutarAutosave(false)}
-                            placeholder="negados."
-                            className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Revisión por sistemas */}
-                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-indigo-800 dark:text-indigo-300 mb-1">
-                      Revisión por sistemas
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={form.neurologia.revisionPorSistemas}
-                      onChange={(e) => actualizarNeurologia('revisionPorSistemas', e.target.value)}
-                      onBlur={() => void ejecutarAutosave(false)}
-                      placeholder="Negados."
-                      className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3 text-xs">
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">No. Autorización</span>
-                      <strong className="text-slate-900 dark:text-white tabular-nums">
-                        {form.neurologia.numeroAutorizacion || '—'}
-                      </strong>
-                    </div>
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Dominancia</span>
-                      <strong className="text-slate-900 dark:text-white">
-                        {form.neurologia.dominancia || '—'}
-                      </strong>
-                    </div>
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Ocupación</span>
-                      <strong className="text-slate-900 dark:text-white">
-                        {form.neurologia.ocupacion || '—'}
-                      </strong>
-                    </div>
-                    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
-                      <span className="block text-[10px] text-slate-500">Nacionalidad</span>
-                      <strong className="text-slate-900 dark:text-white">
-                        {form.neurologia.nacionalidad || '—'}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-3">
-                    {(
-                      [
-                        ['Antecedentes PP', form.neurologia.antecedentesPP],
-                        ['Antecedentes Medicamentosos', form.neurologia.antecedentesMedicamentosos],
-                        ['Antecedentes Familiares', form.neurologia.antecedentesFamiliares],
-                        ['Antecedentes Qx', form.neurologia.antecedentesQx],
-                        ['Alergias', form.neurologia.alergias],
-                        ['Transfusiones', form.neurologia.transfusiones],
-                        ['Antecedentes Traumaticos', form.neurologia.antecedentesTraumaticos],
-                        ['Toxicos', form.neurologia.toxicos],
-                      ] as const
-                    ).map(([label, value]) => (
-                      <p key={label} className="text-slate-700 dark:text-slate-200">
-                        <strong className="text-slate-900 dark:text-white">{label}:</strong>{' '}
-                        <span>{value || '—'}</span>
-                      </p>
-                    ))}
-                  </div>
-
-                  <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
-                    <span className="block text-[10px] font-bold uppercase text-indigo-800 dark:text-indigo-300">
-                      Revisión por sistemas
-                    </span>
-                    <p className="text-slate-800 dark:text-slate-100 whitespace-pre-wrap mt-0.5">
-                      {form.neurologia.revisionPorSistemas || 'Negados.'}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </AcapiteClinico>
-        )}
 
         {/* 2. DATOS ANTROPOMÉTRICOS / MEDIDAS Y BIOMETRÍA */}
         <AcapiteClinico
@@ -1543,6 +1283,103 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
+        {/* SIGNOS VITALES (EN NEUROLOGÍA VA JUNTO A ANTROPOMETRÍA PARA MANTENER EL ORDEN CLÍNICO SOLICITADO) */}
+        {esNeurologia && (
+          <AcapiteClinico
+            titulo="Signos Vitales"
+            meta={metaSecciones.signos}
+            puedeEditar={camposActualesEditables}
+            editando={editandoSeccion.signos}
+            onToggleEditar={() => void toggleSeccion('signos')}
+            bloqueadoPorAutoria={bloqueadoPorAutoria}
+            autorNotas={autorNotas}
+          >
+            {editandoSeccion.signos && camposActualesEditables ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Presión Arterial
+                  </label>
+                  <input
+                    value={form.bloodPressure}
+                    onChange={(e) => actualizarCampo('bloodPressure', e.target.value)}
+                    onBlur={() => void ejecutarAutosave(false)}
+                    placeholder="120/80"
+                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    FC (lpm)
+                  </label>
+                  <input
+                    type="number"
+                    value={form.heartRate}
+                    onChange={(e) => actualizarCampo('heartRate', e.target.value)}
+                    onBlur={() => void ejecutarAutosave(false)}
+                    placeholder="76"
+                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Temp (°C)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={form.temperature}
+                    onChange={(e) => actualizarCampo('temperature', e.target.value)}
+                    onBlur={() => void ejecutarAutosave(false)}
+                    placeholder="36.5"
+                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    SpO2 (%)
+                  </label>
+                  <input
+                    type="number"
+                    value={form.oxygenSat}
+                    onChange={(e) => actualizarCampo('oxygenSat', e.target.value)}
+                    onBlur={() => void ejecutarAutosave(false)}
+                    placeholder="98"
+                    className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] text-slate-500">TA</span>
+                  <strong className="text-sm text-slate-900 dark:text-white tabular-nums">
+                    {form.bloodPressure || '—'}
+                  </strong>
+                </div>
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] text-slate-500">FC</span>
+                  <strong className="text-sm text-slate-900 dark:text-white tabular-nums">
+                    {form.heartRate ? `${form.heartRate} lpm` : '—'}
+                  </strong>
+                </div>
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] text-slate-500">Temp</span>
+                  <strong className="text-sm text-slate-900 dark:text-white tabular-nums">
+                    {form.temperature ? `${form.temperature} °C` : '—'}
+                  </strong>
+                </div>
+                <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-2">
+                  <span className="block text-[10px] text-slate-500">SpO2</span>
+                  <strong className="text-sm text-slate-900 dark:text-white tabular-nums">
+                    {form.oxygenSat ? `${form.oxygenSat}%` : '—'}
+                  </strong>
+                </div>
+              </div>
+            )}
+          </AcapiteClinico>
+        )}
+
         {/* 3. ENFERMEDAD ACTUAL / ANAMNESIS */}
         <AcapiteClinico
           titulo={
@@ -1608,6 +1445,48 @@ export function FormularioConsultaClinica({
                 form.historiaPsiquiatricaAnterior,
                 'Sin historia psiquiátrica anterior registrada.'
               )
+            )}
+          </AcapiteClinico>
+        )}
+
+        {/* REVISIÓN POR SISTEMAS (SOLA, EXCLUSIVO NEUROLOGÍA) */}
+        {esNeurologia && (
+          <AcapiteClinico
+            titulo="Revisión por Sistemas"
+            meta={metaSecciones.neurologia}
+            abiertoPorDefecto={!retraerTodoPorDefecto}
+            puedeEditar={camposActualesEditables}
+            editando={editandoSeccion.neurologia}
+            onToggleEditar={() => void toggleSeccion('neurologia')}
+            bloqueadoPorAutoria={bloqueadoPorAutoria}
+            autorNotas={autorNotas}
+          >
+            {editandoSeccion.neurologia && camposActualesEditables ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      actualizarNeurologia('revisionPorSistemas', 'Negados.')
+                      programarAutosave(120)
+                    }}
+                    className="px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-800 dark:text-indigo-200 hover:bg-indigo-100 text-[11px] font-bold cursor-pointer"
+                  >
+                    Rellenar: Negados.
+                  </button>
+                </div>
+                <textarea
+                  rows={4}
+                  autoFocus
+                  value={form.neurologia.revisionPorSistemas}
+                  onChange={(e) => actualizarNeurologia('revisionPorSistemas', e.target.value)}
+                  onBlur={() => void ejecutarAutosave(false)}
+                  placeholder="Negados."
+                  className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                />
+              </div>
+            ) : (
+              renderTextoLectura(form.neurologia.revisionPorSistemas, 'Negados.')
             )}
           </AcapiteClinico>
         )}
@@ -1679,8 +1558,74 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 5. SIGNOS VITALES (DESPUÉS DE EXAMEN FÍSICO / MENTAL · NO APLICA EN MEDICINA ESTÉTICA) */}
-        {!esCosmiatria && (
+        {/* EN NEUROLOGÍA: LABORATORIOS E IMÁGENES VAN INMEDIATAMENTE DESPUÉS DEL EXAMEN NEUROLÓGICO */}
+        {esNeurologia && (
+          <>
+            <AcapiteClinico
+              titulo="Laboratorios"
+              meta={metaSecciones.laboratorio}
+              abiertoPorDefecto={!retraerTodoPorDefecto}
+              puedeEditar={camposActualesEditables}
+              editando={editandoSeccion.laboratorio}
+              onToggleEditar={() => void toggleSeccion('laboratorio')}
+              bloqueadoPorAutoria={bloqueadoPorAutoria}
+              autorNotas={autorNotas}
+              badgeExtra={
+                tieneLaboratoriosConsulta(form.labs) ? (
+                  <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
+                    {reportesLabCount > 0
+                      ? `${reportesLabCount} análisis`
+                      : form.labs.date || 'Registrado'}
+                  </span>
+                ) : null
+              }
+            >
+              <ConsultaLaboratoriosPanel
+                labs={form.labs}
+                esPsiquiatria={false}
+                especialidad={esp}
+                puedeEditar={camposActualesEditables}
+                editandoResumen={editandoSeccion.laboratorio}
+                pacienteAge={paciente?.age ?? null}
+                pacienteSex={paciente?.sex ?? null}
+                onChangeField={actualizarLab}
+                onChangeReports={actualizarLabReports}
+                onBlurField={() => void ejecutarAutosave(false)}
+              />
+            </AcapiteClinico>
+
+            <AcapiteClinico
+              titulo="Imágenes"
+              meta={metaSecciones.imagenes}
+              abiertoPorDefecto={!retraerTodoPorDefecto}
+              puedeEditar={camposActualesEditables}
+              editando={editandoSeccion.imagenes}
+              ocultarBotonEditar
+              bloqueadoPorAutoria={bloqueadoPorAutoria}
+              autorNotas={autorNotas}
+              badgeExtra={
+                tieneImagenesConsulta(form.imaging) ? (
+                  <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold text-indigo-800 dark:text-indigo-300 tabular-nums">
+                    {estudiosImagenCount > 0
+                      ? `${estudiosImagenCount} estudio${estudiosImagenCount === 1 ? '' : 's'}`
+                      : form.imaging.date || 'Registrado'}
+                  </span>
+                ) : null
+              }
+            >
+              <ConsultaEstudiosPanel
+                imaging={form.imaging}
+                esPsiquiatria={false}
+                especialidad={esp}
+                puedeEditar={camposActualesEditables}
+                onChangeStudies={actualizarEstudiosImagen}
+              />
+            </AcapiteClinico>
+          </>
+        )}
+
+        {/* 5. SIGNOS VITALES (DESPUÉS DE EXAMEN FÍSICO / MENTAL · NO APLICA EN MEDICINA ESTÉTICA NI NEUROLOGÍA) */}
+        {!esCosmiatria && !esNeurologia && (
         <AcapiteClinico
           titulo="Signos Vitales"
           meta={esPsiquiatria ? null : metaSecciones.signos}
@@ -1783,7 +1728,7 @@ export function FormularioConsultaClinica({
             esPsiquiatria
               ? 'Diagnóstico Psiquiátrico (DSM-5 / CIE-10)'
               : esNeurologia
-                ? 'Diagnóstico Neurológico / Síndrome (CIE-10)'
+                ? 'Diagnóstico'
                 : esCosmiatria
                   ? 'Diagnóstico Estético / Plan de Protocolo'
                   : 'Diagnóstico / Impresión Clínica'
@@ -1897,7 +1842,8 @@ export function FormularioConsultaClinica({
           </AcapiteClinico>
         )}
 
-        {/* 8. LABORATORIOS */}
+        {/* 8. LABORATORIOS (OTRAS ESPECIALIDADES; EN NEUROLOGÍA VA TRAS EXAMEN NEUROLÓGICO) */}
+        {!esNeurologia && (
         <AcapiteClinico
           titulo="Laboratorios"
           meta={esPsiquiatria ? null : metaSecciones.laboratorio}
@@ -1942,8 +1888,10 @@ export function FormularioConsultaClinica({
             onBlurField={() => void ejecutarAutosave(false)}
           />
         </AcapiteClinico>
+        )}
 
-        {/* 9. ESTUDIOS DE IMÁGENES / COMPLEMENTARIOS */}
+        {/* 9. ESTUDIOS DE IMÁGENES / COMPLEMENTARIOS (OTRAS ESPECIALIDADES; EN NEUROLOGÍA VA TRAS LABORATORIOS) */}
+        {!esNeurologia && (
         <AcapiteClinico
           titulo={
             esPsiquiatria
@@ -1980,10 +1928,17 @@ export function FormularioConsultaClinica({
             onChangeStudies={actualizarEstudiosImagen}
           />
         </AcapiteClinico>
+        )}
 
         {/* 10. NOTAS INTERNAS / OBSERVACIONES */}
         <AcapiteClinico
-          titulo={esPsiquiatria ? 'Notas Clínicas / Observaciones' : 'Notas Internas / Seguimiento'}
+          titulo={
+            esPsiquiatria
+              ? 'Notas Clínicas / Observaciones'
+              : esNeurologia
+                ? 'Notas Internas'
+                : 'Notas Internas / Seguimiento'
+          }
           meta={esPsiquiatria ? null : metaSecciones.notas}
           puedeEditar={camposActualesEditables}
           editando={editandoSeccion.notas}
@@ -2007,8 +1962,8 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* 11. PRÓXIMA CONSULTA SOLA AL FINAL DEL EXPEDIENTE (EXCLUSIVO PSIQUIATRÍA) */}
-        {esPsiquiatria && (
+        {/* 11. PRÓXIMA CONSULTA SOLA AL FINAL DEL EXPEDIENTE (PSIQUIATRÍA Y NEUROLOGÍA) */}
+        {(esPsiquiatria || esNeurologia) && (
           <AcapiteClinico
             titulo="Próxima Consulta"
             abiertoPorDefecto={!retraerTodoPorDefecto}

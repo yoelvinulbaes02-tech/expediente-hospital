@@ -28,6 +28,7 @@ export function AntecedentesConsultasRetraibles({
   ocultarAutoria = false,
   abiertoPorDefecto = false,
   esPsiquiatria = false,
+  esNeurologia = false,
 }: {
   consultationId: string
   inicial: AntecedentesConsultaState
@@ -35,6 +36,7 @@ export function AntecedentesConsultasRetraibles({
   ocultarAutoria?: boolean
   abiertoPorDefecto?: boolean
   esPsiquiatria?: boolean
+  esNeurologia?: boolean
 }) {
   const router = useRouter()
   const { abierto, toggle, abrir } = useSeccionRetraible(abiertoPorDefecto)
@@ -42,6 +44,8 @@ export function AntecedentesConsultasRetraibles({
     ...inicial,
     psychiatricPast: inicial.psychiatricPast ?? '',
     psychiatricFamily: inicial.psychiatricFamily ?? '',
+    transfusions: inicial.transfusions ?? '',
+    traumatic: inicial.traumatic ?? '',
   })
   const [editando, setEditando] = useState(false)
   const [guardando, setGuardando] = useState(false)
@@ -59,7 +63,9 @@ export function AntecedentesConsultasRetraibles({
       datos.family.trim() ||
       datos.habits.trim() ||
       (datos.psychiatricPast ?? '').trim() ||
-      (datos.psychiatricFamily ?? '').trim()
+      (datos.psychiatricFamily ?? '').trim() ||
+      (datos.transfusions ?? '').trim() ||
+      (datos.traumatic ?? '').trim()
   )
 
   const guardarAhora = useCallback(
@@ -83,6 +89,10 @@ export function AntecedentesConsultasRetraibles({
       fd.set('habits', actual.habits)
       fd.set('psychiatricPast', actual.psychiatricPast ?? '')
       fd.set('psychiatricFamily', actual.psychiatricFamily ?? '')
+      if (esNeurologia) {
+        fd.set('transfusions', actual.transfusions ?? '')
+        fd.set('traumatic', actual.traumatic ?? '')
+      }
 
       dirtyRef.current = false
       if (mountedRef.current) {
@@ -118,7 +128,7 @@ export function AntecedentesConsultasRetraibles({
         if (mountedRef.current) setGuardando(false)
       }
     },
-    [consultationId, puedeEditar, router]
+    [consultationId, esNeurologia, puedeEditar, router]
   )
 
   useEffect(() => {
@@ -148,7 +158,9 @@ export function AntecedentesConsultasRetraibles({
       | 'family'
       | 'habits'
       | 'psychiatricPast'
-      | 'psychiatricFamily',
+      | 'psychiatricFamily'
+      | 'transfusions'
+      | 'traumatic',
     valor: string
   ) => {
     dirtyRef.current = true
@@ -354,6 +366,38 @@ export function AntecedentesConsultasRetraibles({
                 className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />
             </div>
+
+            {esNeurologia && (
+              <>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Transfusionales
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={datos.transfusions ?? ''}
+                    onChange={(e) => actualizarCampo('transfusions', e.target.value)}
+                    onBlur={() => void guardarAhora(false)}
+                    placeholder="Ej. negados. / Fecha, tipo de hemoderivado, reacciones..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Traumáticos
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={datos.traumatic ?? ''}
+                    onChange={(e) => actualizarCampo('traumatic', e.target.value)}
+                    onBlur={() => void guardarAhora(false)}
+                    placeholder="Ej. negados. / TCE, fracturas, accidentes previos..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </>
+            )}
           </div>
         ) : tieneDatos ? (
           <div className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
@@ -397,6 +441,26 @@ export function AntecedentesConsultasRetraibles({
               <span className="font-bold text-slate-700 dark:text-slate-300">Hábitos: </span>
               <span className="whitespace-pre-wrap">{datos.habits || 'No referidos'}</span>
             </div>
+            {esNeurologia && (
+              <>
+                <div>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">
+                    Transfusionales:{' '}
+                  </span>
+                  <span className="whitespace-pre-wrap">
+                    {datos.transfusions?.trim() || 'No referidos'}
+                  </span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">
+                    Traumáticos:{' '}
+                  </span>
+                  <span className="whitespace-pre-wrap">
+                    {datos.traumatic?.trim() || 'No referidos'}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
         ) : (
           <p className="text-xs text-slate-400 italic py-1">

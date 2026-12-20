@@ -151,6 +151,7 @@ const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
     'Levetiracetam (niveles séricos)',
     'Lamotrigina (niveles séricos)',
     'Topiramato / Fenobarbital',
+    'Litemia (Niveles de Litio)',
     'Screening de Tóxicos en Orina',
   ],
   'II- LÍQUIDO CEFALORRAQUÍDEO (LCR)': [
@@ -161,35 +162,94 @@ const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
     'VDRL / FTA-ABS en LCR',
     'Citología de LCR',
   ],
-  'III- VITAMINAS, METABÓLICO Y TIROIDEO': [
+  'III- HEMATOLOGÍA, COAGULACIÓN Y VASCULAR': [
+    'Hemograma Completo',
+    'Hematocrito y Hemoglobina',
+    'Recuento de Plaquetas',
+    'Tiempo de Protrombina (TP)',
+    'Tiempo Parcial de Tromboplastina (TPT)',
+    'TP / TPT / INR',
+    'Dímero D',
+    'Tipificación y RH',
+    'Test de Coombs Directo-Indirecto',
+    'Conteo de Reticulocitos',
+    'Eritrosedimentación (VSG)',
+    'Hierro Sérico / Ferritina / Transferrina',
+    'Homocisteína Sérica',
+    'Perfil de Trombofilia (Proteína C, S, Antifosfolípidos)',
+  ],
+  'IV- QUÍMICA SANGUÍNEA, VITAMINAS Y TIROIDEO': [
+    'Química',
+    'Creatinina',
+    'Nitrógeno Ureico (BUN)',
+    'Tasa de Filtración Glomerular (TFG)',
+    'Glicemia en Ayunas',
+    'Hb Glicosilada (HbA1c)',
+    'Electrolitos Séricos (Na, K, Cl)',
+    'Calcio',
+    'Fósforo',
+    'Magnesio',
+    'PTH Intacta (Paratohormona)',
+    'Gasometría Arterial / Venosa',
+    'Ácido Úrico',
+    'Colesterol Total / HDL / LDL',
+    'Triglicéridos',
+    'Transaminasas (AST / ALT)',
+    'Bilirrubina Total y Fraccionada',
+    'Gamma-GT (GGT)',
+    'Fosfatasa Alcalina',
+    'Proteínas Totales y Albúmina',
+    'LDH',
+    'CK Total (Creatina Quinasa)',
     'Vitamina B12',
     'Ácido Fólico',
     'Vitamina D (25-OH)',
     'TSH / T4 Libre',
-    'Perfil Lipídico (Colesterol / LDL / HDL / TG)',
-    'Glicemia en Ayunas / HbA1c',
-    'Electrolitos Séricos (Na, K, Ca, Mg)',
-    'Transaminasas (AST / ALT) y Bilirrubina',
+    'T3 Total / Libre',
+    'Prolactina Sérica',
+    'Cortisol Basal',
     'Amonio Sérico',
     'Ceruloplasmina / Cobre Sérico',
   ],
-  'IV- HEMATOLOGÍA, COAGULACIÓN Y VASCULAR': [
-    'Hemograma Completo',
-    'Recuento de Plaquetas',
-    'TP / TPT / INR',
-    'Dímero D',
-    'Eritrosedimentación (VSG) / PCR',
-    'Homocisteína Sérica',
-    'Perfil de Trombofilia (Proteína C, S, Antifosfolípidos)',
+  'V- UROANÁLISIS': [
+    'Examen de Orina Completo',
+    'Proteína en Orina de 24 Horas',
+    'Relación Albúmina/Creatinina en Orina (RAC)',
+    'Depuración Endógena de Creatinina (DCE)',
+    'Sedimento Urinario',
+    'Gravindex (HCG Orina)',
   ],
-  'V- INMUNOLOGÍA, AUTOINMUNIDAD Y OTROS': [
+  'VI- CULTIVOS Y BACTERIOLOGÍA': [
+    'Urocultivo',
+    'Hemocultivo',
+    'Coprocultivo',
+    'Cultivo de Secreción',
+    'Cultivo de Punta de Catéter',
+    'Baciloscopia (BAAR)',
+    'BK - Orina 24 Horas',
+  ],
+  'VII- PARASITOLOGÍA Y LÍQUIDOS': [
+    'Coprológico',
+    'Investigación Sangre Oculta en Heces',
+    'Citoquímico de Líquido Biológico',
+  ],
+  'VIII- INMUNOLOGÍA, AUTOINMUNIDAD Y SEROLOGÍA': [
+    'HIV I-II',
+    'HBsAg (Hepatitis B)',
+    'HCV (Hepatitis C)',
+    'V.D.R.L.',
+    'Proteína C Reactiva (PCR)',
+    'Factor Reumatoide',
+    'Complemento C3 y C4',
+    'Detección Anticuerpos Antinucleares (ANA)',
+    'Anti D.N.A.',
+    'ANCA (c-ANCA / p-ANCA)',
+    'Anti-PLA2R',
+    'Electroforesis de Proteínas / Cadenas Ligeras',
     'Anticuerpos Anti-NMDA / Encefalitis Autoinmune',
-    'ANA / Anti-dsDNA / ENA',
+    'ENA',
     'Anti-AQP4 / Anti-MOG',
     'Anti-Receptor de Acetilcolina (AChR) / MuSK',
-    'CK Total (Creatina Quinasa)',
-    'HIV I-II / Sífilis (VDRL / RPR)',
-    'HBsAg / HCV',
   ],
 }
 
@@ -257,6 +317,16 @@ const CATALOGO_OTROS_NEUROLOGIA = [
   'Ácido Metilmalónico',
   'Cobre en Orina de 24h',
   'Panel Genético / Cariotipo',
+  'Cistatina C',
+  'Crioglobulinas',
+  'Procalcitonina',
+  'BNP / NT-proBNP',
+  'Troponina I / T',
+  'Beta-2 Microglobulina',
+  'Inmunofijación en Suero / Orina',
+  'EKG / Intervalo QTc',
+  'Tacrolimus / Ciclosporina (Niveles)',
+  'Ácido Micofenólico',
 ]
 
 const CATALOGO_OTROS_COSMIATRIA = [
@@ -294,9 +364,12 @@ const GRUPOS_NEFROLOGIA = [
 const GRUPOS_NEUROLOGIA = [
   { id: 'NEUROFÁRMACOS Y NIVELES SÉRICOS', icono: '💊', titulo: 'Neurofármacos y Niveles Séricos' },
   { id: 'LÍQUIDO CEFALORRAQUÍDEO (LCR)', icono: '🧠', titulo: 'Líquido Cefalorraquídeo (LCR)' },
-  { id: 'VITAMINAS, METABÓLICO Y TIROIDEO', icono: '🧪', titulo: 'Vitaminas, Metabólico y Tiroideo' },
   { id: 'HEMATOLOGÍA, COAGULACIÓN Y VASCULAR', icono: '🩸', titulo: 'Hematología, Coagulación y Vascular' },
-  { id: 'INMUNOLOGÍA, AUTOINMUNIDAD Y OTROS', icono: '🛡️', titulo: 'Inmunología y Autoinmunidad' },
+  { id: 'QUÍMICA SANGUÍNEA, VITAMINAS Y TIROIDEO', icono: '🧪', titulo: 'Química Sanguínea, Vitaminas y Tiroideo' },
+  { id: 'UROANÁLISIS', icono: '🟡', titulo: 'Uroanálisis' },
+  { id: 'CULTIVOS Y BACTERIOLOGÍA', icono: '🧫', titulo: 'Cultivos y Bacteriología' },
+  { id: 'PARASITOLOGÍA Y LÍQUIDOS', icono: '🔬', titulo: 'Parasitología y Líquidos' },
+  { id: 'INMUNOLOGÍA, AUTOINMUNIDAD Y SEROLOGÍA', icono: '🛡️', titulo: 'Inmunología, Autoinmunidad y Serología' },
   { id: 'OTRAS ANALÍTICAS', icono: '📋', titulo: 'Otras Analíticas' },
 ]
 
@@ -332,17 +405,26 @@ function normalizarCat(cat: string, esp: EspecialidadClinica): string {
     if (c.includes('neurofarm') || c.includes('nivel') || c.includes('valpro') || c.includes('toxic')) {
       return 'NEUROFÁRMACOS Y NIVELES SÉRICOS'
     }
-    if (c.includes('lcr') || c.includes('cefalorraq') || c.includes('liquid')) {
+    if (c.includes('lcr') || c.includes('cefalorraq')) {
       return 'LÍQUIDO CEFALORRAQUÍDEO (LCR)'
-    }
-    if (c.includes('vitam') || c.includes('metab') || c.includes('tiroid') || c.includes('quim')) {
-      return 'VITAMINAS, METABÓLICO Y TIROIDEO'
     }
     if (c.includes('hemato') || c.includes('coag') || c.includes('vascular')) {
       return 'HEMATOLOGÍA, COAGULACIÓN Y VASCULAR'
     }
+    if (c.includes('uro')) {
+      return 'UROANÁLISIS'
+    }
+    if (c.includes('cultiv') || c.includes('bacter')) {
+      return 'CULTIVOS Y BACTERIOLOGÍA'
+    }
+    if (c.includes('parasit') || c.includes('liquid')) {
+      return 'PARASITOLOGÍA Y LÍQUIDOS'
+    }
+    if (c.includes('vitam') || c.includes('metab') || c.includes('tiroid') || c.includes('quim')) {
+      return 'QUÍMICA SANGUÍNEA, VITAMINAS Y TIROIDEO'
+    }
     if (c.includes('inmuno') || c.includes('auto') || c.includes('serol')) {
-      return 'INMUNOLOGÍA, AUTOINMUNIDAD Y OTROS'
+      return 'INMUNOLOGÍA, AUTOINMUNIDAD Y SEROLOGÍA'
     }
     return 'OTRAS ANALÍTICAS'
   }
@@ -1438,7 +1520,7 @@ export function ConsultaLaboratoriosPanel({
                                   <SearchableAnaliticaDropdown
                                     value={editAnalitica}
                                     catalogo={catalogo}
-                                    incluirOtroCultivo={esNefrologia}
+                                    incluirOtroCultivo={esNefrologia || esp === 'NEUROLOGIA'}
                                     onSelect={(name, cat) => {
                                       setEditAnalitica(name)
                                       setEditCategoria(cat)
@@ -1675,7 +1757,7 @@ export function ConsultaLaboratoriosPanel({
                     <SearchableAnaliticaDropdown
                       value={analiticaElegida}
                       catalogo={catalogo}
-                      incluirOtroCultivo={esNefrologia}
+                      incluirOtroCultivo={esNefrologia || esp === 'NEUROLOGIA'}
                       onSelect={(name, cat) => {
                         setAnaliticaElegida(name)
                         setCategoriaElegida(cat)

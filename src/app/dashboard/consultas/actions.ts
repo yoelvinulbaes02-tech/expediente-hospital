@@ -8,9 +8,13 @@ import {
   AGUJA_BIOPSIA,
   ARS_BIOPSIA,
   KIT_BIOPSIA,
+  NEUROLOGIA_TEMPLATE_DEFAULTS,
   normalizarNombreCompleto,
+  parsearAntecedentesFamiliaPsiquiatria,
+  parsearLabsEImagenesConsulta,
   puedeEditarNotasConsulta,
   serializarAntecedentesFamiliaPsiquiatria,
+  serializarLabsEImagenesConsulta,
   type ConsultaImagingData,
   type ConsultaLabsData,
   type ConsultaNeurologiaData,
@@ -124,6 +128,7 @@ export async function crearConsulta(formData: FormData): Promise<{
       ? resolverTipoConsultaPsiquiatria(consultationTypeRaw)
       : validarTipoConsultaEspecialidad(consultationTypeRaw, especialidad)
     const chiefComplaintInput = String(formData.get('chiefComplaint') ?? '').trim()
+    const numeroAutorizacionInput = String(formData.get('numeroAutorizacion') ?? '').trim().slice(0, 80)
     const consultationDateStr = String(formData.get('consultationDate') ?? '').trim()
     const doctorIdInput = String(formData.get('doctorId') ?? '').trim()
     const sourceConsultationId = String(formData.get('sourceConsultationId') ?? '').trim()
@@ -252,9 +257,27 @@ export async function crearConsulta(formData: FormData): Promise<{
           })
         }
       } else {
+        const generarExpedienteUnico = async () => {
+          const anio = new Date().getFullYear()
+          const prefijo = especialidad === 'NEUROLOGIA' ? 'NEU' : 'CON'
+          for (let intento = 0; intento < 8; intento++) {
+            const candidato = `${prefijo}-${anio}-${randomInt(1000, 10000)}`
+            const existe = await prisma.patient.findFirst({
+              where: { residencyId, expedienteNumber: candidato },
+              select: { id: true },
+            })
+            if (!existe) return candidato
+          }
+          return `${prefijo}-${anio}-${String(Date.now()).slice(-6)}`
+        }
+
+        const esNeuro = especialidad === 'NEUROLOGIA'
         const expedienteNumber =
-          expInput ||
-          `CON-${new Date().getFullYear()}-${randomInt(1000, 10000)}`
+          !esNeuro && expInput
+            ? expInput
+            : esNeuro && expInput
+              ? expInput
+              : await generarExpedienteUnico()
 
         const duplicado = await prisma.patient.findFirst({
           where: { residencyId, expedienteNumber },
@@ -347,6 +370,21 @@ export async function crearConsulta(formData: FormData): Promise<{
       seccionesIniciales.push('antropometria')
     }
 
+    const labOrdersInicial =
+      especialidad === 'NEUROLOGIA'
+        ? serializarLabsEImagenesConsulta(
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            {
+              ...NEUROLOGIA_TEMPLATE_DEFAULTS,
+              numeroAutorizacion: numeroAutorizacionInput,
+            }
+          )
+        : null
+
     const consulta = await prisma.consultation.create({
       data: {
         residencyId,
@@ -370,7 +408,7 @@ export async function crearConsulta(formData: FormData): Promise<{
         physicalExam: null,
         diagnosis: null,
         treatmentPlan: null,
-        labOrders: null,
+        labOrders: labOrdersInicial,
         notes: null,
         createdBy: ctx.user.email,
       },
@@ -646,8 +684,16 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
     const sex = String(formData.get('sex') ?? 'Femenino').trim() || 'Femenino'
     const phone = String(formData.get('phone') ?? '').trim() || null
     const cedula = String(formData.get('cedula') ?? '').trim() || null
-    const bloodTypeRaw = String(formData.get('bloodType') ?? '').trim().toUpperCase()
-    const bloodType = bloodTypeRaw || null
+    const tieneBloodType = formData.has('bloodType')
+    const bloodTypeRaw = tieneBloodType
+      ? String(formData.get('bloodType') ?? '').trim().toUpperCase()
+      : ''
+    const bloodType = tieneBloodType ? bloodTypeRaw || null : undefined
+    const actualizarNeuroMeta = formData.get('actualizarNeuroMeta') === '1'
+    const numeroAutorizacion = String(formData.get('numeroAutorizacion') ?? '').trim().slice(0, 80)
+    const dominancia = String(formData.get('dominancia') ?? '').trim().slice(0, 60)
+    const ocupacion = String(formData.get('ocupacion') ?? '').trim().slice(0, 100)
+    const nacionalidad = String(formData.get('nacionalidad') ?? '').trim().slice(0, 80)
     const consultationDateStr = String(formData.get('consultationDate') ?? '').trim()
 
     if (firstName.length < 2 || lastName.length < 2) {
@@ -705,8 +751,8 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
         sex,
         phone,
         cedula,
-        bloodType,
-        ...(bloodType !== (pacienteActual?.bloodType ?? null)
+        ...(tieneBloodType ? { bloodType: bloodType ?? null } : {}),
+        ...(tieneBloodType && (bloodType ?? null) !== (pacienteActual?.bloodType ?? null)
           ? {
               bloodTypeRecordedBy: bloodType ? ctx.user.email : null,
               bloodTypeUpdatedAt: new Date(),
@@ -722,13 +768,47 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
       (esPsiquiatria || consulta.status !== 'COMPLETADA') &&
       puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)
 
+    const especialidadConsulta = resolverEspecialidadClinica(consulta.residency)
+    const debeActualizarNeuroMeta =
+      actualizarNeuroMeta &&
+      especialidadConsulta === 'NEUROLOGIA' &&
+      consulta.status !== 'CANCELADA' &&
+      consulta.status !== 'COMPLETADA'
+
+    const consultaUpdates: {
+      consultationDate?: Date
+      labOrders?: string | null
+      updatedBy?: string
+    } = {}
+
     if (puedeEditarFechaConsulta && nuevaFechaConsulta) {
+      consultaUpdates.consultationDate = nuevaFechaConsulta
+    }
+
+    if (debeActualizarNeuroMeta) {
+      const parsedActual = parsearLabsEImagenesConsulta(consulta.labOrders)
+      const neuroActualizado = {
+        ...parsedActual.neurologia,
+        numeroAutorizacion,
+        dominancia,
+        ocupacion,
+        nacionalidad,
+      }
+      consultaUpdates.labOrders = serializarLabsEImagenesConsulta(
+        parsedActual.labs,
+        parsedActual.imaging,
+        parsedActual.legacyOrders,
+        parsedActual.historiaPsiquiatricaAnterior,
+        parsedActual.recetas,
+        neuroActualizado
+      )
+    }
+
+    if (Object.keys(consultaUpdates).length > 0) {
+      consultaUpdates.updatedBy = ctx.user.email
       await prisma.consultation.update({
         where: { id: consultationId },
-        data: {
-          consultationDate: nuevaFechaConsulta,
-          updatedBy: ctx.user.email,
-        },
+        data: consultaUpdates,
       })
     }
 
@@ -760,7 +840,10 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
         sex,
         phone,
         cedula,
-        bloodType,
+        ...(tieneBloodType ? { bloodType: bloodType ?? null } : {}),
+        ...(debeActualizarNeuroMeta
+          ? { numeroAutorizacion, dominancia, ocupacion, nacionalidad }
+          : {}),
         ...(puedeEditarFechaConsulta && nuevaFechaConsulta
           ? { consultationDate: nuevaFechaConsulta.toISOString() }
           : {}),
@@ -793,22 +876,35 @@ export async function guardarAntecedentesConsulta(formData: FormData): Promise<{
     const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
     if (!consulta) return { ok: false, error: 'Consulta no encontrada.' }
 
-    const pathological = String(formData.get('pathological') ?? '').trim() || null
-    const surgical = String(formData.get('surgical') ?? '').trim() || null
-    const familyRaw = String(formData.get('family') ?? '').trim() || null
-    const psychiatricPast = String(formData.get('psychiatricPast') ?? '').trim() || null
-    const psychiatricFamily = String(formData.get('psychiatricFamily') ?? '').trim() || null
-    const family = serializarAntecedentesFamiliaPsiquiatria(
-      familyRaw,
-      psychiatricPast,
-      psychiatricFamily
-    )
-    const habits = String(formData.get('habits') ?? '').trim() || null
-    const medications = String(formData.get('medications') ?? '').trim() || null
-
     const previo = await prisma.medicalHistory.findUnique({
       where: { patientId: consulta.patientId },
     })
+    const prevFamilyParsed = parsearAntecedentesFamiliaPsiquiatria(previo?.family)
+
+    const pathological = String(formData.get('pathological') ?? '').trim() || null
+    const surgical = String(formData.get('surgical') ?? '').trim() || null
+    const familyRaw = String(formData.get('family') ?? '').trim() || null
+    const psychiatricPast = formData.has('psychiatricPast')
+      ? String(formData.get('psychiatricPast') ?? '').trim() || null
+      : prevFamilyParsed.psychiatricPast || null
+    const psychiatricFamily = formData.has('psychiatricFamily')
+      ? String(formData.get('psychiatricFamily') ?? '').trim() || null
+      : prevFamilyParsed.psychiatricFamily || null
+    const transfusions = formData.has('transfusions')
+      ? String(formData.get('transfusions') ?? '').trim() || null
+      : prevFamilyParsed.transfusions || null
+    const traumatic = formData.has('traumatic')
+      ? String(formData.get('traumatic') ?? '').trim() || null
+      : prevFamilyParsed.traumatic || null
+    const family = serializarAntecedentesFamiliaPsiquiatria(
+      familyRaw,
+      psychiatricPast,
+      psychiatricFamily,
+      transfusions,
+      traumatic
+    )
+    const habits = String(formData.get('habits') ?? '').trim() || null
+    const medications = String(formData.get('medications') ?? '').trim() || null
 
     const saved = await prisma.medicalHistory.upsert({
       where: { patientId: consulta.patientId },
@@ -846,6 +942,8 @@ export async function guardarAntecedentesConsulta(formData: FormData): Promise<{
         family: familyRaw,
         psychiatricPast,
         psychiatricFamily,
+        transfusions,
+        traumatic,
         habits,
         medications,
         authorName: ctx.user.fullName,
