@@ -1743,7 +1743,7 @@ export default async function PlataformaPage({
                         >
                           👤 Gestionar Usuarios ({r._count.users})
                         </Link>
-                        {(!r.subscriptionEndsAt || r.planStatus === 'TRIAL') && (
+                        {(!r.subscriptionEndsAt || r.planStatus === 'TRIAL' || r.payments.length === 0) && (
                           <form action={iniciarCobroResidencia} className="inline-flex">
                             <input type="hidden" name="residencyId" value={r.id} />
                             <input type="hidden" name="modo" value="iniciar_ahora" />

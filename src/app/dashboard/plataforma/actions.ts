@@ -815,7 +815,7 @@ export async function iniciarCobroResidencia(formData: FormData): Promise<void> 
     await prisma.residency.update({
       where: { id: residencyId },
       data: {
-        planStatus: actual.planStatus === 'TRIAL' ? 'TRIAL' : 'TRIAL',
+        planStatus: 'TRIAL',
         isActive: true,
         subscriptionEndsAt: fechaPrueba,
         monthlyPriceUsd: nuevoMonthlyPrice,

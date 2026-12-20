@@ -1837,7 +1837,7 @@ export function ConsultasDashboard({
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 dark:text-white tabular-nums">
                           #{idx + 1} · {fmtFechaHora(prev.consultationDate)}
-                          {!esEstiloUnico && (
+                          {!esEstiloUnico && !esNeurologia && !esCosmiatria && (
                             <span className="font-normal text-slate-600 dark:text-slate-300">
                               {' '}
                               · {prev.doctorName || 'Sin médico'}
