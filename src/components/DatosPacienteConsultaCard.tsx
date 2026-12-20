@@ -32,6 +32,7 @@ type Props = {
   retraible?: boolean
   abiertoPorDefecto?: boolean
   esNeurologia?: boolean
+  esCosmiatria?: boolean
   neurologiaMeta?: {
     numeroAutorizacion: string
     dominancia: string
@@ -50,6 +51,7 @@ export function DatosPacienteConsultaCard({
   retraible = false,
   abiertoPorDefecto = true,
   esNeurologia = false,
+  esCosmiatria = false,
   neurologiaMeta,
 }: Props) {
   const router = useRouter()
@@ -156,12 +158,12 @@ export function DatosPacienteConsultaCard({
               }`}
             />
             <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-              Datos del Paciente y Registro
+              {esNeurologia ? 'Datos Generales' : 'Datos del Paciente y Registro'}
             </h2>
           </button>
         ) : (
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-            Datos del Paciente y Registro
+            {esNeurologia ? 'Datos Generales' : 'Datos del Paciente y Registro'}
           </h2>
         )}
 
@@ -227,44 +229,63 @@ export function DatosPacienteConsultaCard({
 
           {editando && puedeEditar ? (
         <form onSubmit={handleGuardar} className="space-y-2.5">
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Nombres *
-              </label>
-              <input
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                required
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Apellidos *
-              </label>
-              <input
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                required
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
+          {esNeurologia ? (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Nombres *
+                  </label>
+                  <input
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    required
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Apellidos *
+                  </label>
+                  <input
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    required
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                No. Expediente *
-              </label>
-              <input
-                value={expedienteNumber}
-                onChange={(e) => setExpedienteNumber(e.target.value)}
-                required
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-              />
-            </div>
-            {esNeurologia ? (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Edad
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    placeholder="Años"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Sexo
+                  </label>
+                  <select
+                    value={sex}
+                    onChange={(e) => setSex(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  >
+                    <option value="Femenino">Femenino</option>
+                    <option value="Masculino">Masculino</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
                   No. Autorización
@@ -276,96 +297,33 @@ export function DatosPacienteConsultaCard({
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
                 />
               </div>
-            ) : (
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                  Grupo Sanguíneo
-                </label>
-                <input
-                  value={bloodType}
-                  onChange={(e) => setBloodType(e.target.value)}
-                  placeholder="Ej. O+"
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-                />
-              </div>
-            )}
-          </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Edad
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={120}
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                placeholder="Años"
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Sexo
-              </label>
-              <select
-                value={sex}
-                onChange={(e) => setSex(e.target.value)}
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              >
-                <option value="Femenino">Femenino</option>
-                <option value="Masculino">Masculino</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Teléfono
-              </label>
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="809-555-0000"
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Cédula / ID
-              </label>
-              <input
-                value={cedula}
-                onChange={(e) => setCedula(e.target.value)}
-                placeholder="001-0000000-0"
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-              />
-            </div>
-          </div>
-
-          {esNeurologia && (
-            <>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                    Dominancia
+                    Cédula / ID
                   </label>
                   <input
-                    list="dominancia-neuro-opciones"
-                    value={dominancia}
-                    onChange={(e) => setDominancia(e.target.value)}
-                    placeholder="diestra."
-                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    value={cedula}
+                    onChange={(e) => setCedula(e.target.value)}
+                    placeholder="001-0000000-0"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
                   />
-                  <datalist id="dominancia-neuro-opciones">
-                    <option value="diestra." />
-                    <option value="zurda." />
-                    <option value="ambidiestra." />
-                  </datalist>
                 </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Teléfono
+                  </label>
+                  <input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="809-555-0000"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
                     Nacionalidad
@@ -377,17 +335,142 @@ export function DatosPacienteConsultaCard({
                     className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   />
                 </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Ocupación
+                  </label>
+                  <input
+                    value={ocupacion}
+                    onChange={(e) => setOcupacion(e.target.value)}
+                    placeholder="Ej. Docente, comerciante..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                  Ocupación
+
+              <div className="p-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30">
+                <label className="block text-[11px] font-bold text-blue-800 dark:text-blue-200 mb-0.5">
+                  Dominancia
                 </label>
                 <input
-                  value={ocupacion}
-                  onChange={(e) => setOcupacion(e.target.value)}
-                  placeholder="Ej. Docente, comerciante..."
-                  className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  list="dominancia-neuro-opciones"
+                  value={dominancia}
+                  onChange={(e) => setDominancia(e.target.value)}
+                  placeholder="diestra."
+                  className="w-full px-2.5 py-1.5 border border-blue-300 dark:border-blue-700 rounded-lg text-xs font-semibold bg-white dark:bg-slate-900 text-blue-950 dark:text-blue-100"
                 />
+                <datalist id="dominancia-neuro-opciones">
+                  <option value="diestra." />
+                  <option value="zurda." />
+                  <option value="ambidiestra." />
+                </datalist>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Nombres *
+                  </label>
+                  <input
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    required
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Apellidos *
+                  </label>
+                  <input
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    required
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    No. Expediente *
+                  </label>
+                  <input
+                    value={expedienteNumber}
+                    onChange={(e) => setExpedienteNumber(e.target.value)}
+                    required
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Grupo Sanguíneo
+                  </label>
+                  <input
+                    value={bloodType}
+                    onChange={(e) => setBloodType(e.target.value)}
+                    placeholder="Ej. O+"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Edad
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    placeholder="Años"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Sexo
+                  </label>
+                  <select
+                    value={sex}
+                    onChange={(e) => setSex(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  >
+                    <option value="Femenino">Femenino</option>
+                    <option value="Masculino">Masculino</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Teléfono
+                  </label>
+                  <input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="809-555-0000"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Cédula / ID
+                  </label>
+                  <input
+                    value={cedula}
+                    onChange={(e) => setCedula(e.target.value)}
+                    placeholder="001-0000000-0"
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                  />
+                </div>
               </div>
             </>
           )}
@@ -415,14 +498,49 @@ export function DatosPacienteConsultaCard({
             <span>{guardando ? 'Guardando...' : 'Guardar Cambios'}</span>
           </button>
         </form>
+      ) : esNeurologia ? (
+        <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
+          <p>
+            <strong>Paciente:</strong> {paciente.firstName} {paciente.lastName}
+          </p>
+          <p>
+            <strong>Edad / Sexo:</strong>{' '}
+            {paciente.age !== null ? `${paciente.age} años` : 'Edad no registrada'} · {paciente.sex}
+          </p>
+          <p className="tabular-nums">
+            <strong>No. Autorización:</strong>{' '}
+            {neurologiaMeta?.numeroAutorizacion || 'No registrado'}
+          </p>
+          <p className="tabular-nums">
+            <strong>Cédula:</strong> {paciente.cedula || 'No registrada'}
+          </p>
+          <p className="tabular-nums">
+            <strong>Teléfono:</strong> {paciente.phone || 'No registrado'}
+          </p>
+          <p>
+            <strong>Nacionalidad:</strong> {neurologiaMeta?.nacionalidad || 'No registrada'}
+          </p>
+          <p>
+            <strong>Ocupación:</strong> {neurologiaMeta?.ocupacion || 'No registrada'}
+          </p>
+          <p className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 font-bold">
+            <span>Dominancia:</span>
+            <span>{neurologiaMeta?.dominancia || 'No registrada'}</span>
+          </p>
+          <p className="tabular-nums pt-1">
+            <strong>Fecha y hora:</strong> {registro.consultationDateLabel}
+          </p>
+        </div>
       ) : (
         <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
           <p>
             <strong>Paciente:</strong> {paciente.firstName} {paciente.lastName}
           </p>
-          <p className="tabular-nums">
-            <strong>Expediente:</strong> {paciente.expedienteNumber}
-          </p>
+          {!esCosmiatria && (
+            <p className="tabular-nums">
+              <strong>Expediente:</strong> {paciente.expedienteNumber}
+            </p>
+          )}
           <p>
             <strong>Edad / Sexo:</strong>{' '}
             {paciente.age !== null ? `${paciente.age} años` : 'Edad no registrada'} · {paciente.sex}
@@ -433,38 +551,20 @@ export function DatosPacienteConsultaCard({
           <p className="tabular-nums">
             <strong>Cédula:</strong> {paciente.cedula || 'No registrada'}
           </p>
-          {esNeurologia ? (
-            <>
-              <p className="tabular-nums">
-                <strong>No. Autorización:</strong>{' '}
-                {neurologiaMeta?.numeroAutorizacion || 'No registrado'}
-              </p>
-              <p>
-                <strong>Dominancia:</strong> {neurologiaMeta?.dominancia || 'No registrada'}
-              </p>
-              <p>
-                <strong>Ocupación:</strong> {neurologiaMeta?.ocupacion || 'No registrada'}
-              </p>
-              <p>
-                <strong>Nacionalidad:</strong> {neurologiaMeta?.nacionalidad || 'No registrada'}
-              </p>
-            </>
-          ) : (
-            <p>
-              <strong>Grupo Sanguíneo:</strong> {paciente.bloodType || 'Pendiente'}
-            </p>
-          )}
+          <p>
+            <strong>Grupo Sanguíneo:</strong> {paciente.bloodType || 'Pendiente'}
+          </p>
           <p className="tabular-nums">
             <strong>Fecha y hora:</strong> {registro.consultationDateLabel}
           </p>
-          {!ocultarAutoria && !esNeurologia && (
+          {!ocultarAutoria && !esCosmiatria && (
             <p>
               <strong>Médico / Firma:</strong>{' '}
               {registro.doctorName || 'Por asignar'}
               {registro.doctorRole ? ` (${etiquetaRolClinico(registro.doctorRole)})` : ''}
             </p>
           )}
-          {!esNeurologia && (
+          {!esCosmiatria && (
             <p>
               <strong>Estado:</strong> {registro.estadoLabel}
             </p>

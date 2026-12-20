@@ -144,25 +144,7 @@ const CATALOGO_LAB_PSIQUIATRIA: Record<string, string[]> = {
 }
 
 const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
-  'I- NEUROFÁRMACOS Y NIVELES SÉRICOS': [
-    'Ácido Valproico sérico',
-    'Carbamazepina sérica',
-    'Fenitoína sérica',
-    'Levetiracetam (niveles séricos)',
-    'Lamotrigina (niveles séricos)',
-    'Topiramato / Fenobarbital',
-    'Litemia (Niveles de Litio)',
-    'Screening de Tóxicos en Orina',
-  ],
-  'II- LÍQUIDO CEFALORRAQUÍDEO (LCR)': [
-    'Citoquímico de LCR (células, proteínas, glucosa)',
-    'Tinción de Gram y Cultivo de LCR',
-    'Bandas Oligoclonales / Índice de IgG',
-    'Panel Viral / PCR en LCR (HSV, VZV, Enterovirus)',
-    'VDRL / FTA-ABS en LCR',
-    'Citología de LCR',
-  ],
-  'III- HEMATOLOGÍA, COAGULACIÓN Y VASCULAR': [
+  'I- HEMATOLOGÍA, COAGULACIÓN Y VASCULAR': [
     'Hemograma Completo',
     'Hematocrito y Hemoglobina',
     'Recuento de Plaquetas',
@@ -178,7 +160,7 @@ const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
     'Homocisteína Sérica',
     'Perfil de Trombofilia (Proteína C, S, Antifosfolípidos)',
   ],
-  'IV- QUÍMICA SANGUÍNEA, VITAMINAS Y TIROIDEO': [
+  'II- QUÍMICA SANGUÍNEA, VITAMINAS Y TIROIDEO': [
     'Química',
     'Creatinina',
     'Nitrógeno Ureico (BUN)',
@@ -211,7 +193,7 @@ const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
     'Amonio Sérico',
     'Ceruloplasmina / Cobre Sérico',
   ],
-  'V- UROANÁLISIS': [
+  'III- UROANÁLISIS': [
     'Examen de Orina Completo',
     'Proteína en Orina de 24 Horas',
     'Relación Albúmina/Creatinina en Orina (RAC)',
@@ -219,7 +201,7 @@ const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
     'Sedimento Urinario',
     'Gravindex (HCG Orina)',
   ],
-  'VI- CULTIVOS Y BACTERIOLOGÍA': [
+  'IV- CULTIVOS Y BACTERIOLOGÍA': [
     'Urocultivo',
     'Hemocultivo',
     'Coprocultivo',
@@ -228,12 +210,12 @@ const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
     'Baciloscopia (BAAR)',
     'BK - Orina 24 Horas',
   ],
-  'VII- PARASITOLOGÍA Y LÍQUIDOS': [
+  'V- PARASITOLOGÍA Y LÍQUIDOS': [
     'Coprológico',
     'Investigación Sangre Oculta en Heces',
     'Citoquímico de Líquido Biológico',
   ],
-  'VIII- INMUNOLOGÍA, AUTOINMUNIDAD Y SEROLOGÍA': [
+  'VI- INMUNOLOGÍA, AUTOINMUNIDAD Y SEROLOGÍA': [
     'HIV I-II',
     'HBsAg (Hepatitis B)',
     'HCV (Hepatitis C)',
@@ -251,46 +233,130 @@ const CATALOGO_LAB_NEUROLOGIA: Record<string, string[]> = {
     'Anti-AQP4 / Anti-MOG',
     'Anti-Receptor de Acetilcolina (AChR) / MuSK',
   ],
+  'VII- NEUROFÁRMACOS Y NIVELES SÉRICOS': [
+    'Ácido Valproico sérico',
+    'Carbamazepina sérica',
+    'Fenitoína sérica',
+    'Levetiracetam (niveles séricos)',
+    'Lamotrigina (niveles séricos)',
+    'Topiramato / Fenobarbital',
+    'Litemia (Niveles de Litio)',
+    'Screening de Tóxicos en Orina',
+  ],
+  'VIII- LÍQUIDO CEFALORRAQUÍDEO (LCR)': [
+    'Citoquímico de LCR (células, proteínas, glucosa)',
+    'Tinción de Gram y Cultivo de LCR',
+    'Bandas Oligoclonales / Índice de IgG',
+    'Panel Viral / PCR en LCR (HSV, VZV, Enterovirus)',
+    'VDRL / FTA-ABS en LCR',
+    'Citología de LCR',
+  ],
 }
 
 const CATALOGO_LAB_COSMIATRIA: Record<string, string[]> = {
   'I- PERFIL HORMONAL Y ENDOCRINO': [
+    'TSH / T4 Libre',
     'TSH / T3 / T4 Libre',
+    'T3 Total / Libre',
     'Testosterona Total y Libre',
     'DHEA-S / Androstenediona',
     'Prolactina Sérica',
     'FSH / LH / Estradiol',
     'Insulina Basal / Índice HOMA',
     'Cortisol Basal',
+    'PTH Intacta (Paratohormona)',
     'Test de Embarazo (β-hCG)',
+    'Gravindex (HCG Orina)',
   ],
   'II- VITAMINAS, MICRONUTRIENTES Y CAPILAR': [
     'Vitamina D (25-OH)',
+    'Vitamina B12',
+    'Ácido Fólico',
     'Vitamina B12 / Ácido Fólico',
     'Ferritina Sérica / Hierro / Transferrina',
     'Zinc Sérico',
     'Biotina / Panel Nutricional',
   ],
-  'III- METABÓLICO Y HEPÁTICO (CONTROL TRATAMIENTO)': [
+  'III- METABÓLICO, QUÍMICA SANGUÍNEA Y HEPÁTICO': [
+    'Química',
+    'Creatinina',
+    'Nitrógeno Ureico (BUN)',
+    'Tasa de Filtración Glomerular (TFG)',
+    'Glicemia en Ayunas',
+    'Hb Glicosilada (HbA1c)',
     'Glicemia en Ayunas / HbA1c',
+    'Electrolitos Séricos (Na, K, Cl)',
+    'Calcio',
+    'Fósforo',
+    'Magnesio',
+    'Gasometría Arterial / Venosa',
+    'Ácido Úrico',
+    'Colesterol Total / HDL / LDL',
+    'Triglicéridos',
     'Perfil Lipídico (Colesterol / Triglicéridos / HDL / LDL)',
     'Transaminasas (AST / ALT)',
-    'Gamma-GT / Fosfatasa Alcalina',
     'Bilirrubina Total y Fraccionada',
+    'Gamma-GT (GGT)',
+    'Fosfatasa Alcalina',
+    'Gamma-GT / Fosfatasa Alcalina',
+    'Proteínas Totales y Albúmina',
+    'LDH',
+    'CK Total (Creatina Quinasa)',
   ],
   'IV- HEMATOLOGÍA Y COAGULACIÓN': [
     'Hemograma Completo',
+    'Hematocrito y Hemoglobina',
     'Recuento de Plaquetas',
+    'Tiempo de Protrombina (TP)',
+    'Tiempo Parcial de Tromboplastina (TPT)',
     'TP / TPT / INR',
+    'Tipificación y RH',
+    'Test de Coombs Directo-Indirecto',
+    'Conteo de Reticulocitos',
+    'Eritrosedimentación (VSG)',
+    'Proteína C Reactiva (PCR)',
     'VSG / PCR',
+    'Hierro Sérico / Ferritina / Transferrina',
   ],
-  'V- INMUNOLOGÍA, ALERGIAS Y CULTIVOS CUTÁNEOS': [
-    'IgE Total',
-    'Panel de Alergenos / Prueba de Parche',
-    'ANA / Anticuerpos Antinucleares',
+  'V- UROANÁLISIS': [
+    'Examen de Orina Completo',
+    'Proteína en Orina de 24 Horas',
+    'Relación Albúmina/Creatinina en Orina (RAC)',
+    'Depuración Endógena de Creatinina (DCE)',
+    'Sedimento Urinario',
+    'Gravindex (HCG Orina)',
+  ],
+  'VI- CULTIVOS Y BACTERIOLOGÍA': [
     'Cultivo de Lesión / Pústula y Antibiograma',
+    'Cultivo de Secreción',
+    'Urocultivo',
+    'Hemocultivo',
+    'Coprocultivo',
+    'Cultivo de Punta de Catéter',
+    'Baciloscopia (BAAR)',
+    'BK - Orina 24 Horas',
     'KOH / Micológico Directo',
     'Histopatología / Biopsia de Piel',
+  ],
+  'VII- PARASITOLOGÍA Y LÍQUIDOS': [
+    'Coprológico',
+    'Investigación Sangre Oculta en Heces',
+    'Citoquímico de Líquido Biológico',
+  ],
+  'VIII- INMUNOLOGÍA, ALERGIAS Y SEROLOGÍA': [
+    'IgE Total',
+    'Panel de Alergenos / Prueba de Parche',
+    'HIV I-II',
+    'HBsAg (Hepatitis B)',
+    'HCV (Hepatitis C)',
+    'V.D.R.L.',
+    'Proteína C Reactiva (PCR)',
+    'Factor Reumatoide',
+    'Complemento C3 y C4',
+    'Detección Anticuerpos Antinucleares (ANA)',
+    'Anti D.N.A.',
+    'ANCA (c-ANCA / p-ANCA)',
+    'Electroforesis de Proteínas / Cadenas Ligeras',
   ],
 }
 
@@ -337,6 +403,13 @@ const CATALOGO_OTROS_COSMIATRIA = [
   'Selenio Sérico',
   'Panel de Intolerancias Alimentarias',
   'Serología Herpes Simple (HSV-1/2)',
+  'Cistatina C',
+  'Dímero D',
+  'Procalcitonina',
+  'BNP / NT-proBNP',
+  'Troponina I / T',
+  'Beta-2 Microglobulina',
+  'Inmunofijación en Suero / Orina',
 ]
 
 const CATALOGO_OTROS_PSIQUIATRIA = [
@@ -362,23 +435,26 @@ const GRUPOS_NEFROLOGIA = [
 ]
 
 const GRUPOS_NEUROLOGIA = [
-  { id: 'NEUROFÁRMACOS Y NIVELES SÉRICOS', icono: '💊', titulo: 'Neurofármacos y Niveles Séricos' },
-  { id: 'LÍQUIDO CEFALORRAQUÍDEO (LCR)', icono: '🧠', titulo: 'Líquido Cefalorraquídeo (LCR)' },
   { id: 'HEMATOLOGÍA, COAGULACIÓN Y VASCULAR', icono: '🩸', titulo: 'Hematología, Coagulación y Vascular' },
   { id: 'QUÍMICA SANGUÍNEA, VITAMINAS Y TIROIDEO', icono: '🧪', titulo: 'Química Sanguínea, Vitaminas y Tiroideo' },
   { id: 'UROANÁLISIS', icono: '🟡', titulo: 'Uroanálisis' },
   { id: 'CULTIVOS Y BACTERIOLOGÍA', icono: '🧫', titulo: 'Cultivos y Bacteriología' },
   { id: 'PARASITOLOGÍA Y LÍQUIDOS', icono: '🔬', titulo: 'Parasitología y Líquidos' },
   { id: 'INMUNOLOGÍA, AUTOINMUNIDAD Y SEROLOGÍA', icono: '🛡️', titulo: 'Inmunología, Autoinmunidad y Serología' },
+  { id: 'NEUROFÁRMACOS Y NIVELES SÉRICOS', icono: '💊', titulo: 'Neurofármacos y Niveles Séricos' },
+  { id: 'LÍQUIDO CEFALORRAQUÍDEO (LCR)', icono: '🧠', titulo: 'Líquido Cefalorraquídeo (LCR)' },
   { id: 'OTRAS ANALÍTICAS', icono: '📋', titulo: 'Otras Analíticas' },
 ]
 
 const GRUPOS_COSMIATRIA = [
   { id: 'PERFIL HORMONAL Y ENDOCRINO', icono: '⚖️', titulo: 'Perfil Hormonal y Endocrino' },
   { id: 'VITAMINAS, MICRONUTRIENTES Y CAPILAR', icono: '✨', titulo: 'Vitaminas, Micronutrientes y Capilar' },
-  { id: 'METABÓLICO Y HEPÁTICO (CONTROL TRATAMIENTO)', icono: '🧪', titulo: 'Metabólico y Hepático' },
+  { id: 'METABÓLICO, QUÍMICA SANGUÍNEA Y HEPÁTICO', icono: '🧪', titulo: 'Metabólico, Química Sanguínea y Hepático' },
   { id: 'HEMATOLOGÍA Y COAGULACIÓN', icono: '🩸', titulo: 'Hematología y Coagulación' },
-  { id: 'INMUNOLOGÍA, ALERGIAS Y CULTIVOS CUTÁNEOS', icono: '🔬', titulo: 'Alergias, Inmunología y Cultivos Cutáneos' },
+  { id: 'UROANÁLISIS', icono: '🟡', titulo: 'Uroanálisis' },
+  { id: 'CULTIVOS Y BACTERIOLOGÍA', icono: '🧫', titulo: 'Cultivos y Bacteriología' },
+  { id: 'PARASITOLOGÍA Y LÍQUIDOS', icono: '🔬', titulo: 'Parasitología y Líquidos' },
+  { id: 'INMUNOLOGÍA, ALERGIAS Y SEROLOGÍA', icono: '🛡️', titulo: 'Inmunología, Alergias y Serología' },
   { id: 'OTRAS ANALÍTICAS', icono: '📋', titulo: 'Otras Analíticas' },
 ]
 
@@ -435,12 +511,21 @@ function normalizarCat(cat: string, esp: EspecialidadClinica): string {
     if (c.includes('vitam') || c.includes('micro') || c.includes('capil') || c.includes('ferrit')) {
       return 'VITAMINAS, MICRONUTRIENTES Y CAPILAR'
     }
+    if (c.includes('uro')) {
+      return 'UROANÁLISIS'
+    }
+    if (c.includes('cultiv') || c.includes('bacter') || c.includes('koh') || c.includes('biops')) {
+      return 'CULTIVOS Y BACTERIOLOGÍA'
+    }
+    if (c.includes('parasit') || c.includes('liquid')) {
+      return 'PARASITOLOGÍA Y LÍQUIDOS'
+    }
     if (c.includes('metab') || c.includes('hepat') || c.includes('quim') || c.includes('lipid')) {
-      return 'METABÓLICO Y HEPÁTICO (CONTROL TRATAMIENTO)'
+      return 'METABÓLICO, QUÍMICA SANGUÍNEA Y HEPÁTICO'
     }
     if (c.includes('hemato') || c.includes('coag')) return 'HEMATOLOGÍA Y COAGULACIÓN'
-    if (c.includes('alerg') || c.includes('inmuno') || c.includes('cultiv') || c.includes('cutan') || c.includes('piel')) {
-      return 'INMUNOLOGÍA, ALERGIAS Y CULTIVOS CUTÁNEOS'
+    if (c.includes('alerg') || c.includes('inmuno') || c.includes('serol') || c.includes('cutan') || c.includes('piel')) {
+      return 'INMUNOLOGÍA, ALERGIAS Y SEROLOGÍA'
     }
     return 'OTRAS ANALÍTICAS'
   }
@@ -820,9 +905,10 @@ export function ConsultaLaboratoriosPanel({
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>((): Record<string, boolean> => {
     if (esp === 'NEUROLOGIA') {
       return {
-        'NEUROFÁRMACOS Y NIVELES SÉRICOS': true,
-        'LÍQUIDO CEFALORRAQUÍDEO (LCR)': true,
-        'VITAMINAS, METABÓLICO Y TIROIDEO': true,
+        'HEMATOLOGÍA, COAGULACIÓN Y VASCULAR': true,
+        'QUÍMICA SANGUÍNEA, VITAMINAS Y TIROIDEO': true,
+        'NEUROFÁRMACOS Y NIVELES SÉRICOS': false,
+        'LÍQUIDO CEFALORRAQUÍDEO (LCR)': false,
       }
     }
     if (esp === 'COSMIATRIA') {
@@ -1520,7 +1606,12 @@ export function ConsultaLaboratoriosPanel({
                                   <SearchableAnaliticaDropdown
                                     value={editAnalitica}
                                     catalogo={catalogo}
-                                    incluirOtroCultivo={esNefrologia || esp === 'NEUROLOGIA'}
+                                    incluirOtroCultivo={
+                                      esNefrologia ||
+                                      esp === 'NEUROLOGIA' ||
+                                      esp === 'COSMIATRIA' ||
+                                      esp === 'CONSULTA_UNICO'
+                                    }
                                     onSelect={(name, cat) => {
                                       setEditAnalitica(name)
                                       setEditCategoria(cat)
@@ -1757,7 +1848,12 @@ export function ConsultaLaboratoriosPanel({
                     <SearchableAnaliticaDropdown
                       value={analiticaElegida}
                       catalogo={catalogo}
-                      incluirOtroCultivo={esNefrologia || esp === 'NEUROLOGIA'}
+                      incluirOtroCultivo={
+                        esNefrologia ||
+                        esp === 'NEUROLOGIA' ||
+                        esp === 'COSMIATRIA' ||
+                        esp === 'CONSULTA_UNICO'
+                      }
                       onSelect={(name, cat) => {
                         setAnaliticaElegida(name)
                         setCategoriaElegida(cat)

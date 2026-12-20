@@ -139,6 +139,14 @@ export const MODELO_INTERFACES: ModeloInterfaceDef[] = [
     interfaceMode: 'PSIQUIATRIA',
     sourceEmails: ['admin@psiquiatria.com'],
   },
+  {
+    slug: 'modelo-demo-consulta-unico',
+    name: 'Modelo Demo — Consulta Único',
+    shortLabel: 'Consulta Único',
+    specialty: 'Especialidad personalizable',
+    interfaceMode: 'CONSULTAS',
+    sourceEmails: [],
+  },
 ]
 
 const ALLOWED_SLUGS_SET = new Set(MODELO_INTERFACES.map((m) => m.slug))
@@ -331,6 +339,16 @@ export async function asegurarModeloPresentacionDemo(opts?: {
             sede2: 'Clínica San Cristóbal',
             sede3: 'Consulta Privada',
           }
+          extraBase.planModalidad = 'UNICO'
+        }
+        if (def.slug === 'modelo-demo-consulta-unico') {
+          extraBase.especialidadClinica = 'CONSULTA_UNICO'
+          extraBase.planModalidad = 'UNICO'
+          extraBase.consultaSedes = {
+            sede1: 'Clínica 1',
+            sede2: 'Clínica 2',
+            sede3: 'Clínica 3',
+          }
         }
 
         const existing = porSlug.get(def.slug) ?? porInterfaceKey.get(def.slug)
@@ -351,7 +369,10 @@ export async function asegurarModeloPresentacionDemo(opts?: {
               billingMode: 'RESIDENCY',
               monthlyPriceUsd: 0,
               individualPriceUsd: 0,
-              maxActiveUsers: 25,
+              maxActiveUsers:
+                def.interfaceMode === 'PSIQUIATRIA' || def.slug === 'modelo-demo-consulta-unico'
+                  ? 1
+                  : 25,
               planStatus: 'ACTIVE',
               isActive: true,
               subscriptionEndsAt: en365Dias,
@@ -948,9 +969,43 @@ async function sembrarDatosDemoInterfaz(
 
   if (def.interfaceMode === 'CONSULTAS' || def.interfaceMode === 'PSIQUIATRIA') {
     const esPsiquiatria = def.interfaceMode === 'PSIQUIATRIA'
+    const esConsultaUnico = def.slug === 'modelo-demo-consulta-unico'
     const esConsultaCardio = def.slug === 'modelo-demo-consulta-cardiologia'
 
-    const lista = esPsiquiatria
+    const lista = esConsultaUnico
+      ? [
+          {
+            exp: '1',
+            firstName: 'Lucía',
+            lastName: 'Fernández Gómez',
+            age: 38,
+            sex: 'Femenino',
+            clinic: 'Consulta',
+            status: 'EN_SALA',
+            visit: 'Subsecuente',
+            complaint: 'Control clínico general y revisión de analíticas',
+            dx: 'Evolución clínica estable en seguimiento',
+            plan: 'Continuar indicaciones actuales y repetir estudios en 3 semanas.',
+            history: 'Sin antecedentes quirúrgicos relevantes.',
+            familyHistory: 'Sin antecedentes familiares de importancia.',
+          },
+          {
+            exp: '2',
+            firstName: 'Mateo',
+            lastName: 'Herrera Díaz',
+            age: 45,
+            sex: 'Masculino',
+            clinic: 'Consulta · Sede 2',
+            status: 'PROGRAMADA',
+            visit: 'Primera vez',
+            complaint: 'Evaluación integral inicial',
+            dx: 'En evaluación diagnóstica',
+            plan: 'Solicitar perfil metabólico basal y reevaluar con resultados.',
+            history: 'Sin alergias medicamentosas conocidas.',
+            familyHistory: 'Antecedente familiar de hipertensión arterial.',
+          },
+        ]
+      : esPsiquiatria
       ? [
           {
             exp: 'PSI-MOD-101',

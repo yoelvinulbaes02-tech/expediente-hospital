@@ -52,7 +52,7 @@ export function SelectorSedePsiquiatria({
       <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-indigo-50/70 dark:bg-indigo-950/30">
         <Building2 className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-300 shrink-0" />
         <select
-          aria-label="Clínica o sede del expediente en Psiquiatría"
+          aria-label="Clínica o sede del expediente"
           disabled={moviendo}
           value={`single:${sedeActual}`}
           onChange={(e) => void handleChange(e.target.value)}

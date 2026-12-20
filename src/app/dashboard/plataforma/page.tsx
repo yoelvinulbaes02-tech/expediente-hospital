@@ -29,6 +29,8 @@ import { extraerUsuariosImportador } from '@/lib/importer-permissions'
 import { isGeminiImporterConfigured } from '@/lib/importer-ai'
 import {
   etiquetaInterfazResidencia,
+  etiquetaPlanModalidad,
+  extraerPlanModalidad,
   valorSelectorInterfaz,
 } from '@/lib/especialidad-clinica'
 import { redirect } from 'next/navigation'
@@ -42,6 +44,7 @@ import {
 } from '@/lib/account-recovery'
 import {
   actualizarResidencia,
+  cambiarModalidadCobroResidencia,
   extenderSuscripcion,
   procesarPagoSuscripcion,
   reiniciarPagosPrueba,
@@ -680,6 +683,7 @@ export default async function PlataformaPage({
                     <tr>
                       <th className="px-4 py-2.5">Interfaz / Especialidad</th>
                       <th className="px-4 py-2.5">Módulo</th>
+                      <th className="px-4 py-2.5">Plan</th>
                       <th className="px-4 py-2.5">Registros</th>
                       <th className="px-4 py-2.5 text-right">Acciones</th>
                     </tr>
@@ -687,6 +691,7 @@ export default async function PlataformaPage({
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                     {residenciasModelo.map((r) => {
                       const meta = extraerMetaModeloDemo(r.surgicalStatsExtra)
+                      const planModalidadModelo = extraerPlanModalidad(r)
                       const userIdsSet = usuariosPorResidenciaMap.get(r.id)?.ids
                       const restorableIds = (meta.demoOrigin?.suspendedUserIds ?? []).filter((uid) =>
                         userIdsSet?.has(uid)
@@ -726,6 +731,43 @@ export default async function PlataformaPage({
                           </td>
                           <td className="px-4 py-2.5 font-semibold text-slate-700 dark:text-slate-200">
                             {etiquetaInterfazResidencia(r)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <form
+                              key={`${r.id}-modelo-plan-${planModalidadModelo}`}
+                              action={cambiarModalidadCobroResidencia}
+                              className="flex flex-wrap items-center gap-1"
+                            >
+                              <input type="hidden" name="residencyId" value={r.id} />
+                              <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                              <select
+                                name="planModalidad"
+                                defaultValue={planModalidadModelo}
+                                title="Modalidad del plan en esta interfaz modelo"
+                                className="px-1.5 py-1 border rounded text-[11px] bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
+                              >
+                                <option value="GRUPAL">Grupal</option>
+                                <option value="INDIVIDUAL">Individual</option>
+                                <option value="UNICO">Único (1 usuario)</option>
+                              </select>
+                              <button
+                                type="submit"
+                                className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold cursor-pointer"
+                              >
+                                Guardar
+                              </button>
+                            </form>
+                            <span
+                              className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                planModalidadModelo === 'UNICO'
+                                  ? 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                  : planModalidadModelo === 'INDIVIDUAL'
+                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                                    : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              {etiquetaPlanModalidad(planModalidadModelo)}
+                            </span>
                           </td>
                           <td className="px-4 py-2.5 tabular-nums text-slate-600 dark:text-slate-300">
                             {r._count.patients} pac. ·{' '}
@@ -1399,7 +1441,9 @@ export default async function PlataformaPage({
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {residenciasNormales.map((r) => {
-                const esIndividual = r.billingMode === 'INDIVIDUAL'
+                const planModalidad = extraerPlanModalidad(r)
+                const esPlanUnico = planModalidad === 'UNICO'
+                const esIndividual = r.billingMode === 'INDIVIDUAL' && !esPlanUnico
                 const usuariosVigentes = r.users.filter((u) => u.planStatus === 'ACTIVE').length
                 const tarifaGrupal = calcularTarifaGrupalResidencia(r, r._count.users)
                 const esProtegida =
@@ -1412,18 +1456,22 @@ export default async function PlataformaPage({
                         <p className="font-bold text-slate-900 dark:text-white">{r.name}</p>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
-                            esIndividual
-                              ? 'bg-blue-50 text-blue-800 border-blue-200'
-                              : tarifaGrupal.esDinamico
-                                ? 'bg-teal-50 text-teal-800 border-teal-200'
-                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                            esPlanUnico
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : esIndividual
+                                ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                : tarifaGrupal.esDinamico
+                                  ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
                           }`}
                         >
-                          {esIndividual
-                            ? `👤 Individual ($${r.individualPriceUsd}/u)`
-                            : tarifaGrupal.esDinamico
-                              ? `🏢 Grupal dinámico ($${tarifaGrupal.totalUsd.toFixed(2)} · ${r._count.users}u)`
-                              : `🏢 Grupal ($${r.monthlyPriceUsd})`}
+                          {esPlanUnico
+                            ? `⭐ Único (1 usuario · $${r.monthlyPriceUsd})`
+                            : esIndividual
+                              ? `👤 Individual ($${r.individualPriceUsd}/u)`
+                              : tarifaGrupal.esDinamico
+                                ? `🏢 Grupal dinámico ($${tarifaGrupal.totalUsd.toFixed(2)} · ${r._count.users}u)`
+                                : `🏢 Grupal ($${r.monthlyPriceUsd})`}
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1452,7 +1500,7 @@ export default async function PlataformaPage({
 
                     <td className="px-4 py-3">
                       <form
-                        key={`${r.id}-${valorSelectorInterfaz(r)}-${r.billingMode}-${r.planStatus}-${r.monthlyPriceUsd}-${r.individualPriceUsd}-${r.maxActiveUsers}`}
+                        key={`${r.id}-${valorSelectorInterfaz(r)}-${planModalidad}-${r.billingMode}-${r.planStatus}-${r.monthlyPriceUsd}-${r.individualPriceUsd}-${r.maxActiveUsers}`}
                         action={actualizarResidencia}
                         className="flex flex-wrap items-center gap-1.5"
                       >
@@ -1477,16 +1525,18 @@ export default async function PlataformaPage({
                           <option value="CONSULTAS">Consulta de Nefrología</option>
                           <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología</option>
                           <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética</option>
+                          <option value="CONSULTAS_UNICO">Consulta Único (Personalizable)</option>
                           <option value="PSIQUIATRIA">Psiquiatría</option>
                         </select>
                         <select
-                          name="billingMode"
-                          defaultValue={r.billingMode}
-                          title="Modalidad de cobro"
+                          name="planModalidad"
+                          defaultValue={planModalidad}
+                          title="Modalidad del plan"
                           className="px-2 py-1 border rounded text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
                         >
-                          <option value="RESIDENCY">Cobro Grupal</option>
-                          <option value="INDIVIDUAL">Cobro Individual</option>
+                          <option value="GRUPAL">Grupal</option>
+                          <option value="INDIVIDUAL">Individual</option>
+                          <option value="UNICO">Único (1 usuario)</option>
                         </select>
                         <select
                           name="planStatus"

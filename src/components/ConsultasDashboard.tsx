@@ -31,8 +31,8 @@ import {
 } from '@/lib/especialidad-clinica'
 import {
   DEFAULT_PSIQUIATRIA_SEDES,
-  PSIQUIATRIA_CONSULTATION_TYPES,
   PSIQUIATRIA_SEDE_KEYS,
+  obtenerTiposSedePorEspecialidad,
   resolverSedePsiquiatriaDeTipo,
   type PsiquiatriaSedeKey,
   type PsiquiatriaSedesNombres,
@@ -274,6 +274,7 @@ export function ConsultasDashboard({
   historialActividad = [],
   ahoraIso = '',
   esPsiquiatria = false,
+  esPersonalUnico = false,
   especialidad,
   sedesPsiquiatria,
   sedeInicial = 'sede1',
@@ -298,6 +299,7 @@ export function ConsultasDashboard({
   }>
   ahoraIso?: string
   esPsiquiatria?: boolean
+  esPersonalUnico?: boolean
   especialidad?: EspecialidadClinica
   nombreMedico?: string
   sedesPsiquiatria?: PsiquiatriaSedesNombres
@@ -308,7 +310,12 @@ export function ConsultasDashboard({
     especialidad ?? (esPsiquiatria ? 'PSIQUIATRIA' : 'NEFROLOGIA')
   const esNeurologia = esp === 'NEUROLOGIA'
   const esCosmiatria = esp === 'COSMIATRIA'
-  const muestraAgendaSeguimiento = esPsiquiatria || esNeurologia
+  const esConsultaUnico = esp === 'CONSULTA_UNICO'
+  const esEstiloUnico = esPsiquiatria || esConsultaUnico
+  const usaSedesMultiples = esEstiloUnico || esNeurologia
+  const puedeEditarArchivado = esPersonalUnico || esEstiloUnico
+  const muestraAgendaSeguimiento = esEstiloUnico || esNeurologia || esCosmiatria
+  const tiposSede = obtenerTiposSedePorEspecialidad(esp)
   const tiposConsulta = obtenerTiposConsultaPorEspecialidad(esp)
   const tipoConsultaPorDefecto = obtenerTipoConsultaPorDefecto(esp)
   const etiquetaConsulta = obtenerEtiquetaConsultaEspecialidad(esp)
@@ -399,7 +406,7 @@ export function ConsultasDashboard({
   const [nombreNuevo, setNombreNuevo] = useState('')
   const [apellidoNuevo, setApellidoNuevo] = useState('')
   const [consultationTypeInput, setConsultationTypeInput] = useState<string>(
-    esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeInicial] : tipoConsultaPorDefecto
+    esEstiloUnico ? tiposSede[sedeInicial] : tipoConsultaPorDefecto
   )
   const [motivoInput, setMotivoInput] = useState('')
   const [visitTypeInput, setVisitTypeInput] = useState('Primera vez')
@@ -415,7 +422,7 @@ export function ConsultasDashboard({
     consultaRecienCerrada
       ? {
           tipo: 'ok',
-          texto: esPsiquiatria
+          texto: puedeEditarArchivado
             ? 'Expediente guardado y archivado correctamente. Puedes volver a abrirlo y editarlo en cualquier momento.'
             : 'Consulta firmada y cerrada correctamente. Quedó archivada en la carpeta "Expedientes cerrados".',
         }
@@ -449,23 +456,23 @@ export function ConsultasDashboard({
 
   const consultasPorSedeCount = useMemo(() => {
     const counts: Record<PsiquiatriaSedeKey, number> = { sede1: 0, sede2: 0, sede3: 0 }
-    if (!esPsiquiatria) return counts
+    if (!usaSedesMultiples) return counts
     for (const c of consultas) {
       if (c.status === 'COMPLETADA' || c.status === 'CANCELADA') continue
       const sede = resolverSedePsiquiatriaDeTipo(c.consultationType)
       counts[sede] += 1
     }
     return counts
-  }, [consultas, esPsiquiatria])
+  }, [consultas, usaSedesMultiples])
 
   const consultasScope = useMemo(() => {
-    if (!esPsiquiatria) return consultas
+    if (!usaSedesMultiples) return consultas
     return consultas.filter((c) => resolverSedePsiquiatriaDeTipo(c.consultationType) === sedeActiva)
-  }, [consultas, esPsiquiatria, sedeActiva])
+  }, [consultas, usaSedesMultiples, sedeActiva])
 
   const catalogoPacientes = useMemo(() => {
     const mapa = new Map<string, PacienteResumen>()
-    if (!esPsiquiatria) {
+    if (!usaSedesMultiples) {
       for (const p of pacientes) {
         mapa.set(p.id, p)
       }
@@ -491,7 +498,7 @@ export function ConsultasDashboard({
       }
     }
     return Array.from(mapa.values())
-  }, [esPsiquiatria, sedeActiva, pacientes, consultas, consultasScope])
+  }, [usaSedesMultiples, sedeActiva, pacientes, consultas, consultasScope])
 
   const coincidenciasNombre = useMemo(() => {
     const clave = normalizarTextoClinico(`${nombreNuevo} ${apellidoNuevo}`)
@@ -759,7 +766,7 @@ export function ConsultasDashboard({
     setSedeActiva(nuevaSede)
     setSourceConsultationId('')
     setSelectedExistingId('')
-    setConsultationTypeInput(PSIQUIATRIA_CONSULTATION_TYPES[nuevaSede])
+    setConsultationTypeInput(tiposSede[nuevaSede])
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
       if (nuevaSede === 'sede1') {
@@ -804,8 +811,8 @@ export function ConsultasDashboard({
     setSelectedExistingId(patientId)
     setSourceConsultationId(consultaOrigen.id)
     setConsultationTypeInput(
-      esPsiquiatria
-        ? PSIQUIATRIA_CONSULTATION_TYPES[sedeActiva]
+      usaSedesMultiples
+        ? tiposSede[sedeActiva]
         : consultaOrigen.consultationType || 'Consulta general'
     )
     setMotivoInput('Control de seguimiento')
@@ -830,7 +837,7 @@ export function ConsultasDashboard({
   }
 
   const handleCambiarTipo = async (id: string, nuevoTipo: string) => {
-    if (esPsiquiatria) return
+    if (esEstiloUnico) return
     setActualizandoId(id)
     setMensaje(null)
     try {
@@ -854,7 +861,7 @@ export function ConsultasDashboard({
     targetSede: PsiquiatriaSedeKey,
     moverTodas: boolean
   ) => {
-    if (!esPsiquiatria || targetSede === sedeActiva) return
+    if (!usaSedesMultiples || targetSede === sedeActiva) return
     setActualizandoId(consultationId)
     setMensaje(null)
     try {
@@ -890,7 +897,7 @@ export function ConsultasDashboard({
       setApellidoNuevo('')
       setSelectedExistingId('')
       setConsultationTypeInput(
-        esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeActiva] : 'Consulta general'
+        usaSedesMultiples ? tiposSede[sedeActiva] : 'Consulta general'
       )
       setMotivoInput('')
       setVisitTypeInput('Primera vez')
@@ -938,9 +945,166 @@ export function ConsultasDashboard({
   return (
     <div className="space-y-6">
       {/* ENCABEZADO DE SERVICIO */}
-      {esPsiquiatria ? (
+      {usaSedesMultiples ? (
         <div className="space-y-4">
-          {/* 3 ACÁPITES / CLÍNICAS DE PSIQUIATRÍA CON EDICIÓN DE NOMBRE ARRIBA DE CADA UNO */}
+          {!esPsiquiatria && (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+              <div className="min-w-0 flex-1">
+                {editandoNombreResidencia ? (
+                  <div className="space-y-2 max-w-xl">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Cambiar nombre de la interfaz y especialidad
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label
+                          htmlFor="rename-residency-name-sede"
+                          className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5"
+                        >
+                          Nombre
+                        </label>
+                        <input
+                          id="rename-residency-name-sede"
+                          type="text"
+                          value={nombreResidenciaDraft}
+                          maxLength={100}
+                          onChange={(e) => setNombreResidenciaDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              void guardarNombreResidencia()
+                            } else if (e.key === 'Escape') {
+                              setEditandoNombreResidencia(false)
+                              setErrorNombreResidencia(null)
+                            }
+                          }}
+                          placeholder="Ej. Consulta Única Dr. Pérez"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="rename-residency-specialty-sede"
+                          className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5"
+                        >
+                          Especialidad / Área
+                        </label>
+                        <input
+                          id="rename-residency-specialty-sede"
+                          type="text"
+                          value={especialidadDraft}
+                          maxLength={80}
+                          onChange={(e) => setEspecialidadDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              void guardarNombreResidencia()
+                            } else if (e.key === 'Escape') {
+                              setEditandoNombreResidencia(false)
+                              setErrorNombreResidencia(null)
+                            }
+                          }}
+                          placeholder="Ej. Medicina General, Pediatría..."
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+                    {errorNombreResidencia && (
+                      <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                        {errorNombreResidencia}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={guardandoNombreResidencia}
+                        onClick={() => void guardarNombreResidencia()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        {guardandoNombreResidencia ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Check className="w-3.5 h-3.5" />
+                        )}
+                        Guardar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={guardandoNombreResidencia}
+                        onClick={() => {
+                          setEditandoNombreResidencia(false)
+                          setErrorNombreResidencia(null)
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-60"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <p
+                      className={`text-xs font-semibold ${
+                        esNeurologia
+                          ? 'text-indigo-700 dark:text-indigo-400'
+                          : 'text-teal-700 dark:text-teal-400'
+                      }`}
+                    >
+                      {etiquetaConsulta} · {especialidadActual}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+                        {nombreResidenciaActual}
+                      </h2>
+                      {puedeRenombrar && residencyId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNombreResidenciaDraft(nombreResidenciaActual)
+                            setEspecialidadDraft(especialidadActual)
+                            setErrorNombreResidencia(null)
+                            setOkNombreResidencia(null)
+                            setEditandoNombreResidencia(true)
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          Cambiar nombre
+                        </button>
+                      )}
+                    </div>
+                    {okNombreResidencia && (
+                      <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 mt-1">
+                        {okNombreResidencia}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {puedeRegistrar && !suscripcionBloqueada && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMostrarFormulario((v) => !v)
+                    if (mostrarFormulario) {
+                      setSourceConsultationId('')
+                    }
+                  }}
+                  className={`text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    esNeurologia
+                      ? 'bg-indigo-600 hover:bg-indigo-700'
+                      : 'bg-teal-600 hover:bg-teal-700'
+                  }`}
+                >
+                  {mostrarFormulario ? 'Cerrar formulario' : '+ Nueva Consulta / Cita'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 3 ACÁPITES / CLÍNICAS CON EDICIÓN DE NOMBRE ARRIBA DE CADA UNO */}
           <div className="bg-white dark:bg-slate-800 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {PSIQUIATRIA_SEDE_KEYS.map((key, idx) => {
@@ -1034,7 +1198,7 @@ export function ConsultasDashboard({
             </div>
           </div>
 
-          {puedeRegistrar && !suscripcionBloqueada && (
+          {esPsiquiatria && puedeRegistrar && !suscripcionBloqueada && (
             <div className="flex justify-end">
               <button
                 type="button"
@@ -1330,7 +1494,7 @@ export function ConsultasDashboard({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              {esPsiquiatria ? 'Registrar Consulta / Cita' : `Registrar ${etiquetaConsulta} / Cita`}
+              {esEstiloUnico ? 'Registrar Consulta / Cita' : `Registrar ${etiquetaConsulta} / Cita`}
             </h3>
             <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-700 rounded-lg">
               <button
@@ -1369,12 +1533,12 @@ export function ConsultasDashboard({
           <input
             type="hidden"
             name="consultationType"
-            value={esPsiquiatria ? PSIQUIATRIA_CONSULTATION_TYPES[sedeActiva] : consultationTypeInput}
+            value={usaSedesMultiples ? tiposSede[sedeActiva] : consultationTypeInput}
           />
           <input type="hidden" name="initialStatus" value="EN_SALA" />
 
           {/* RENGLÓN INICIAL: TIPO DE CONSULTA / PROTOCOLO */}
-          {!esPsiquiatria && (
+          {!usaSedesMultiples && (
             <div
               className={`rounded-xl border p-3.5 space-y-2 ${
                 esNeurologia
@@ -1673,7 +1837,7 @@ export function ConsultasDashboard({
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 dark:text-white tabular-nums">
                           #{idx + 1} · {fmtFechaHora(prev.consultationDate)}
-                          {!esPsiquiatria && (
+                          {!esEstiloUnico && (
                             <span className="font-normal text-slate-600 dark:text-slate-300">
                               {' '}
                               · {prev.doctorName || 'Sin médico'}
@@ -1713,7 +1877,7 @@ export function ConsultasDashboard({
 
           <div
             className={`grid grid-cols-1 sm:grid-cols-2 ${
-              esPsiquiatria ? 'md:grid-cols-2' : 'md:grid-cols-3'
+              esEstiloUnico ? 'md:grid-cols-2' : 'md:grid-cols-3'
             } gap-3 pt-2 border-t border-slate-200 dark:border-slate-700`}
           >
             <div>
@@ -1741,12 +1905,12 @@ export function ConsultasDashboard({
                 <option value="Primera vez">Primera vez</option>
                 <option value="Seguimiento">Seguimiento</option>
                 <option value="Control de resultados">Control de resultados</option>
-                <option value={esPsiquiatria ? 'Interconsulta / Crisis' : 'Urgencia ambulatoria'}>
-                  {esPsiquiatria ? 'Interconsulta / Crisis' : 'Urgencia ambulatoria'}
+                <option value={esEstiloUnico ? 'Interconsulta / Crisis' : 'Urgencia ambulatoria'}>
+                  {esEstiloUnico ? 'Interconsulta / Crisis' : 'Urgencia ambulatoria'}
                 </option>
               </select>
             </div>
-            {!esPsiquiatria && (
+            {!esEstiloUnico && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Médico que atiende
@@ -1764,7 +1928,7 @@ export function ConsultasDashboard({
                 </select>
               </div>
             )}
-            <div className={esPsiquiatria ? 'sm:col-span-2' : 'sm:col-span-2 md:col-span-3'}>
+            <div className={esEstiloUnico ? 'sm:col-span-2' : 'sm:col-span-2 md:col-span-3'}>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Motivo de Consulta *
               </label>
@@ -1776,11 +1940,13 @@ export function ConsultasDashboard({
                 placeholder={
                   esPsiquiatria
                     ? 'Ej. Insomnio, ansiedad, seguimiento terapéutico...'
-                    : esNeurologia
-                      ? 'Ej. Migraña, epilepsia, vértigo, temblor, neuropatía, control de ACV...'
-                      : esCosmiatria
-                        ? 'Ej. Evaluación facial, limpieza profunda, melasma, acné, rejuvenecimiento...'
-                        : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
+                    : esConsultaUnico
+                      ? 'Ej. Motivo principal de consulta o seguimiento...'
+                      : esNeurologia
+                        ? 'Ej. Migraña, epilepsia, vértigo, temblor, neuropatía, control de ACV...'
+                        : esCosmiatria
+                          ? 'Ej. Evaluación facial, limpieza profunda, melasma, acné, rejuvenecimiento...'
+                          : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
                 }
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />
@@ -1962,7 +2128,7 @@ export function ConsultasDashboard({
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder={
-              esPsiquiatria
+              esEstiloUnico
                 ? '🔍 Buscar paciente, expediente, diagnóstico...'
                 : '🔍 Buscar paciente, expediente, médico...'
             }
@@ -1995,7 +2161,7 @@ export function ConsultasDashboard({
                   <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
                     {fmtFechaHora(c.consultationDate)}
                   </span>
-                  {!esPsiquiatria && (
+                  {!esEstiloUnico && (
                     <>
                       <span aria-hidden="true">·</span>
                       <span className="font-semibold text-teal-700 dark:text-teal-300">
@@ -2005,10 +2171,14 @@ export function ConsultasDashboard({
                   )}
                   <span aria-hidden="true">·</span>
                   <span className="font-medium">{c.visitType}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${meta.clase}`}>
-                    {meta.label}
-                  </span>
+                  {!esNeurologia && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${meta.clase}`}>
+                        {meta.label}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-baseline gap-2">
@@ -2026,13 +2196,30 @@ export function ConsultasDashboard({
                   <span className="font-semibold">Motivo:</span> {c.chiefComplaint}
                 </p>
 
-                {!esPsiquiatria && c.doctorName && (
+                {esNeurologia && (
+                  <>
+                    <p className="text-xs text-slate-800 dark:text-slate-100">
+                      <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+                        Diagnóstico:
+                      </span>{' '}
+                      {c.diagnosis?.trim() || 'Sin diagnóstico registrado'}
+                    </p>
+                    <p className="text-xs text-slate-700 dark:text-slate-200 line-clamp-2 whitespace-pre-line">
+                      <span className="font-semibold text-teal-700 dark:text-teal-300">
+                        Plan terapéutico:
+                      </span>{' '}
+                      {c.treatmentPlan?.trim() || 'Sin plan terapéutico registrado'}
+                    </p>
+                  </>
+                )}
+
+                {!esEstiloUnico && !esNeurologia && c.doctorName && (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Médico: <strong>{c.doctorName}</strong>
                     {c.doctorRole ? ` (${etiquetaRolClinico(c.doctorRole)})` : ''}
                   </p>
                 )}
-                {!esPsiquiatria && c.updatedByName && (
+                {!esEstiloUnico && !esNeurologia && c.updatedByName && (
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
                     Última modif.: {c.updatedByName}
                     {c.updatedByRole ? ` (${etiquetaRolClinico(c.updatedByRole)})` : ''} ·{' '}
@@ -2042,7 +2229,7 @@ export function ConsultasDashboard({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {esPsiquiatria &&
+                {usaSedesMultiples &&
                   puedeRegistrar &&
                   !suscripcionBloqueada &&
                   c.status !== 'CANCELADA' && (
@@ -2068,7 +2255,7 @@ export function ConsultasDashboard({
                     </select>
                   )}
 
-                {!esPsiquiatria &&
+                {!usaSedesMultiples &&
                   puedeRegistrar &&
                   !suscripcionBloqueada &&
                   c.status !== 'CANCELADA' && (
@@ -2137,7 +2324,7 @@ export function ConsultasDashboard({
               No hay consultas activas en este momento.
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {esPsiquiatria
+              {puedeEditarArchivado
                 ? 'Los expedientes archivados aparecen debajo en "Expedientes cerrados" y siguen siendo editables cuando lo necesites.'
                 : 'Las consultas firmadas y cerradas se archivan automáticamente debajo en "Expedientes cerrados".'}
             </p>
@@ -2158,8 +2345,8 @@ export function ConsultasDashboard({
                 registro{totalCerradosFiltrados === 1 ? '' : 's'})
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {esPsiquiatria
-                  ? 'Agrupados por paciente con el último expediente arriba (#1 primera visita). En Psiquiatría puedes abrir y editar cualquier expediente archivado.'
+                {puedeEditarArchivado
+                  ? 'Agrupados por paciente con el último expediente arriba (#1 primera visita). Puedes abrir y editar cualquier expediente archivado.'
                   : 'Cada paciente agrupa sus expedientes cerrados con el último expediente arriba (#1 primera visita).'}
               </p>
             </div>
@@ -2224,7 +2411,7 @@ export function ConsultasDashboard({
                                 <strong>Última visita:</strong>{' '}
                                 {fmtFechaHora(masReciente.consultationDate)}
                               </span>
-                              {!esPsiquiatria && (
+                              {!esEstiloUnico && (
                                 <span>
                                   <strong>Médico que lo vio:</strong>{' '}
                                   {masReciente.doctorName || 'Sin asignar'}
@@ -2253,7 +2440,7 @@ export function ConsultasDashboard({
 
                     {puedeRegistrar && !suscripcionBloqueada && masReciente && (
                       <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
-                        {esPsiquiatria && (
+                        {usaSedesMultiples && (
                           <select
                             aria-label={`Mover paciente ${patient.firstName} ${patient.lastName} a otra clínica`}
                             disabled={actualizandoId === masReciente.id}
@@ -2292,7 +2479,7 @@ export function ConsultasDashboard({
                       {listaPaciente.map(({ consulta: c, visitNumber }) => {
                         const meta = ESTADO_META[c.status] ?? ESTADO_META.COMPLETADA
                         const planItem = construirResumenSeguimiento(c, muestraAgendaSeguimiento)
-                        const estadoTexto = esPsiquiatria && meta.labelPsiquiatria ? meta.labelPsiquiatria : meta.label
+                        const estadoTexto = puedeEditarArchivado && meta.labelPsiquiatria ? meta.labelPsiquiatria : meta.label
                         return (
                           <div
                             key={c.id}
@@ -2303,7 +2490,7 @@ export function ConsultasDashboard({
                                 <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">
                                   #{visitNumber} · {fmtFechaHora(c.consultationDate)}
                                 </span>
-                                {!esPsiquiatria && (
+                                {!esEstiloUnico && (
                                   <>
                                     <span aria-hidden="true">·</span>
                                     <span className="font-semibold text-teal-700 dark:text-teal-300">
@@ -2320,7 +2507,7 @@ export function ConsultasDashboard({
                                 </span>
                               </div>
 
-                              {!esPsiquiatria && (
+                              {!esEstiloUnico && (
                                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
                                   <strong>Médico que lo vio:</strong>{' '}
                                   {c.doctorName || 'Sin asignar'}
@@ -2343,7 +2530,7 @@ export function ConsultasDashboard({
                               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 <strong>Motivo:</strong> {c.chiefComplaint}
                               </p>
-                              {!esPsiquiatria && c.updatedByName && (
+                              {!esEstiloUnico && c.updatedByName && (
                                 <p className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
                                   Última modif.: {c.updatedByName}
                                   {c.updatedByRole
@@ -2355,7 +2542,7 @@ export function ConsultasDashboard({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              {esPsiquiatria &&
+                              {usaSedesMultiples &&
                                 puedeRegistrar &&
                                 !suscripcionBloqueada &&
                                 c.status !== 'CANCELADA' && (
@@ -2380,7 +2567,7 @@ export function ConsultasDashboard({
                                     ))}
                                   </select>
                                 )}
-                              {!esPsiquiatria &&
+                              {!usaSedesMultiples &&
                                 puedeRegistrar &&
                                 !suscripcionBloqueada &&
                                 c.status !== 'CANCELADA' && (
@@ -2411,7 +2598,7 @@ export function ConsultasDashboard({
                                 href={`/dashboard/consultas/${c.id}`}
                                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white whitespace-nowrap"
                               >
-                                {esPsiquiatria ? 'Ver / Editar expediente →' : 'Ver expediente →'}
+                                {puedeEditarArchivado ? 'Ver / Editar expediente →' : 'Ver expediente →'}
                               </Link>
                               {puedeRegistrar && !suscripcionBloqueada && (
                                 <button
@@ -2437,7 +2624,7 @@ export function ConsultasDashboard({
         </div>
       </details>
 
-      {!esPsiquiatria && historialActividad.length > 0 && (
+      {!esEstiloUnico && historialActividad.length > 0 && (
         <details className="group bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
           <summary className="list-none cursor-pointer px-4 py-3 flex items-center justify-between gap-2 hover:bg-slate-50/70 dark:hover:bg-slate-700/30 [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">

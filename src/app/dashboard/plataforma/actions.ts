@@ -17,7 +17,13 @@ import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
 import { asegurarEnumCardiologia } from '@/lib/cardiologia-bootstrap'
 import { asegurarEnumPsiquiatria } from '@/lib/psiquiatria-bootstrap'
-import { parsearSelectorInterfaz } from '@/lib/especialidad-clinica'
+import {
+  type PlanModalidad,
+  billingModeBaseDesdePlanModalidad,
+  etiquetaPlanModalidad,
+  extraerPlanModalidad,
+  parsearSelectorInterfaz,
+} from '@/lib/especialidad-clinica'
 import {
   MODELO_DEMO_EMAIL,
   MODELO_DEMO_SLUG_PREFIX,
@@ -58,6 +64,28 @@ function crearSlug(texto: string): string {
 
 function parseBillingMode(raw: string): BillingMode {
   return raw === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'RESIDENCY'
+}
+
+function parsePlanModalidad(raw: string): PlanModalidad {
+  if (raw === 'INDIVIDUAL') return 'INDIVIDUAL'
+  if (raw === 'UNICO') return 'UNICO'
+  return 'GRUPAL'
+}
+
+function leerPlanModalidadDesdeForm(
+  formData: FormData,
+  fallbackBilling?: string | null
+): PlanModalidad {
+  const pmRaw = String(formData.get('planModalidad') ?? '').trim().toUpperCase()
+  if (pmRaw === 'GRUPAL' || pmRaw === 'INDIVIDUAL' || pmRaw === 'UNICO') {
+    return pmRaw
+  }
+  const bmRaw = String(formData.get('billingMode') ?? fallbackBilling ?? 'RESIDENCY')
+    .trim()
+    .toUpperCase()
+  if (bmRaw === 'UNICO') return 'UNICO'
+  if (bmRaw === 'INDIVIDUAL') return 'INDIVIDUAL'
+  return 'GRUPAL'
 }
 
 function parsePlanStatus(raw: string): PlanStatus {
@@ -154,11 +182,19 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
     const slugExiste = await prisma.residency.findUnique({ where: { slug: slugBase }, select: { id: true } })
     const slug = slugExiste ? `${slugBase}-${randomInt(100, 1000)}` : slugBase
 
+    const planModalidadModelo: PlanModalidad = formData.has('planModalidad') || formData.has('billingMode')
+      ? leerPlanModalidadDesdeForm(formData, 'RESIDENCY')
+      : interfaceMode === 'PSIQUIATRIA' || especialidadClinica === 'CONSULTA_UNICO'
+        ? 'UNICO'
+        : 'GRUPAL'
+    const billingModeModelo = billingModeBaseDesdePlanModalidad(planModalidadModelo)
+
     const extra: Record<string, unknown> = {
       isDemoModelInterface: true,
       demoModelGroup: 'PRESENTACION_COMPRADORES',
       demoShortLabel,
       demoDescription,
+      planModalidad: planModalidadModelo,
     }
     if (especialidadClinica) {
       extra.especialidadClinica = especialidadClinica
@@ -169,6 +205,17 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
         sede2: 'Clínica San Cristóbal',
         sede3: 'Consulta Privada',
       }
+      extra.consultaSedes = {
+        sede1: 'Clínica Semeco',
+        sede2: 'Clínica San Cristóbal',
+        sede3: 'Consulta Privada',
+      }
+    } else if (especialidadClinica === 'CONSULTA_UNICO') {
+      extra.consultaSedes = {
+        sede1: 'Centro 1',
+        sede2: 'Centro 2',
+        sede3: 'Consulta Privada',
+      }
     }
 
     const creada = await prisma.residency.create({
@@ -177,11 +224,14 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
         slug,
         specialty,
         interfaceMode,
-        planName: 'Plan Presentación Comercial',
-        billingMode: 'RESIDENCY',
+        planName:
+          planModalidadModelo === 'UNICO'
+            ? 'Plan Único Personal'
+            : 'Plan Presentación Comercial',
+        billingMode: billingModeModelo,
         monthlyPriceUsd: 0,
         individualPriceUsd: 0,
-        maxActiveUsers: 25,
+        maxActiveUsers: planModalidadModelo === 'UNICO' ? 1 : 25,
         planStatus: 'ACTIVE',
         isActive: true,
         subscriptionEndsAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
@@ -219,17 +269,29 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
     )
   }
 
-  const billingMode = parseBillingMode(String(formData.get('billingMode') ?? 'RESIDENCY').trim())
-  const planName = String(formData.get('planName') ?? 'Plan Residencia Mensual').trim()
+  const planModalidad = leerPlanModalidadDesdeForm(formData, 'RESIDENCY')
+  const billingMode = billingModeBaseDesdePlanModalidad(planModalidad)
+  const planNameDefault =
+    planModalidad === 'UNICO'
+      ? 'Plan Único Personal'
+      : planModalidad === 'INDIVIDUAL'
+        ? 'Plan Individual'
+        : 'Plan Residencia Mensual'
+  const planName = String(formData.get('planName') ?? planNameDefault).trim() || planNameDefault
   const monthlyPriceUsd = Math.max(0, parseInt(String(formData.get('monthlyPriceUsd') ?? '49'), 10) || 49)
   const individualPriceUsd = Math.max(
     0,
     parseInt(String(formData.get('individualPriceUsd') ?? '15'), 10) || 15
   )
-  const maxActiveUsers = Math.max(1, parseInt(String(formData.get('maxActiveUsers') ?? '25'), 10) || 25)
+  const maxUsersInput = parseInt(String(formData.get('maxActiveUsers') ?? '25'), 10) || 25
+  const maxActiveUsers = planModalidad === 'UNICO' ? 1 : Math.max(1, maxUsersInput)
   const planStatusRaw = String(formData.get('planStatus') ?? 'ACTIVE').trim()
   const planStatus: PlanStatus = planStatusRaw === 'TRIAL' ? 'TRIAL' : 'ACTIVE'
-  const diasVigencia = Math.max(1, parseInt(String(formData.get('diasVigencia') ?? '30'), 10) || 30)
+  const diasVigenciaDefault = planStatus === 'TRIAL' ? '15' : '30'
+  const diasVigencia = Math.max(
+    1,
+    parseInt(String(formData.get('diasVigencia') ?? diasVigenciaDefault), 10) || (planStatus === 'TRIAL' ? 15 : 30)
+  )
 
   const adminName = String(formData.get('adminName') ?? '').trim()
   const adminEmail = String(formData.get('adminEmail') ?? '').trim().toLowerCase()
@@ -284,11 +346,31 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
     await asegurarEnumPsiquiatria()
   }
 
-  const extraNormal: Record<string, unknown> = {}
+  const extraNormal: Record<string, unknown> = {
+    planModalidad,
+  }
   if (especialidadClinica) {
     extraNormal.especialidadClinica = especialidadClinica
   }
-  if (groupPricingEnabled) {
+  if (especialidadClinica === 'CONSULTA_UNICO') {
+    extraNormal.consultaSedes = {
+      sede1: 'Centro 1',
+      sede2: 'Centro 2',
+      sede3: 'Consulta Privada',
+    }
+  } else if (interfaceMode === 'PSIQUIATRIA') {
+    extraNormal.psiquiatriaSedes = {
+      sede1: 'Clínica 1',
+      sede2: 'Clínica 2',
+      sede3: 'Consulta Privada',
+    }
+    extraNormal.consultaSedes = {
+      sede1: 'Clínica 1',
+      sede2: 'Clínica 2',
+      sede3: 'Consulta Privada',
+    }
+  }
+  if (groupPricingEnabled && planModalidad === 'GRUPAL') {
     extraNormal.groupPricing = {
       enabled: true,
       basePriceUsd: monthlyPriceUsd,
@@ -385,7 +467,8 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
   const parsedInterface = parsearSelectorInterfaz(interfaceSelectorRaw)
   const interfaceMode: InterfaceMode = parsedInterface.interfaceMode
   const especialidadClinica = parsedInterface.especialidadClinica
-  const billingMode = parseBillingMode(String(formData.get('billingMode') ?? 'RESIDENCY'))
+  const planModalidad = leerPlanModalidadDesdeForm(formData, 'RESIDENCY')
+  const billingMode = billingModeBaseDesdePlanModalidad(planModalidad)
   const planStatus = parsePlanStatus(String(formData.get('planStatus') ?? 'ACTIVE'))
 
   const monthlyPriceParsed = parseInt(String(formData.get('monthlyPriceUsd') ?? '49'), 10)
@@ -396,8 +479,14 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
     ? Math.max(0, individualPriceParsed)
     : 15
 
-  const maxUsersParsed = parseInt(String(formData.get('maxActiveUsers') ?? '25'), 10)
-  const maxActiveUsers = Number.isFinite(maxUsersParsed) ? Math.max(1, maxUsersParsed) : 25
+  const maxUsersRaw = formData.get('maxActiveUsers')
+  const maxUsersParsed = maxUsersRaw !== null ? parseInt(String(maxUsersRaw), 10) : NaN
+  const maxActiveUsers =
+    planModalidad === 'UNICO'
+      ? 1
+      : Number.isFinite(maxUsersParsed)
+        ? Math.max(1, maxUsersParsed)
+        : 25
 
   const redirectTo = String(formData.get('redirectTo') ?? '').trim()
 
@@ -421,11 +510,27 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
       select: { surgicalStatsExtra: true },
     })
 
-    const nuevoExtra = especialidadClinica
-      ? fusionarSurgicalStatsExtra(actualRes?.surgicalStatsExtra, {
-          especialidadClinica,
-        })
-      : undefined
+    const patchExtra: Record<string, unknown> = {
+      planModalidad,
+    }
+    if (especialidadClinica) {
+      patchExtra.especialidadClinica = especialidadClinica
+    }
+    const prevExtraObj =
+      actualRes?.surgicalStatsExtra &&
+      typeof actualRes.surgicalStatsExtra === 'object' &&
+      !Array.isArray(actualRes.surgicalStatsExtra)
+        ? (actualRes.surgicalStatsExtra as Record<string, unknown>)
+        : {}
+    if (especialidadClinica === 'CONSULTA_UNICO' && !prevExtraObj.consultaSedes) {
+      patchExtra.consultaSedes = {
+        sede1: 'Centro 1',
+        sede2: 'Centro 2',
+        sede3: 'Consulta Privada',
+      }
+    }
+
+    const nuevoExtra = fusionarSurgicalStatsExtra(actualRes?.surgicalStatsExtra, patchExtra)
 
     await prisma.residency.update({
       where: { id: residencyId },
@@ -439,9 +544,7 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
         individualPriceUsd,
         maxActiveUsers,
         isActive: planStatus !== 'SUSPENDED',
-        ...(nuevoExtra !== undefined
-          ? { surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue }
-          : {}),
+        surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
       },
     })
 
@@ -457,13 +560,14 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
         interfaceMode,
         interfaceSelector: interfaceSelectorRaw,
         especialidadClinica,
+        planModalidad,
         billingMode,
         planStatus,
         monthlyPriceUsd,
         individualPriceUsd,
         maxActiveUsers,
       },
-      reason: 'Configuración de residencia actualizada desde plataforma',
+      reason: `Configuración de residencia actualizada (${etiquetaPlanModalidad(planModalidad)})`,
     })
   } catch (err) {
     unstable_rethrow(err)
@@ -606,18 +710,41 @@ export async function extenderSuscripcion(formData: FormData): Promise<void> {
 export async function cambiarModalidadCobroResidencia(formData: FormData): Promise<void> {
   const superAdmin = await exigirSuperAdmin()
   const residencyId = String(formData.get('residencyId') ?? '').trim()
-  const billingMode = parseBillingMode(String(formData.get('billingMode') ?? 'RESIDENCY'))
+  const planModalidad = leerPlanModalidadDesdeForm(formData, 'RESIDENCY')
+  const billingMode = billingModeBaseDesdePlanModalidad(planModalidad)
+  const redirectToRaw = String(formData.get('redirectTo') ?? '').trim()
   if (!residencyId) return
 
   const actual = await prisma.residency.findUnique({
     where: { id: residencyId },
-    select: { id: true, name: true, billingMode: true },
+    select: {
+      id: true,
+      name: true,
+      billingMode: true,
+      maxActiveUsers: true,
+      surgicalStatsExtra: true,
+    },
   })
   if (!actual) return
 
+  const modalidadAnterior = extraerPlanModalidad(actual)
+  const nuevoExtra = fusionarSurgicalStatsExtra(actual.surgicalStatsExtra, {
+    planModalidad,
+  })
+  const nuevoMaxUsers =
+    planModalidad === 'UNICO'
+      ? 1
+      : actual.maxActiveUsers <= 1
+        ? 25
+        : actual.maxActiveUsers
+
   await prisma.residency.update({
     where: { id: residencyId },
-    data: { billingMode },
+    data: {
+      billingMode,
+      maxActiveUsers: nuevoMaxUsers,
+      surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+    },
   })
 
   await logAudit({
@@ -626,9 +753,9 @@ export async function cambiarModalidadCobroResidencia(formData: FormData): Promi
     action: 'update',
     entity: 'residency',
     entityId: residencyId,
-    oldValue: { billingMode: actual.billingMode },
-    newValue: { billingMode },
-    reason: `Modalidad de cobro cambiada a ${billingMode === 'INDIVIDUAL' ? 'Individual por usuario' : 'Grupal por residencia'}`,
+    oldValue: { billingMode: actual.billingMode, planModalidad: modalidadAnterior },
+    newValue: { billingMode, planModalidad, maxActiveUsers: nuevoMaxUsers },
+    reason: `Modalidad cambiada a ${etiquetaPlanModalidad(planModalidad)}`,
   })
 
   revalidatePath('/dashboard/plataforma')
@@ -638,11 +765,17 @@ export async function cambiarModalidadCobroResidencia(formData: FormData): Promi
   revalidatePath('/dashboard/perfil')
   revalidatePath('/dashboard')
 
+  const dest = redirectToRaw.startsWith('/dashboard/plataforma')
+    ? redirectToRaw
+    : `/dashboard/plataforma/residencia/${residencyId}`
+
   redirect(
-    `/dashboard/plataforma/residencia/${residencyId}?ok=${encodeURIComponent(
-      billingMode === 'INDIVIDUAL'
-        ? `Cobro Individual ACTIVADO para ${actual.name}. Cada usuario verá ahora el botón "💳 Mi Suscripción".`
-        : `Cobro Grupal ACTIVADO para ${actual.name}.`
+    `${dest}?ok=${encodeURIComponent(
+      planModalidad === 'UNICO'
+        ? `Plan ÚNICO (1 usuario titular · edición ilimitada) activado para ${actual.name}.`
+        : planModalidad === 'INDIVIDUAL'
+          ? `Cobro Individual ACTIVADO para ${actual.name}. Cada usuario verá ahora el botón "💳 Mi Suscripción".`
+          : `Cobro Grupal ACTIVADO para ${actual.name}.`
     )}`
   )
 }
@@ -1468,10 +1601,29 @@ export async function sacarResidenciaDeModeloAction(params: {
   }
 
   const hasOrigin = Boolean(meta.demoOrigin)
-  const restoredPlanName = meta.demoOrigin?.originalPlanName || 'Plan Residencia Mensual'
-  const restoredBillingMode = hasOrigin && meta.demoOrigin?.originalBillingMode
-    ? parseBillingMode(meta.demoOrigin.originalBillingMode)
-    : parseBillingMode(String(params?.billingMode ?? 'RESIDENCY'))
+  const rawRequestedMode = String(params?.billingMode ?? 'RESIDENCY').trim().toUpperCase()
+  const requestedPlanModalidad: PlanModalidad =
+    rawRequestedMode === 'UNICO'
+      ? 'UNICO'
+      : rawRequestedMode === 'INDIVIDUAL'
+        ? 'INDIVIDUAL'
+        : 'GRUPAL'
+  const restoredPlanModalidad: PlanModalidad =
+    hasOrigin && meta.demoOrigin?.originalBillingMode
+      ? parsePlanModalidad(
+          extraerPlanModalidad({
+            billingMode: meta.demoOrigin.originalBillingMode,
+            surgicalStatsExtra: target.surgicalStatsExtra,
+          })
+        )
+      : requestedPlanModalidad
+  const restoredPlanName =
+    meta.demoOrigin?.originalPlanName ||
+    (restoredPlanModalidad === 'UNICO' ? 'Plan Único Personal' : 'Plan Residencia Mensual')
+  const restoredBillingMode =
+    hasOrigin && meta.demoOrigin?.originalBillingMode
+      ? parseBillingMode(meta.demoOrigin.originalBillingMode)
+      : billingModeBaseDesdePlanModalidad(restoredPlanModalidad)
   const restoredMonthlyPrice =
     hasOrigin && typeof meta.demoOrigin?.originalMonthlyPriceUsd === 'number'
       ? meta.demoOrigin.originalMonthlyPriceUsd
@@ -1495,6 +1647,7 @@ export async function sacarResidenciaDeModeloAction(params: {
       ? { ...(target.surgicalStatsExtra as Record<string, unknown>) }
       : {}
   extraCopy.isDemoModelInterface = false
+  extraCopy.planModalidad = restoredPlanModalidad
   delete extraCopy.demoModelGroup
   delete extraCopy.demoOrigin
   delete extraCopy.demoShortLabel
@@ -1545,6 +1698,7 @@ export async function sacarResidenciaDeModeloAction(params: {
           slug: normalSlug,
           planName: restoredPlanName,
           billingMode: restoredBillingMode,
+          maxActiveUsers: restoredPlanModalidad === 'UNICO' ? 1 : target.maxActiveUsers,
           monthlyPriceUsd: restoredMonthlyPrice,
           individualPriceUsd: restoredIndividualPrice,
           planStatus: restoredPlanStatus,

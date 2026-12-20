@@ -34,6 +34,7 @@ export function PagoHibridoSuscripcion({
   monthlyPriceUsd,
   residencyName,
   billingMode = 'RESIDENCY',
+  esPlanUnico = false,
   titularPago,
   paypalClientId,
   paypalConfigurado,
@@ -45,6 +46,7 @@ export function PagoHibridoSuscripcion({
   monthlyPriceUsd: number
   residencyName: string
   billingMode?: 'RESIDENCY' | 'INDIVIDUAL'
+  esPlanUnico?: boolean
   titularPago?: string
   paypalClientId: string
   paypalConfigurado: boolean
@@ -74,6 +76,7 @@ export function PagoHibridoSuscripcion({
   const contenedorPayPalRef = useRef<HTMLDivElement | null>(null)
 
   const esIndividual = billingMode === 'INDIVIDUAL'
+  const esPersonal = esIndividual || esPlanUnico
   const esRecurrente = modoPago === 'recurrente'
   const montoTotal = esRecurrente
     ? monthlyPriceUsd.toFixed(2)
@@ -251,7 +254,7 @@ export function PagoHibridoSuscripcion({
                 setProcesando(true)
                 setEstadoPago({
                   tipo: 'info',
-                  texto: esIndividual
+                  texto: esPersonal
                     ? 'Verificando pago y activando tu cuenta...'
                     : 'Verificando pago y activando tu residencia...',
                 })
@@ -279,9 +282,11 @@ export function PagoHibridoSuscripcion({
                   const refTexto = json.captureRef ? ` · Ref. ${json.captureRef}` : ''
                   setEstadoPago({
                     tipo: 'ok',
-                    texto: esIndividual
-                      ? `Pago individual confirmado al instante${refTexto}. Tu acceso quedó renovado por ${json.periodMonths ?? periodMonthsRef.current} mes(es).`
-                      : `Pago confirmado al instante${refTexto}. Suscripción renovada por ${json.periodMonths ?? periodMonthsRef.current} mes(es).`,
+                    texto: esPlanUnico
+                      ? `Pago de Plan Único confirmado al instante${refTexto}. Tu acceso quedó renovado por ${json.periodMonths ?? periodMonthsRef.current} mes(es).`
+                      : esIndividual
+                        ? `Pago individual confirmado al instante${refTexto}. Tu acceso quedó renovado por ${json.periodMonths ?? periodMonthsRef.current} mes(es).`
+                        : `Pago confirmado al instante${refTexto}. Suscripción renovada por ${json.periodMonths ?? periodMonthsRef.current} mes(es).`,
                   })
                   router.refresh()
                 } finally {
@@ -388,7 +393,7 @@ export function PagoHibridoSuscripcion({
       script?.removeEventListener('error', onError)
       void instanciaBotones?.close?.()
     }
-  }, [esIndividual, esRecurrente, paypalClientId, paypalHabilitado, router, subActivaId])
+  }, [esIndividual, esPersonal, esPlanUnico, esRecurrente, paypalClientId, paypalHabilitado, router, subActivaId])
 
   const manejarCancelarAutoRenovacion = async () => {
     setCancelandoAuto(true)
@@ -423,7 +428,11 @@ export function PagoHibridoSuscripcion({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-4">
         <div>
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            {esIndividual ? 'Renovar Mi Suscripción Individual' : 'Renovar Suscripción Mensual'}
+            {esPlanUnico
+              ? 'Renovar Mi Plan Único Personal'
+              : esIndividual
+                ? 'Renovar Mi Suscripción Individual'
+                : 'Renovar Suscripción Mensual'}
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Elige cobro mensual automático o pago único por período vía PayPal y tarjetas (Visa / Mastercard).
@@ -448,7 +457,7 @@ export function PagoHibridoSuscripcion({
                   ID PayPal: <span className="font-mono font-bold">{subActivaId}</span> · Tarifa
                   actual calculada: <strong>${monthlyPriceUsd.toFixed(2)} USD/mes</strong>.
                 </p>
-                {detalleTarifaGrupal && (
+                {!esPlanUnico && detalleTarifaGrupal && (
                   <p className="text-[11px] text-emerald-900 dark:text-emerald-200 mt-0.5">
                     Tarifa grupal dinámica ({detalleTarifaGrupal}). Si agregaste o desactivaste usuarios desde que iniciaste la suscripción automática, cancela la anterior y activa una nueva con el monto actualizado o realiza pago único.
                   </p>
@@ -599,10 +608,10 @@ export function PagoHibridoSuscripcion({
           <div>
             <p className="font-semibold text-slate-800 dark:text-slate-200">
               {esRecurrente
-                ? esIndividual
-                  ? `Suscripción mensual automática para ${titularPago || 'tu cuenta'} en ${residencyName}:`
+                ? esPersonal
+                  ? `Suscripción mensual automática para ${titularPago || 'tu cuenta'} (${residencyName}):`
                   : `Suscripción mensual automática para ${residencyName}:`
-                : esIndividual
+                : esPersonal
                   ? `Total a pagar para ${titularPago || 'tu cuenta'} en ${residencyName} (${periodMonths} ${periodMonths === 1 ? 'mes' : 'meses'}):`
                   : `Total a pagar por ${residencyName} (${periodMonths} ${periodMonths === 1 ? 'mes' : 'meses'}):`}
             </p>
@@ -630,9 +639,11 @@ export function PagoHibridoSuscripcion({
 
         {monthlyPriceUsd <= 0 ? (
           <div className="rounded-lg border border-slate-200 bg-slate-50 dark:bg-slate-900/40 dark:border-slate-700 p-4 text-xs text-slate-700 dark:text-slate-300">
-            {esIndividual
-              ? 'Tu residencia tiene configurada una tarifa individual de $0 USD, por lo que no requiere cobro en línea.'
-              : 'Esta residencia tiene configurada una tarifa mensual de $0 USD, por lo que no requiere cobro en línea.'}
+            {esPlanUnico
+              ? 'Tu cuenta tiene configurada una tarifa de $0 USD en Plan Único, por lo que no requiere cobro en línea.'
+              : esIndividual
+                ? 'Tu residencia tiene configurada una tarifa individual de $0 USD, por lo que no requiere cobro en línea.'
+                : 'Esta residencia tiene configurada una tarifa mensual de $0 USD, por lo que no requiere cobro en línea.'}
           </div>
         ) : esRecurrente && subActivaId ? (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/20 dark:border-emerald-800 p-4 text-xs text-emerald-900 dark:text-emerald-200">

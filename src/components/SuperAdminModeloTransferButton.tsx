@@ -46,7 +46,7 @@ export function SuperAdminModeloTransferButton({
   const [adminEmail, setAdminEmail] = useState('')
   const [adminPassword, setAdminPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [billingMode, setBillingMode] = useState<'RESIDENCY' | 'INDIVIDUAL'>('RESIDENCY')
+  const [billingMode, setBillingMode] = useState<'RESIDENCY' | 'INDIVIDUAL' | 'UNICO'>('RESIDENCY')
   const [monthlyPriceUsd, setMonthlyPriceUsd] = useState(49)
   const [individualPriceUsd, setIndividualPriceUsd] = useState(15)
 
@@ -328,13 +328,17 @@ export function SuperAdminModeloTransferButton({
                       </label>
                       <select
                         value={billingMode}
-                        onChange={(e) =>
-                          setBillingMode(e.target.value === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'RESIDENCY')
-                        }
+                        onChange={(e) => {
+                          const v = e.target.value
+                          setBillingMode(
+                            v === 'INDIVIDUAL' ? 'INDIVIDUAL' : v === 'UNICO' ? 'UNICO' : 'RESIDENCY'
+                          )
+                        }}
                         className="w-full px-2 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                       >
                         <option value="RESIDENCY">Grupal</option>
                         <option value="INDIVIDUAL">Individual</option>
+                        <option value="UNICO">Único (1 usuario)</option>
                       </select>
                     </div>
                     <div>

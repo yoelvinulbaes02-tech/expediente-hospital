@@ -56,7 +56,8 @@ import {
 import {
   extraerPsiquiatriaSedes,
   normalizarSedePsiquiatriaKey,
-  resolverTipoConsultaPsiquiatria,
+  resolverTipoConsultaSedeEspecialidad,
+  usaSedesMultiplesEspecialidad,
 } from '@/lib/psiquiatria-sedes'
 import {
   extraerAreasMedicinaInterna,
@@ -64,6 +65,8 @@ import {
   normalizarTextoAreaMI,
 } from '@/lib/medicina-interna-constants'
 import {
+  esModoPersonalUnico,
+  extraerPlanModalidad,
   resolverClaveTemaInterfaz,
   resolverEspecialidadClinica,
 } from '@/lib/especialidad-clinica'
@@ -241,6 +244,12 @@ export default async function DashboardPage({
   const esModoCardiologia = ctx.interfaceMode === 'CARDIOLOGIA'
   const esModoQuirurgicoBase = esModoCirugia || esModoOrtopedia
   const especialidadClinica = resolverEspecialidadClinica(residency)
+  const esConsultaUnico = esModoConsultas && especialidadClinica === 'CONSULTA_UNICO'
+  const esEstiloUnico = esModoPsiquiatria || esConsultaUnico
+  const usaSedesMultiples =
+    esModoPsiquiatria || (esModoConsultas && usaSedesMultiplesEspecialidad(especialidadClinica))
+  const esPersonalUnico = esModoPersonalUnico(residency)
+  const esPlanUnico = extraerPlanModalidad(residency) === 'UNICO'
   const esModoNefrologia =
     !esModoConsultaGeneral &&
     !esModoHemodialisis &&
@@ -268,7 +277,7 @@ export default async function DashboardPage({
   const nombreMedico = ctx.user.fullName || ''
   const emailMedico = ctx.user.email || ''
   const esAdmin = userRole === 'ADMIN'
-  const esPagoIndividual = residency.billingMode === 'INDIVIDUAL'
+  const esPagoIndividual = residency.billingMode === 'INDIVIDUAL' || esPlanUnico
   const puedeVerSuscripcion = esAdmin || esPagoIndividual
   const puedeRegistrar = ROLES_CLINICOS.includes(userRole) && !suscripcionBloqueada
   const puedeEditarServicio = (ROLES_CLINICOS.includes(userRole) || esAdmin) && !suscripcionBloqueada
@@ -1392,8 +1401,8 @@ export default async function DashboardPage({
       createdAt: c.createdAt.toISOString(),
       updatedAt: c.updatedAt.toISOString(),
       status: c.status,
-      consultationType: esModoPsiquiatria
-        ? resolverTipoConsultaPsiquiatria(c.consultationType)
+      consultationType: esEstiloUnico
+        ? resolverTipoConsultaSedeEspecialidad(c.consultationType, especialidadClinica)
         : c.consultationType ?? 'Consulta general',
       visitType: c.visitType,
       chiefComplaint: c.chiefComplaint,
@@ -1405,10 +1414,10 @@ export default async function DashboardPage({
       weightUnit: c.weightUnit,
       heightCm: c.heightCm,
       doctorId: c.doctorId,
-      doctorName: esModoPsiquiatria ? null : c.doctorName,
-      doctorRole: esModoPsiquiatria ? null : c.doctor?.role ? String(c.doctor.role) : null,
-      updatedByName: esModoPsiquiatria ? null : editor?.fullName ?? editorEmail ?? null,
-      updatedByRole: esModoPsiquiatria ? null : editor?.role ?? null,
+      doctorName: esEstiloUnico ? null : c.doctorName,
+      doctorRole: esEstiloUnico ? null : c.doctor?.role ? String(c.doctor.role) : null,
+      updatedByName: esEstiloUnico ? null : editor?.fullName ?? editorEmail ?? null,
+      updatedByRole: esEstiloUnico ? null : editor?.role ?? null,
       patient: c.patient,
     }
   })
@@ -1681,15 +1690,16 @@ export default async function DashboardPage({
             puedeRegistrar={puedeRegistrar}
             suscripcionBloqueada={suscripcionBloqueada}
             consultaRecienCerrada={cerrada === '1'}
-            historialActividad={esModoPsiquiatria ? [] : historialActividadConsultas}
+            historialActividad={esEstiloUnico ? [] : historialActividadConsultas}
             ahoraIso={ahoraIso}
             esPsiquiatria={esModoPsiquiatria}
+            esPersonalUnico={esPersonalUnico}
             especialidad={especialidadClinica}
             nombreMedico={nombreMedico}
             sedesPsiquiatria={
-              esModoPsiquiatria ? extraerPsiquiatriaSedes(residency.surgicalStatsExtra) : undefined
+              usaSedesMultiples ? extraerPsiquiatriaSedes(residency.surgicalStatsExtra) : undefined
             }
-            sedeInicial={esModoPsiquiatria ? normalizarSedePsiquiatriaKey(sede) : 'sede1'}
+            sedeInicial={usaSedesMultiples ? normalizarSedePsiquiatriaKey(sede) : 'sede1'}
           />
         ) : esModoHemodialisis ? (
           <div className="space-y-6">

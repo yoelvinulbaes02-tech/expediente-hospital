@@ -27,12 +27,16 @@ import {
   PSIQUIATRIA_CONSULTATION_TYPES,
   PSIQUIATRIA_SEDE_KEYS,
   extraerPsiquiatriaSedes,
+  obtenerTiposSedePorEspecialidad,
   resolverSedePsiquiatriaDeTipo,
   resolverTipoConsultaPsiquiatria,
+  resolverTipoConsultaSedeEspecialidad,
+  usaSedesMultiplesEspecialidad,
   type PsiquiatriaSedeKey,
   type PsiquiatriaSedesNombres,
 } from '@/lib/psiquiatria-sedes'
 import {
+  esModoPersonalUnico,
   esTipoConsultaValidoEspecialidad,
   obtenerTipoConsultaPorDefecto,
   resolverEspecialidadClinica,
@@ -62,6 +66,7 @@ async function exigirAccesoConsulta(consultationId?: string) {
         residency: {
           select: {
             interfaceMode: true,
+            billingMode: true,
             name: true,
             specialty: true,
             slug: true,
@@ -119,14 +124,20 @@ export async function crearConsulta(formData: FormData): Promise<{
 
     const esPsiquiatria = ctx.interfaceMode === 'PSIQUIATRIA'
     const especialidad = resolverEspecialidadClinica(ctx.residency)
+    const esConsultaUnico = especialidad === 'CONSULTA_UNICO'
     const patientMode = String(formData.get('patientMode') ?? 'new')
     const visitType = String(formData.get('visitType') ?? 'Primera vez').trim() || 'Primera vez'
     const consultationTypeRaw = String(
       formData.get('consultationType') ?? obtenerTipoConsultaPorDefecto(especialidad)
     ).trim()
+    const esSedeMarker =
+      usaSedesMultiplesEspecialidad(especialidad) &&
+      (consultationTypeRaw.endsWith('· Sede 2') || consultationTypeRaw.endsWith('· Sede 3'))
     const consultationType = esPsiquiatria
       ? resolverTipoConsultaPsiquiatria(consultationTypeRaw)
-      : validarTipoConsultaEspecialidad(consultationTypeRaw, especialidad)
+      : esConsultaUnico || esSedeMarker
+        ? resolverTipoConsultaSedeEspecialidad(consultationTypeRaw, especialidad)
+        : validarTipoConsultaEspecialidad(consultationTypeRaw, especialidad)
     const chiefComplaintInput = String(formData.get('chiefComplaint') ?? '').trim()
     const numeroAutorizacionInput = String(formData.get('numeroAutorizacion') ?? '').trim().slice(0, 80)
     const consultationDateStr = String(formData.get('consultationDate') ?? '').trim()
@@ -146,7 +157,7 @@ export async function crearConsulta(formData: FormData): Promise<{
 
     let doctorId: string | null = null
     let doctorName: string | null = null
-    if (!esPsiquiatria && doctorIdInput) {
+    if (!esPsiquiatria && !esConsultaUnico && doctorIdInput) {
       const doc = await prisma.user.findFirst({
         where: { id: doctorIdInput, residencyId, isActive: true },
         select: { id: true, fullName: true },
@@ -157,6 +168,7 @@ export async function crearConsulta(formData: FormData): Promise<{
       }
     } else if (
       esPsiquiatria ||
+      esConsultaUnico ||
       (initialStatus === 'EN_CONSULTA' &&
         (ROLES_MEDICOS.includes(ctx.user.role) || ctx.user.role === 'ADMIN'))
     ) {
@@ -257,9 +269,27 @@ export async function crearConsulta(formData: FormData): Promise<{
           })
         }
       } else {
+        const esNeuro = especialidad === 'NEUROLOGIA'
+
+        const generarSiguienteExpedienteAscendente = async (offset = 0) => {
+          const existentes = await prisma.patient.findMany({
+            where: { residencyId },
+            select: { expedienteNumber: true },
+          })
+          let maxNum = 0
+          for (const row of existentes) {
+            const trimmed = (row.expedienteNumber ?? '').trim()
+            if (/^\d+$/.test(trimmed)) {
+              const n = parseInt(trimmed, 10)
+              if (Number.isFinite(n) && n > maxNum) maxNum = n
+            }
+          }
+          return String(maxNum + 1 + offset)
+        }
+
         const generarExpedienteUnico = async () => {
           const anio = new Date().getFullYear()
-          const prefijo = especialidad === 'NEUROLOGIA' ? 'NEU' : 'CON'
+          const prefijo = 'CON'
           for (let intento = 0; intento < 8; intento++) {
             const candidato = `${prefijo}-${anio}-${randomInt(1000, 10000)}`
             const existe = await prisma.patient.findFirst({
@@ -271,44 +301,73 @@ export async function crearConsulta(formData: FormData): Promise<{
           return `${prefijo}-${anio}-${String(Date.now()).slice(-6)}`
         }
 
-        const esNeuro = especialidad === 'NEUROLOGIA'
-        const expedienteNumber =
-          !esNeuro && expInput
+        let expedienteNumber = esNeuro
+          ? await generarSiguienteExpedienteAscendente(0)
+          : expInput
             ? expInput
-            : esNeuro && expInput
-              ? expInput
-              : await generarExpedienteUnico()
+            : await generarExpedienteUnico()
 
-        const duplicado = await prisma.patient.findFirst({
-          where: { residencyId, expedienteNumber },
-          select: { id: true },
-        })
-        if (duplicado) {
-          return { ok: false, error: `Ya existe un paciente con el expediente ${expedienteNumber}.` }
+        if (!esNeuro) {
+          const duplicado = await prisma.patient.findFirst({
+            where: { residencyId, expedienteNumber },
+            select: { id: true },
+          })
+          if (duplicado) {
+            return { ok: false, error: `Ya existe un paciente con el expediente ${expedienteNumber}.` }
+          }
         }
 
         let nuevoPaciente
-        try {
-          nuevoPaciente = await prisma.patient.create({
-            data: {
-              residencyId,
-              expedienteNumber,
-              firstName,
-              lastName,
-              age: age !== null && !isNaN(age) ? age : null,
-              sex,
-              phone,
-              cedula,
-            },
-          })
-        } catch (createErr: unknown) {
-          if ((createErr as { code?: string })?.code === 'P2002') {
-            return {
-              ok: false,
-              error: `Ya existe un paciente con el expediente ${expedienteNumber}.`,
+        if (esNeuro) {
+          for (let intento = 0; intento < 10; intento++) {
+            try {
+              nuevoPaciente = await prisma.patient.create({
+                data: {
+                  residencyId,
+                  expedienteNumber,
+                  firstName,
+                  lastName,
+                  age: age !== null && !isNaN(age) ? age : null,
+                  sex,
+                  phone,
+                  cedula,
+                },
+              })
+              break
+            } catch (createErr: unknown) {
+              if ((createErr as { code?: string })?.code === 'P2002' && intento < 9) {
+                expedienteNumber = await generarSiguienteExpedienteAscendente(intento + 1)
+                continue
+              }
+              throw createErr
             }
           }
-          throw createErr
+          if (!nuevoPaciente) {
+            return { ok: false, error: 'No se pudo asignar un número de expediente consecutivo.' }
+          }
+        } else {
+          try {
+            nuevoPaciente = await prisma.patient.create({
+              data: {
+                residencyId,
+                expedienteNumber,
+                firstName,
+                lastName,
+                age: age !== null && !isNaN(age) ? age : null,
+                sex,
+                phone,
+                cedula,
+              },
+            })
+          } catch (createErr: unknown) {
+            if ((createErr as { code?: string })?.code === 'P2002') {
+              return {
+                ok: false,
+                error: `Ya existe un paciente con el expediente ${expedienteNumber}.`,
+              }
+            }
+            throw createErr
+          }
         }
 
         await prisma.allergy.create({
@@ -458,15 +517,15 @@ export async function cambiarEstadoConsulta(
     const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
     if (!consulta) return { ok: false, error: 'Consulta no encontrada.' }
 
-    const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
-    if (consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPsiquiatria)) {
+    const esPersonalUnico = esModoPersonalUnico(consulta.residency)
+    if (consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPersonalUnico)) {
       return {
         ok: false,
         error: 'Este expediente ya está cerrado y no puede cambiarse de estado.',
       }
     }
 
-    if (!puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)) {
+    if (!puedeEditarNotasConsulta(consulta, ctx.user, esPersonalUnico)) {
       return {
         ok: false,
         error: `Solo el médico autor (${consulta.doctorName || consulta.updatedBy || 'autor'}) puede cambiar el estado de esta consulta.`,
@@ -761,19 +820,19 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
       },
     })
 
-    const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
+    const esPersonalUnico = esModoPersonalUnico(consulta.residency)
     const puedeEditarFechaConsulta =
       nuevaFechaConsulta &&
       consulta.status !== 'CANCELADA' &&
-      (esPsiquiatria || consulta.status !== 'COMPLETADA') &&
-      puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)
+      (esPersonalUnico || consulta.status !== 'COMPLETADA') &&
+      puedeEditarNotasConsulta(consulta, ctx.user, esPersonalUnico)
 
     const especialidadConsulta = resolverEspecialidadClinica(consulta.residency)
     const debeActualizarNeuroMeta =
       actualizarNeuroMeta &&
       especialidadConsulta === 'NEUROLOGIA' &&
       consulta.status !== 'CANCELADA' &&
-      consulta.status !== 'COMPLETADA'
+      (esPersonalUnico || consulta.status !== 'COMPLETADA')
 
     const consultaUpdates: {
       consultationDate?: Date
@@ -1081,9 +1140,16 @@ export async function iniciarNuevaAtencionConsulta(
     }
 
     const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
+    const espNueva = resolverEspecialidadClinica(consulta.residency)
+    const esSedeMarkerNueva =
+      usaSedesMultiplesEspecialidad(espNueva) &&
+      (consulta.consultationType?.endsWith('· Sede 2') ||
+        consulta.consultationType?.endsWith('· Sede 3'))
     const tipoConsultaNueva = esPsiquiatria
       ? resolverTipoConsultaPsiquiatria(consulta.consultationType)
-      : consulta.consultationType || 'Consulta general'
+      : espNueva === 'CONSULTA_UNICO' || esSedeMarkerNueva
+        ? resolverTipoConsultaSedeEspecialidad(consulta.consultationType, espNueva)
+        : consulta.consultationType || obtenerTipoConsultaPorDefecto(espNueva)
 
     const nueva = await prisma.consultation.create({
       data: {
@@ -1756,8 +1822,9 @@ export async function guardarNombreSedePsiquiatria(
       return { ok: false, error: 'Pestaña no válida.' }
     }
     const { ctx } = await exigirAccesoConsulta()
-    if (!ctx.residency || !esResidenciaPsiquiatria(ctx.residency)) {
-      return { ok: false, error: 'Esta configuración pertenece únicamente a Psiquiatría.' }
+    const esp = resolverEspecialidadClinica(ctx.residency)
+    if (!ctx.residency || (!esResidenciaPsiquiatria(ctx.residency) && !usaSedesMultiplesEspecialidad(esp))) {
+      return { ok: false, error: 'Esta configuración de sedes no está habilitada para esta interfaz.' }
     }
 
     const nombre = String(nombreRaw ?? '').trim().slice(0, 60)
@@ -1780,7 +1847,8 @@ export async function guardarNombreSedePsiquiatria(
 
     const nextExtra = {
       ...actualExtra,
-      psiquiatriaSedes: nextSedes,
+      consultaSedes: nextSedes,
+      ...(esResidenciaPsiquiatria(ctx.residency) ? { psiquiatriaSedes: nextSedes } : {}),
     }
 
     await prisma.residency.update({
@@ -1798,7 +1866,7 @@ export async function guardarNombreSedePsiquiatria(
       entityId: ctx.residency.id,
       oldValue: { [sedeKey]: prevSedes[sedeKey] },
       newValue: { [sedeKey]: nombre },
-      reason: `Nombre de sede en Psiquiatría actualizado (${prevSedes[sedeKey]} → ${nombre})`,
+      reason: `Nombre de clínica/sede actualizado (${prevSedes[sedeKey]} → ${nombre})`,
     })
 
     revalidatePath('/dashboard')
@@ -1828,15 +1896,18 @@ export async function moverConsultaSedePsiquiatria(
 
     const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
     if (!consulta) return { ok: false, error: 'Expediente no encontrado.' }
-    if (!esResidenciaPsiquiatria(consulta.residency)) {
-      return { ok: false, error: 'Esta acción está disponible únicamente en Psiquiatría.' }
+    const esp = resolverEspecialidadClinica(consulta.residency)
+    const esPsi = esResidenciaPsiquiatria(consulta.residency)
+    if (!esPsi && !usaSedesMultiplesEspecialidad(esp)) {
+      return { ok: false, error: 'Esta acción solo está disponible en interfaces con múltiples clínicas.' }
     }
     if (consulta.status === 'CANCELADA') {
       return { ok: false, error: 'No se puede mover una consulta cancelada.' }
     }
 
     const sedeAnterior = resolverSedePsiquiatriaDeTipo(consulta.consultationType)
-    const tipoDestino = PSIQUIATRIA_CONSULTATION_TYPES[targetSede]
+    const mapaTipos = esPsi ? PSIQUIATRIA_CONSULTATION_TYPES : obtenerTiposSedePorEspecialidad(esp)
+    const tipoDestino = mapaTipos[targetSede]
     const sedesNombres = extraerPsiquiatriaSedes(consulta.residency.surgicalStatsExtra)
 
     let movedCount = 0
@@ -1889,8 +1960,8 @@ export async function moverConsultaSedePsiquiatria(
         authorRole: String(ctx.user.role),
       },
       reason: moverTodasDelPaciente
-        ? `Paciente trasladado completo en Psiquiatría (${sedesNombres[sedeAnterior]} → ${sedesNombres[targetSede]}, ${movedCount} expediente(s))`
-        : `Expediente movido en Psiquiatría (${sedesNombres[sedeAnterior]} → ${sedesNombres[targetSede]})`,
+        ? `Paciente trasladado completo (${sedesNombres[sedeAnterior]} → ${sedesNombres[targetSede]}, ${movedCount} expediente(s))`
+        : `Expediente movido de clínica (${sedesNombres[sedeAnterior]} → ${sedesNombres[targetSede]})`,
     })
 
     revalidatePath('/dashboard')
@@ -1903,3 +1974,73 @@ export async function moverConsultaSedePsiquiatria(
     }
   }
 }
+
+export async function actualizarExpedienteRapidoConsulta(
+  consultationId: string,
+  expedienteNumberRaw: string
+): Promise<{ ok: boolean; error?: string; expedienteNumber?: string }> {
+  try {
+    const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
+    if (!consulta) return { ok: false, error: 'Expediente no encontrado.' }
+    const nuevoExp = expedienteNumberRaw.trim()
+    if (!nuevoExp) {
+      return { ok: false, error: 'El número de expediente no puede estar vacío.' }
+    }
+    if (nuevoExp.length > 50) {
+      return { ok: false, error: 'Máximo 50 caracteres para el expediente.' }
+    }
+
+    const pacienteActual = await prisma.patient.findUnique({
+      where: { id: consulta.patientId },
+      select: { expedienteNumber: true },
+    })
+    if (!pacienteActual) return { ok: false, error: 'Paciente no encontrado.' }
+    const previo = pacienteActual.expedienteNumber
+    if (previo === nuevoExp) {
+      return { ok: true, expedienteNumber: nuevoExp }
+    }
+
+    const existente = await prisma.patient.findFirst({
+      where: {
+        residencyId: consulta.residencyId,
+        expedienteNumber: nuevoExp,
+        id: { not: consulta.patientId },
+      },
+      select: { id: true },
+    })
+    if (existente) {
+      return { ok: false, error: `Ya existe otro paciente con el expediente "${nuevoExp}".` }
+    }
+
+    await prisma.patient.update({
+      where: { id: consulta.patientId },
+      data: { expedienteNumber: nuevoExp },
+    })
+
+    await logAudit({
+      actorId: ctx.user.id,
+      actorRole: String(ctx.user.role),
+      action: 'update',
+      entity: 'patient',
+      entityId: consulta.patientId,
+      patientId: consulta.patientId,
+      oldValue: { expedienteNumber: previo },
+      newValue: {
+        expedienteNumber: nuevoExp,
+        authorName: ctx.user.fullName,
+        authorRole: String(ctx.user.role),
+      },
+      reason: `Expediente actualizado directamente desde cabecera de consulta (${previo} → ${nuevoExp})`,
+    })
+
+    revalidatePath('/dashboard')
+    revalidatePath(`/dashboard/consultas/${consultationId}`)
+    return { ok: true, expedienteNumber: nuevoExp }
+  } catch (e: unknown) {
+    return {
+      ok: false,
+      error: (e as Error)?.message || 'No se pudo actualizar el número de expediente.',
+    }
+  }
+}
+

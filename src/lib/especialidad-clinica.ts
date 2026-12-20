@@ -1,4 +1,11 @@
-export type EspecialidadClinica = 'NEFROLOGIA' | 'NEUROLOGIA' | 'COSMIATRIA' | 'PSIQUIATRIA'
+export type EspecialidadClinica =
+  | 'NEFROLOGIA'
+  | 'NEUROLOGIA'
+  | 'COSMIATRIA'
+  | 'PSIQUIATRIA'
+  | 'CONSULTA_UNICO'
+
+export type PlanModalidad = 'GRUPAL' | 'INDIVIDUAL' | 'UNICO'
 
 function esPsiquiatriaPuro(
   residency?: {
@@ -45,6 +52,12 @@ export const TIPOS_CONSULTA_COSMIATRIA = [
   'Control post-procedimiento',
 ] as const
 
+export const TIPOS_CONSULTA_UNICO = [
+  'Consulta',
+  'Consulta · Sede 2',
+  'Consulta · Sede 3',
+] as const
+
 function normalizarClave(texto?: string | null): string {
   return (texto ?? '')
     .normalize('NFD')
@@ -55,6 +68,7 @@ function normalizarClave(texto?: string | null): string {
 
 export type ResidencyLike = {
   interfaceMode?: string | null
+  billingMode?: string | null
   name?: string | null
   specialty?: string | null
   slug?: string | null
@@ -68,10 +82,56 @@ export function extraerEspecialidadExplicita(
     return null
   }
   const raw = (surgicalStatsExtra as Record<string, unknown>).especialidadClinica
-  if (raw === 'NEUROLOGIA' || raw === 'COSMIATRIA' || raw === 'NEFROLOGIA' || raw === 'PSIQUIATRIA') {
+  if (
+    raw === 'NEUROLOGIA' ||
+    raw === 'COSMIATRIA' ||
+    raw === 'NEFROLOGIA' ||
+    raw === 'PSIQUIATRIA' ||
+    raw === 'CONSULTA_UNICO'
+  ) {
     return raw
   }
   return null
+}
+
+export function extraerPlanModalidadExplicito(
+  surgicalStatsExtra: unknown
+): PlanModalidad | null {
+  if (!surgicalStatsExtra || typeof surgicalStatsExtra !== 'object' || Array.isArray(surgicalStatsExtra)) {
+    return null
+  }
+  const raw = (surgicalStatsExtra as Record<string, unknown>).planModalidad
+  if (raw === 'GRUPAL' || raw === 'INDIVIDUAL' || raw === 'UNICO') {
+    return raw
+  }
+  return null
+}
+
+export function extraerPlanModalidad(residency?: ResidencyLike | null): PlanModalidad {
+  if (!residency) return 'GRUPAL'
+  const explicito = extraerPlanModalidadExplicito(residency.surgicalStatsExtra)
+  if (explicito) return explicito
+  const esp = resolverEspecialidadClinica(residency)
+  if (esp === 'PSIQUIATRIA' || esp === 'CONSULTA_UNICO') return 'UNICO'
+  if (residency.billingMode === 'INDIVIDUAL') return 'INDIVIDUAL'
+  return 'GRUPAL'
+}
+
+export function esModoPersonalUnico(residency?: ResidencyLike | null): boolean {
+  if (!residency) return false
+  return extraerPlanModalidad(residency) === 'UNICO'
+}
+
+export function etiquetaPlanModalidad(mode: PlanModalidad): string {
+  if (mode === 'UNICO') return 'Único (1 usuario)'
+  if (mode === 'INDIVIDUAL') return 'Individual'
+  return 'Grupal'
+}
+
+export function billingModeBaseDesdePlanModalidad(
+  mode: PlanModalidad
+): 'RESIDENCY' | 'INDIVIDUAL' {
+  return mode === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'RESIDENCY'
 }
 
 export function resolverEspecialidadClinica(residency?: ResidencyLike | null): EspecialidadClinica {
@@ -119,6 +179,9 @@ export function parsearSelectorInterfaz(raw: string): {
   interfaceMode: InterfaceModeBase
   especialidadClinica: EspecialidadClinica | null
 } {
+  if (raw === 'CONSULTAS_UNICO') {
+    return { interfaceMode: 'CONSULTAS', especialidadClinica: 'CONSULTA_UNICO' }
+  }
   if (raw === 'CONSULTAS_NEUROLOGIA') {
     return { interfaceMode: 'CONSULTAS', especialidadClinica: 'NEUROLOGIA' }
   }
@@ -153,6 +216,7 @@ export function valorSelectorInterfaz(residency?: ResidencyLike | null): string 
   const mode = String(residency.interfaceMode ?? 'CONSULTAS')
   if (mode === 'CONSULTAS') {
     const esp = resolverEspecialidadClinica(residency)
+    if (esp === 'CONSULTA_UNICO') return 'CONSULTAS_UNICO'
     if (esp === 'NEUROLOGIA') return 'CONSULTAS_NEUROLOGIA'
     if (esp === 'COSMIATRIA') return 'CONSULTAS_COSMIATRIA'
     return 'CONSULTAS'
@@ -169,6 +233,8 @@ export function valorSelectorInterfaz(residency?: ResidencyLike | null): string 
 export function etiquetaInterfazResidencia(residency?: ResidencyLike | null): string {
   const val = valorSelectorInterfaz(residency)
   switch (val) {
+    case 'CONSULTAS_UNICO':
+      return 'Consulta Único'
     case 'CONSULTAS_NEUROLOGIA':
       return 'Consulta de Neurología'
     case 'CONSULTAS_COSMIATRIA':
@@ -205,12 +271,14 @@ export function etiquetaInterfazResidencia(residency?: ResidencyLike | null): st
 export function obtenerTiposConsultaPorEspecialidad(
   especialidad: EspecialidadClinica
 ): readonly string[] {
+  if (especialidad === 'CONSULTA_UNICO') return TIPOS_CONSULTA_UNICO
   if (especialidad === 'NEUROLOGIA') return TIPOS_CONSULTA_NEUROLOGIA
   if (especialidad === 'COSMIATRIA') return TIPOS_CONSULTA_COSMIATRIA
   return TIPOS_CONSULTA_NEFROLOGIA
 }
 
 export function obtenerTipoConsultaPorDefecto(especialidad: EspecialidadClinica): string {
+  if (especialidad === 'CONSULTA_UNICO') return TIPOS_CONSULTA_UNICO[0]
   if (especialidad === 'NEUROLOGIA') return TIPOS_CONSULTA_NEUROLOGIA[0]
   if (especialidad === 'COSMIATRIA') return TIPOS_CONSULTA_COSMIATRIA[0]
   if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'
@@ -238,6 +306,7 @@ export function esTipoConsultaValidoEspecialidad(
 export function obtenerEtiquetaConsultaEspecialidad(
   especialidad: EspecialidadClinica
 ): string {
+  if (especialidad === 'CONSULTA_UNICO') return 'Consulta Único'
   if (especialidad === 'NEUROLOGIA') return 'Consulta de Neurología'
   if (especialidad === 'COSMIATRIA') return 'Consulta de Medicina Estética'
   if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'
@@ -247,6 +316,7 @@ export function obtenerEtiquetaConsultaEspecialidad(
 export function obtenerEtiquetaHospitalizacionEspecialidad(
   especialidad: EspecialidadClinica
 ): string {
+  if (especialidad === 'CONSULTA_UNICO') return 'Consulta Único'
   if (especialidad === 'NEUROLOGIA') return 'Hospitalización / Neurología'
   if (especialidad === 'COSMIATRIA') return 'Clínica / Medicina Estética'
   if (especialidad === 'PSIQUIATRIA') return 'Psiquiatría'

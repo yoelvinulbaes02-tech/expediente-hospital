@@ -22,8 +22,9 @@ import {
 } from '@/lib/consultas-auth'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
-import { resolverTipoConsultaPsiquiatria } from '@/lib/psiquiatria-sedes'
+import { resolverTipoConsultaPsiquiatria, resolverTipoConsultaSedeEspecialidad, usaSedesMultiplesEspecialidad } from '@/lib/psiquiatria-sedes'
 import {
+  esModoPersonalUnico,
   esTipoConsultaValidoEspecialidad,
   obtenerTipoConsultaPorDefecto,
   resolverEspecialidadClinica,
@@ -135,6 +136,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       residency: {
         select: {
           interfaceMode: true,
+          billingMode: true,
           name: true,
           specialty: true,
           slug: true,
@@ -183,8 +185,11 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   const accion = payload.accion ?? 'guardar'
 
   const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
+  const especialidad = resolverEspecialidadClinica(consulta.residency)
+  const esConsultaUnico = especialidad === 'CONSULTA_UNICO'
+  const esPersonalUnico = esModoPersonalUnico(consulta.residency)
 
-  if (!puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)) {
+  if (!puedeEditarNotasConsulta(consulta, ctx.user, esPersonalUnico)) {
     const autor = consulta.doctorName || consulta.updatedBy || 'el médico autor'
     return {
       ok: false,
@@ -194,7 +199,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   }
 
   const bloqueoPorCierre =
-    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPsiquiatria)
+    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPersonalUnico)
 
   if (bloqueoPorCierre && accion !== 'reabrir') {
     return {
@@ -217,17 +222,21 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       ? String(payload.visitType).trim() || 'Primera vez'
       : consulta.visitType
 
-  const especialidad = resolverEspecialidadClinica(consulta.residency)
   const tipoDefaultEsp = obtenerTipoConsultaPorDefecto(especialidad)
   const consultationTypeRaw =
     payload.consultationType !== undefined
       ? String(payload.consultationType).trim()
       : consulta.consultationType || tipoDefaultEsp
+  const esSedeMarker =
+    usaSedesMultiplesEspecialidad(especialidad) &&
+    (consultationTypeRaw.endsWith('· Sede 2') || consultationTypeRaw.endsWith('· Sede 3'))
   const consultationType = esPsiquiatria
     ? resolverTipoConsultaPsiquiatria(consultationTypeRaw)
-    : esTipoConsultaValidoEspecialidad(consultationTypeRaw, especialidad)
-      ? consultationTypeRaw
-      : consulta.consultationType || tipoDefaultEsp
+    : esConsultaUnico || esSedeMarker
+      ? resolverTipoConsultaSedeEspecialidad(consultationTypeRaw, especialidad)
+      : esTipoConsultaValidoEspecialidad(consultationTypeRaw, especialidad)
+        ? consultationTypeRaw
+        : consulta.consultationType || tipoDefaultEsp
 
   const bloodPressureRaw =
     payload.bloodPressure !== undefined ? aTextoOpcional(payload.bloodPressure) : consulta.bloodPressure

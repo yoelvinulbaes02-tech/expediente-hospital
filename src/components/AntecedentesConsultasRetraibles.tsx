@@ -29,6 +29,7 @@ export function AntecedentesConsultasRetraibles({
   abiertoPorDefecto = false,
   esPsiquiatria = false,
   esNeurologia = false,
+  esConsultaUnico = false,
 }: {
   consultationId: string
   inicial: AntecedentesConsultaState
@@ -37,6 +38,7 @@ export function AntecedentesConsultasRetraibles({
   abiertoPorDefecto?: boolean
   esPsiquiatria?: boolean
   esNeurologia?: boolean
+  esConsultaUnico?: boolean
 }) {
   const router = useRouter()
   const { abierto, toggle, abrir } = useSeccionRetraible(abiertoPorDefecto)
@@ -195,7 +197,7 @@ export function AntecedentesConsultasRetraibles({
             }`}
           />
           <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-            {esPsiquiatria ? 'Antecedentes' : 'Antecedentes Médicos'}
+            {esPsiquiatria || esConsultaUnico ? 'Antecedentes' : 'Antecedentes Médicos'}
           </h2>
         </button>
 
@@ -265,32 +267,40 @@ export function AntecedentesConsultasRetraibles({
 
         {editando ? (
           <div className="space-y-2.5">
-            {esPsiquiatria && (
+            {(esPsiquiatria || esConsultaUnico) && (
               <>
                 <div>
                   <label className="block text-[11px] font-bold text-indigo-800 dark:text-indigo-300 mb-0.5">
-                    Historia Psiquiátrica Anterior
+                    {esConsultaUnico ? 'Historia Clínica Anterior' : 'Historia Psiquiátrica Anterior'}
                   </label>
                   <textarea
                     rows={2}
                     value={datos.psychiatricPast ?? ''}
                     onChange={(e) => actualizarCampo('psychiatricPast', e.target.value)}
                     onBlur={() => void guardarAhora(false)}
-                    placeholder="Episodios previos, hospitalizaciones psiquiátricas, tratamientos anteriores..."
+                    placeholder={
+                      esConsultaUnico
+                        ? 'Episodios previos, hospitalizaciones, tratamientos anteriores...'
+                        : 'Episodios previos, hospitalizaciones psiquiátricas, tratamientos anteriores...'
+                    }
                     className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   />
                 </div>
 
                 <div>
                   <label className="block text-[11px] font-bold text-indigo-800 dark:text-indigo-300 mb-0.5">
-                    Historia Psiquiátrica Familiar
+                    {esConsultaUnico ? 'Historia Familiar Relevante' : 'Historia Psiquiátrica Familiar'}
                   </label>
                   <textarea
                     rows={2}
                     value={datos.psychiatricFamily ?? ''}
                     onChange={(e) => actualizarCampo('psychiatricFamily', e.target.value)}
                     onBlur={() => void guardarAhora(false)}
-                    placeholder="Antecedentes psiquiátricos en familiares..."
+                    placeholder={
+                      esConsultaUnico
+                        ? 'Antecedentes relevantes en familiares...'
+                        : 'Antecedentes psiquiátricos en familiares...'
+                    }
                     className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   />
                 </div>
@@ -313,7 +323,7 @@ export function AntecedentesConsultasRetraibles({
 
             <div>
               <label className="block text-[11px] font-bold text-blue-800 dark:text-blue-300 mb-0.5">
-                Medicación Habitual
+                {esNeurologia ? 'Medicamentosos' : 'Medicación Habitual'}
               </label>
               <textarea
                 rows={2}
@@ -339,35 +349,7 @@ export function AntecedentesConsultasRetraibles({
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Heredofamiliares
-              </label>
-              <textarea
-                rows={2}
-                value={datos.family}
-                onChange={(e) => actualizarCampo('family', e.target.value)}
-                onBlur={() => void guardarAhora(false)}
-                placeholder="Antecedentes familiares..."
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                Hábitos Tóxicos
-              </label>
-              <textarea
-                rows={2}
-                value={datos.habits}
-                onChange={(e) => actualizarCampo('habits', e.target.value)}
-                onBlur={() => void guardarAhora(false)}
-                placeholder="Tabaquismo, alcohol..."
-                className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-              />
-            </div>
-
-            {esNeurologia && (
+            {esNeurologia ? (
               <>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
@@ -396,16 +378,74 @@ export function AntecedentesConsultasRetraibles({
                     className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Tóxicos
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={datos.habits}
+                    onChange={(e) => actualizarCampo('habits', e.target.value)}
+                    onBlur={() => void guardarAhora(false)}
+                    placeholder="Tabaquismo, alcohol..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Heredofamiliares
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={datos.family}
+                    onChange={(e) => actualizarCampo('family', e.target.value)}
+                    onBlur={() => void guardarAhora(false)}
+                    placeholder="Antecedentes familiares..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Heredofamiliares
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={datos.family}
+                    onChange={(e) => actualizarCampo('family', e.target.value)}
+                    onBlur={() => void guardarAhora(false)}
+                    placeholder="Antecedentes familiares..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                    Hábitos Tóxicos
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={datos.habits}
+                    onChange={(e) => actualizarCampo('habits', e.target.value)}
+                    onBlur={() => void guardarAhora(false)}
+                    placeholder="Tabaquismo, alcohol..."
+                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  />
+                </div>
               </>
             )}
           </div>
         ) : tieneDatos ? (
           <div className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
-            {esPsiquiatria && (
+            {(esPsiquiatria || esConsultaUnico) && (
               <>
                 <div>
                   <span className="font-bold text-indigo-800 dark:text-indigo-300">
-                    Historia Psiquiátrica Anterior:{' '}
+                    {esConsultaUnico ? 'Historia Clínica Anterior: ' : 'Historia Psiquiátrica Anterior: '}
                   </span>
                   <span className="whitespace-pre-wrap">
                     {datos.psychiatricPast?.trim() || 'No referida'}
@@ -413,7 +453,7 @@ export function AntecedentesConsultasRetraibles({
                 </div>
                 <div>
                   <span className="font-bold text-indigo-800 dark:text-indigo-300">
-                    Historia Psiquiátrica Familiar:{' '}
+                    {esConsultaUnico ? 'Historia Familiar Relevante: ' : 'Historia Psiquiátrica Familiar: '}
                   </span>
                   <span className="whitespace-pre-wrap">
                     {datos.psychiatricFamily?.trim() || 'No referida'}
@@ -426,22 +466,16 @@ export function AntecedentesConsultasRetraibles({
               <span className="whitespace-pre-wrap">{datos.pathological || 'No referidos'}</span>
             </div>
             <div>
-              <span className="font-bold text-blue-800 dark:text-blue-300">Medicamentos: </span>
+              <span className="font-bold text-blue-800 dark:text-blue-300">
+                {esNeurologia ? 'Medicamentosos: ' : 'Medicamentos: '}
+              </span>
               <span className="whitespace-pre-wrap font-medium">{datos.medications || 'No referidos'}</span>
             </div>
             <div>
               <span className="font-bold text-slate-700 dark:text-slate-300">Quirúrgicos: </span>
               <span className="whitespace-pre-wrap">{datos.surgical || 'No referidos'}</span>
             </div>
-            <div>
-              <span className="font-bold text-slate-700 dark:text-slate-300">Familiares: </span>
-              <span className="whitespace-pre-wrap">{datos.family || 'No referidos'}</span>
-            </div>
-            <div>
-              <span className="font-bold text-slate-700 dark:text-slate-300">Hábitos: </span>
-              <span className="whitespace-pre-wrap">{datos.habits || 'No referidos'}</span>
-            </div>
-            {esNeurologia && (
+            {esNeurologia ? (
               <>
                 <div>
                   <span className="font-bold text-slate-700 dark:text-slate-300">
@@ -458,6 +492,25 @@ export function AntecedentesConsultasRetraibles({
                   <span className="whitespace-pre-wrap">
                     {datos.traumatic?.trim() || 'No referidos'}
                   </span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Tóxicos: </span>
+                  <span className="whitespace-pre-wrap">{datos.habits || 'No referidos'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Heredofamiliares: </span>
+                  <span className="whitespace-pre-wrap">{datos.family || 'No referidos'}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Familiares: </span>
+                  <span className="whitespace-pre-wrap">{datos.family || 'No referidos'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Hábitos: </span>
+                  <span className="whitespace-pre-wrap">{datos.habits || 'No referidos'}</span>
                 </div>
               </>
             )}

@@ -29,9 +29,15 @@ import {
   tieneNotasClinicasEscritas,
 } from '@/lib/consultas-auth'
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
-import { extraerPsiquiatriaSedes, resolverSedePsiquiatriaDeTipo } from '@/lib/psiquiatria-sedes'
-import { SelectorSedePsiquiatria } from '@/components/SelectorSedePsiquiatria'
 import {
+  extraerPsiquiatriaSedes,
+  resolverSedePsiquiatriaDeTipo,
+  usaSedesMultiplesEspecialidad,
+} from '@/lib/psiquiatria-sedes'
+import { SelectorSedePsiquiatria } from '@/components/SelectorSedePsiquiatria'
+import { ExpedienteRapidoHeader } from '@/components/ExpedienteRapidoHeader'
+import {
+  esModoPersonalUnico,
   resolverClaveTemaInterfaz,
   resolverEspecialidadClinica,
 } from '@/lib/especialidad-clinica'
@@ -144,6 +150,11 @@ export default async function ConsultaDetallePage({
 
   const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
   const especialidad = resolverEspecialidadClinica(consulta.residency)
+  const esPersonalUnico = esModoPersonalUnico(consulta.residency)
+  const esConsultaUnico = especialidad === 'CONSULTA_UNICO'
+  const esEstiloUnico = esPsiquiatria || esConsultaUnico
+  const usaSedes = esPsiquiatria || usaSedesMultiplesEspecialidad(especialidad)
+  const puedeEditarArchivado = esPersonalUnico || esEstiloUnico
 
   const [logsConsulta, logUltimoAntecedente] = await Promise.all([
     prisma.auditLog.findMany({
@@ -367,7 +378,7 @@ export default async function ConsultaDetallePage({
       : null
   const consultaActivaReciente =
     !consultaDesde &&
-    !esPsiquiatria &&
+    !puedeEditarArchivado &&
     (consulta.status === 'COMPLETADA' || consulta.status === 'CANCELADA')
       ? consultasDelPaciente.find(
           (v) => v.status === 'PROGRAMADA' || v.status === 'EN_SALA' || v.status === 'EN_CONSULTA'
@@ -379,7 +390,7 @@ export default async function ConsultaDetallePage({
   const actualParaRetorno = retornoActualId ?? consulta.id
   const viendoIngresoAnterior = Boolean(consultaDesde)
   const esExpedienteAnterior =
-    esPsiquiatria &&
+    puedeEditarArchivado &&
     (viendoIngresoAnterior ||
       consulta.status === 'COMPLETADA' ||
       consulta.status === 'CANCELADA')
@@ -388,23 +399,28 @@ export default async function ConsultaDetallePage({
   const puedeEditar =
     ROLES_CLINICOS.includes(ctx.user.role) && !suscripcionBloqueada && !viendoIngresoAnterior
   const tieneNotas = tieneNotasClinicasEscritas(consulta)
-  const autorDeEstaConsulta = puedeEditarNotasConsulta(consulta, ctx.user, esPsiquiatria)
+  const autorDeEstaConsulta = puedeEditarNotasConsulta(
+    consulta,
+    ctx.user,
+    puedeEditarArchivado
+  )
   const esCerradaBloqueante =
-    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPsiquiatria)
+    consulta.status === 'CANCELADA' ||
+    (consulta.status === 'COMPLETADA' && !puedeEditarArchivado)
   const puedeEditarNotas = puedeEditar && autorDeEstaConsulta && !esCerradaBloqueante
   const bloqueadoPorAutoria =
-    !esPsiquiatria &&
+    !puedeEditarArchivado &&
     !viendoIngresoAnterior &&
     puedeEditar &&
     !autorDeEstaConsulta &&
     (Boolean(consulta.doctorId) || tieneNotas)
   const autorNotas = consulta.doctorName || consulta.updatedBy || consulta.createdBy || null
 
-  const sedePsiquiatria = esPsiquiatria
+  const sedePsiquiatria = usaSedes
     ? resolverSedePsiquiatriaDeTipo(consulta.consultationType)
     : 'sede1'
   const volverDashboardHref =
-    esPsiquiatria && sedePsiquiatria !== 'sede1'
+    usaSedes && sedePsiquiatria !== 'sede1'
       ? `/dashboard?sede=${encodeURIComponent(sedePsiquiatria)}`
       : '/dashboard'
 
@@ -453,7 +469,17 @@ export default async function ConsultaDetallePage({
                 )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                Exp: <strong>{consulta.patient.expedienteNumber}</strong>
+                {especialidad === 'COSMIATRIA' ? (
+                  <ExpedienteRapidoHeader
+                    consultationId={consulta.id}
+                    expedienteInicial={consulta.patient.expedienteNumber}
+                    puedeEditar={puedeEditar}
+                  />
+                ) : (
+                  <>
+                    Exp: <strong>{consulta.patient.expedienteNumber}</strong>
+                  </>
+                )}
                 {consulta.patient.age !== null ? ` · ${consulta.patient.age} años` : ''}
                 {` · ${consulta.patient.sex}`}
                 {consulta.patient.phone ? ` · Tel: ${consulta.patient.phone}` : ''}
@@ -506,7 +532,7 @@ export default async function ConsultaDetallePage({
                 </div>
               </details>
             )}
-            {esPsiquiatria && puedeEditar && !viendoIngresoAnterior && consulta.status !== 'CANCELADA' && (
+            {usaSedes && puedeEditar && !viendoIngresoAnterior && consulta.status !== 'CANCELADA' && (
               <SelectorSedePsiquiatria
                 consultationId={consulta.id}
                 sedeActual={sedePsiquiatria}
@@ -515,7 +541,7 @@ export default async function ConsultaDetallePage({
               />
             )}
             <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-              {esPsiquiatria && consulta.status === 'COMPLETADA'
+              {puedeEditarArchivado && consulta.status === 'COMPLETADA'
                 ? 'Archivado (editable)'
                 : ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status}
             </span>
@@ -543,6 +569,13 @@ export default async function ConsultaDetallePage({
                   </h1>
                   <p className="text-xs font-semibold text-slate-600">Psiquiatra</p>
                 </>
+              ) : esConsultaUnico ? (
+                <>
+                  <h1 className="text-xl font-black text-slate-900">{consulta.residency.name}</h1>
+                  <p className="text-xs font-semibold text-slate-600">
+                    {consulta.residency.specialty}
+                  </p>
+                </>
               ) : (
                 <>
                   <h1 className="text-xl font-black text-slate-900">{consulta.residency.name}</h1>
@@ -564,7 +597,7 @@ export default async function ConsultaDetallePage({
           <p className="mt-3 text-sm font-bold text-slate-900">
             Paciente: {consulta.patient.firstName} {consulta.patient.lastName} ({consulta.patient.age ?? '—'} años · {consulta.patient.sex})
           </p>
-          {!esPsiquiatria && consulta.doctorName && (
+          {!esEstiloUnico && consulta.doctorName && (
             <p className="text-xs text-slate-700">
               Médico tratante: {consulta.doctorName}
               {consulta.doctor?.role ? ` (${etiquetaRolClinico(String(consulta.doctor.role))})` : ''}
@@ -616,7 +649,7 @@ export default async function ConsultaDetallePage({
         </div>
 
         <ConsultaRetraibleProvider>
-          {esPsiquiatria && (
+          {esEstiloUnico && (
             <BotonesRetraerExpandirTodo esExpedienteAnterior={esExpedienteAnterior} />
           )}
 
@@ -627,10 +660,11 @@ export default async function ConsultaDetallePage({
                 consultationId={consulta.id}
                 puedeEditar={puedeEditar}
                 puedeEditarFechaRegistro={puedeEditarNotas}
-                ocultarAutoria={esPsiquiatria}
-                retraible={esPsiquiatria}
+                ocultarAutoria={esEstiloUnico}
+                retraible={esEstiloUnico}
                 abiertoPorDefecto={!esExpedienteAnterior}
                 esNeurologia={especialidad === 'NEUROLOGIA'}
+                esCosmiatria={especialidad === 'COSMIATRIA'}
                 neurologiaMeta={
                   especialidad === 'NEUROLOGIA'
                     ? {
@@ -657,7 +691,7 @@ export default async function ConsultaDetallePage({
                   doctorName: consulta.doctorName,
                   doctorRole: consulta.doctor?.role ? String(consulta.doctor.role) : null,
                   estadoLabel:
-                    esPsiquiatria && consulta.status === 'COMPLETADA'
+                    puedeEditarArchivado && consulta.status === 'COMPLETADA'
                       ? 'Archivado (editable)'
                       : ETIQUETA_ESTADO_CONSULTA[consulta.status] ?? consulta.status,
                 }}
@@ -666,7 +700,7 @@ export default async function ConsultaDetallePage({
               {puedeEditar && (
                 <AlergiasConsultaCard
                   consultationId={consulta.id}
-                  retraible={esPsiquiatria}
+                  retraible={esEstiloUnico}
                   abiertoPorDefecto={!esExpedienteAnterior}
                 />
               )}
@@ -675,9 +709,10 @@ export default async function ConsultaDetallePage({
                 consultationId={consulta.id}
                 inicial={antecedentesInicial}
                 puedeEditar={puedeEditar}
-                ocultarAutoria={esPsiquiatria}
+                ocultarAutoria={esEstiloUnico}
                 abiertoPorDefecto={false}
                 esPsiquiatria={esPsiquiatria}
+                esConsultaUnico={esConsultaUnico}
                 esNeurologia={especialidad === 'NEUROLOGIA'}
               />
             </div>
@@ -687,19 +722,20 @@ export default async function ConsultaDetallePage({
               <FormularioConsultaClinica
                 puedeEditar={puedeEditarNotas}
                 puedeCambiarTipo={
-                  !esPsiquiatria && puedeEditar && consulta.status !== 'CANCELADA' && !viendoIngresoAnterior
+                  !esEstiloUnico && puedeEditar && consulta.status !== 'CANCELADA' && !viendoIngresoAnterior
                 }
                 puedeCrearNuevaAtencion={puedeEditar && !viendoIngresoAnterior}
                 autorNotas={autorNotas}
                 bloqueadoPorAutoria={bloqueadoPorAutoria}
                 historialVisitas={historialVisitas}
                 actualParaRetorno={actualParaRetorno}
-                metaSeccionesInicial={esPsiquiatria ? {} : metaSecciones}
+                metaSeccionesInicial={esEstiloUnico ? {} : metaSecciones}
                 usuarioActual={{
                   fullName: ctx.user.fullName,
                   role: String(ctx.user.role),
                 }}
                 esPsiquiatria={esPsiquiatria}
+                esPersonalUnico={esPersonalUnico}
                 especialidad={especialidad}
                 retraerTodoPorDefecto={esExpedienteAnterior}
                 paciente={{
@@ -745,7 +781,9 @@ export default async function ConsultaDetallePage({
                 neurologia: parsedLabsImagenes.neurologia,
                 historiaPsiquiatricaAnterior: parsedLabsImagenes.historiaPsiquiatricaAnterior,
                 nextAppointment: consulta.nextAppointment
-                  ? esPsiquiatria || especialidad === 'NEUROLOGIA'
+                  ? esEstiloUnico ||
+                    especialidad === 'NEUROLOGIA' ||
+                    especialidad === 'COSMIATRIA'
                     ? fmtFechaLocalInput(consulta.nextAppointment)
                     : fmtFechaLocalInput(consulta.nextAppointment).slice(0, 10)
                   : null,

@@ -101,6 +101,7 @@ export function SuperAdminCrearResidenciaForm({
             className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
           >
             <option value="CONSULTAS">Consulta de Nefrología (Ambulatorio)</option>
+            <option value="CONSULTAS_UNICO">Consulta Único (Personalizable · 1 usuario)</option>
             <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología (Ambulatorio)</option>
             <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética (Estética / Piel)</option>
             <option value="PSIQUIATRIA">Psiquiatría (Consulta Individual)</option>
@@ -141,7 +142,22 @@ export function SuperAdminCrearResidenciaForm({
               />
             </div>
 
-            <div className="md:col-span-3 flex items-center justify-end">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Modalidad del Plan (referencia)
+              </label>
+              <select
+                name="planModalidad"
+                defaultValue="GRUPAL"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
+              >
+                <option value="GRUPAL">🏢 Grupal (Múltiples usuarios)</option>
+                <option value="INDIVIDUAL">👤 Individual (Paga cada usuario)</option>
+                <option value="UNICO">⭐ Único (1 usuario · uso personal)</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-2 flex items-end justify-end">
               <button
                 type="submit"
                 className="px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold cursor-pointer"
@@ -157,12 +173,13 @@ export function SuperAdminCrearResidenciaForm({
                 Modalidad de Cobro *
               </label>
               <select
-                name="billingMode"
-                defaultValue="RESIDENCY"
+                name="planModalidad"
+                defaultValue="GRUPAL"
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
               >
-                <option value="RESIDENCY">🏢 Grupal (Paga la residencia)</option>
+                <option value="GRUPAL">🏢 Grupal (Paga la residencia)</option>
                 <option value="INDIVIDUAL">👤 Individual (Paga cada usuario)</option>
+                <option value="UNICO">⭐ Único (1 usuario · uso personal)</option>
               </select>
             </div>
 
@@ -238,7 +255,7 @@ export function SuperAdminCrearResidenciaForm({
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               >
                 <option value="ACTIVE">Activa (Pagada)</option>
-                <option value="TRIAL">Período de prueba</option>
+                <option value="TRIAL">Período de prueba (15 días)</option>
               </select>
             </div>
 

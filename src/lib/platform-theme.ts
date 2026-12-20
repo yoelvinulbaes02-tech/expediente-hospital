@@ -1,5 +1,6 @@
 export const PLATFORM_INTERFACE_KEYS = [
   'PSIQUIATRIA',
+  'CONSULTAS_UNICO',
   'CONSULTAS',
   'CONSULTAS_NEUROLOGIA',
   'CONSULTAS_COSMIATRIA',
@@ -33,6 +34,11 @@ export const PLATFORM_INTERFACE_META: Record<
     label: 'Psiquiatría',
     shortLabel: 'Psiquiatría',
     description: 'Consulta psiquiátrica, 3 clínicas, seguimiento y resaltado del médico.',
+  },
+  CONSULTAS_UNICO: {
+    label: 'Consulta Único',
+    shortLabel: 'Consulta Único',
+    description: 'Consulta personal de usuario único con 3 sedes editables, seguimiento y edición ilimitada.',
   },
   CONSULTAS: {
     label: 'Consulta Externa (Nefrología)',

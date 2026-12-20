@@ -30,7 +30,7 @@ import {
   esResidenciaModeloDemo,
   extraerMetaModeloDemo,
 } from '@/lib/modelo-demo-bootstrap'
-import { valorSelectorInterfaz } from '@/lib/especialidad-clinica'
+import { extraerPlanModalidad, valorSelectorInterfaz } from '@/lib/especialidad-clinica'
 
 const INTERFACES_DISPONIBLES = [
   {
@@ -97,6 +97,11 @@ const INTERFACES_DISPONIBLES = [
     id: 'HOSP_COSMIATRIA',
     nombre: 'Medicina Estética (Clínica / Cabina)',
     descripcion: 'Seguimiento por sesiones de cabina, fototipo, zonas a tratar y controles fotográficos clínicos.',
+  },
+  {
+    id: 'CONSULTAS_UNICO',
+    nombre: 'Consulta Único (Personalizable)',
+    descripcion: 'Consulta personal de 1 usuario titular con centros editables, nombres configurables, edición ilimitada y agenda de seguimiento.',
   },
   {
     id: 'PSIQUIATRIA',
@@ -206,7 +211,9 @@ export default async function ControlResidenciaSuperAdminPage({
     else alDiaCount++
   })
 
-  const esIndividual = residency.billingMode === 'INDIVIDUAL'
+  const planModalidad = extraerPlanModalidad(residency)
+  const esPlanUnico = planModalidad === 'UNICO'
+  const esIndividual = residency.billingMode === 'INDIVIDUAL' && !esPlanUnico
   const activosTotalResidencia = await prisma.user.count({
     where: { residencyId: residency.id, isActive: true, role: { not: 'SUPERADMIN' } },
   })
@@ -243,12 +250,18 @@ export default async function ControlResidenciaSuperAdminPage({
             </h1>
             <span
               className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                esIndividual
-                  ? 'bg-blue-50 text-blue-800 border-blue-200'
-                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                esPlanUnico
+                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                  : esIndividual
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-slate-100 text-slate-700 border-slate-200'
               }`}
             >
-              {esIndividual ? '👤 Cobro Individual por Usuario' : '🏢 Cobro Grupal por Residencia'}
+              {esPlanUnico
+                ? '⭐ Plan Único (1 usuario)'
+                : esIndividual
+                  ? '👤 Cobro Individual por Usuario'
+                  : '🏢 Cobro Grupal por Residencia'}
             </span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -322,12 +335,14 @@ export default async function ControlResidenciaSuperAdminPage({
           )}
         </div>
 
-        {/* SELECTOR RÁPIDO DE MODALIDAD DE COBRO */}
+        {/* SELECTOR RÁPIDO DE MODALIDAD DE PLAN */}
         <div
           className={`rounded-xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-            esIndividual
-              ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800'
-              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+            esPlanUnico
+              ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800'
+              : esIndividual
+                ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700'
           }`}
         >
           <div>
@@ -335,39 +350,48 @@ export default async function ControlResidenciaSuperAdminPage({
               Modalidad actual de {residency.name}
             </p>
             <h2 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
-              {esIndividual
-                ? '👤 Cobro Individual ACTIVADO (Cada usuario paga su propia suscripción)'
-                : '🏢 Cobro Grupal ACTIVO (Solo paga el Administrador para toda la residencia)'}
+              {esPlanUnico
+                ? '⭐ Plan Único ACTIVO (1 usuario titular con edición ilimitada)'
+                : esIndividual
+                  ? '👤 Cobro Individual ACTIVADO (Cada usuario paga su propia suscripción)'
+                  : '🏢 Cobro Grupal ACTIVO (Solo paga el Administrador para toda la residencia)'}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-              {esIndividual
-                ? 'Todos los usuarios activos de esta residencia ven el botón "💳 Mi Suscripción" y pagan su tarifa asignada en esta tabla.'
-                : 'Los médicos/usuarios normales no ven botón de pago porque la residencia paga en grupo. Cámbialo a Individual si deseas que cada usuario pague por separado.'}
+              {esPlanUnico
+                ? 'Modo personal de un solo usuario. La página de suscripción oculta cupos de equipo B2B y muestra la información de prueba gratis de 15 días.'
+                : esIndividual
+                  ? 'Todos los usuarios activos de esta residencia ven el botón "💳 Mi Suscripción" y pagan su tarifa asignada en esta tabla.'
+                  : 'Los médicos/usuarios normales no ven botón de pago porque la residencia paga en grupo. Cambia la modalidad cuando lo necesites.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <form action={cambiarModalidadCobroResidencia}>
-              <input type="hidden" name="residencyId" value={residency.id} />
-              <input
-                type="hidden"
-                name="billingMode"
-                value={esIndividual ? 'RESIDENCY' : 'INDIVIDUAL'}
-              />
-              <button
-                type="submit"
-                className={`px-4 py-2.5 rounded-lg text-xs font-bold text-white cursor-pointer shadow-sm ${
-                  esIndividual
-                    ? 'bg-slate-700 hover:bg-slate-800'
-                    : 'bg-blue-600 hover:bg-blue-700'
-                }`}
-              >
-                {esIndividual
-                  ? '🏢 Cambiar a Cobro Grupal'
-                  : '👤 Activar Cobro Individual por Usuario'}
-              </button>
-            </form>
-          </div>
+          <form
+            key={`${residency.id}-quick-modalidad-${planModalidad}`}
+            action={cambiarModalidadCobroResidencia}
+            className="flex flex-wrap items-center gap-2 shrink-0"
+          >
+            <input type="hidden" name="residencyId" value={residency.id} />
+            <input
+              type="hidden"
+              name="redirectTo"
+              value={`/dashboard/plataforma/residencia/${residency.id}`}
+            />
+            <select
+              name="planModalidad"
+              defaultValue={planModalidad}
+              className="px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold"
+            >
+              <option value="GRUPAL">Grupal (Equipo / Residencia)</option>
+              <option value="INDIVIDUAL">Individual (Por Usuario)</option>
+              <option value="UNICO">Único (1 usuario titular)</option>
+            </select>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 cursor-pointer shadow-sm"
+            >
+              Aplicar modalidad
+            </button>
+          </form>
         </div>
 
         {/* CONFIGURACIÓN DE INTERFAZ Y TARIFAS BASE DE ESTA RESIDENCIA */}
@@ -377,7 +401,7 @@ export default async function ControlResidenciaSuperAdminPage({
               Interfaz Clínica y Tarifas Base de {residency.name}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Interfaces clínicas disponibles actualmente en NEXO: 10 módulos completos. Selecciona cuál usa esta residencia.
+              Interfaces clínicas disponibles actualmente en NEXO: {INTERFACES_DISPONIBLES.length} módulos completos. Selecciona cuál usa esta residencia.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2 mt-3">
               {INTERFACES_DISPONIBLES.map((iface) => {
@@ -445,15 +469,16 @@ export default async function ControlResidenciaSuperAdminPage({
 
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Modalidad de cobro
+                Modalidad del plan
               </label>
               <select
-                name="billingMode"
-                defaultValue={residency.billingMode}
+                name="planModalidad"
+                defaultValue={planModalidad}
                 className="w-full px-2.5 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-bold"
               >
-                <option value="RESIDENCY">🏢 Grupal (Residencia)</option>
-                <option value="INDIVIDUAL">👤 Individual (Por Usuario)</option>
+                <option value="GRUPAL">Grupal (Residencia)</option>
+                <option value="INDIVIDUAL">Individual (Por Usuario)</option>
+                <option value="UNICO">Único (1 usuario titular)</option>
               </select>
             </div>
 
@@ -479,6 +504,7 @@ export default async function ControlResidenciaSuperAdminPage({
                 <option value="CONSULTAS">Consulta de Nefrología</option>
                 <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología</option>
                 <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética</option>
+                <option value="CONSULTAS_UNICO">Consulta Único (Personalizable)</option>
                 <option value="PSIQUIATRIA">Psiquiatría</option>
               </select>
             </div>

@@ -16,6 +16,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { LegalFooter } from '@/components/LegalFooter'
 import {
+  extraerPlanModalidad,
   obtenerEtiquetaConsultaEspecialidad,
   obtenerEtiquetaHospitalizacionEspecialidad,
   resolverEspecialidadClinica,
@@ -52,9 +53,11 @@ export default async function SuscripcionPage({
     redirect('/dashboard/plataforma')
   }
 
-  const esIndividual = ctx.residency.billingMode === 'INDIVIDUAL'
+  const planModalidad = extraerPlanModalidad(ctx.residency)
+  const esPlanUnico = planModalidad === 'UNICO'
+  const esIndividual = ctx.residency.billingMode === 'INDIVIDUAL' && !esPlanUnico
   const esAdmin = ctx.user.role === 'ADMIN' || ctx.user.role === 'SUPERADMIN'
-  const puedePagar = esIndividual || esAdmin
+  const puedePagar = esIndividual || esPlanUnico || esAdmin
 
   const { error } = await searchParams
 
@@ -79,12 +82,15 @@ export default async function SuscripcionPage({
   const paypalWebhookConfigurado = estaPayPalWebhookConfigurado()
   const paypalEnv = (process.env.PAYPAL_ENV ?? 'sandbox').trim().toLowerCase() === 'live' ? 'live' : 'sandbox'
 
-  const tarifaGrupal = !esIndividual
-    ? calcularTarifaGrupalResidencia(ctx.residency, usuariosActivos)
-    : null
-  const precioAplicable = esIndividual
-    ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
-    : tarifaGrupal!.totalUsd
+  const tarifaGrupal =
+    !esIndividual && !esPlanUnico
+      ? calcularTarifaGrupalResidencia(ctx.residency, usuariosActivos)
+      : null
+  const precioAplicable = esPlanUnico
+    ? ctx.residency.monthlyPriceUsd
+    : esIndividual
+      ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
+      : tarifaGrupal!.totalUsd
   const fechaVencimientoAplicable = esIndividual
     ? ctx.user.subscriptionEndsAt
     : ctx.residency.subscriptionEndsAt
@@ -101,12 +107,18 @@ export default async function SuscripcionPage({
               ← Volver al Dashboard
             </Link>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              {esIndividual ? 'Mi Suscripción Individual' : 'Suscripción Mensual de la Residencia'}
+              {esPlanUnico
+                ? 'Mi Plan Único Personal'
+                : esIndividual
+                  ? 'Mi Suscripción Individual'
+                  : 'Suscripción Mensual de la Residencia'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {esIndividual
-                ? 'Plan individual por usuario · Tu suscripción es personal e independiente de los demás médicos de la residencia.'
-                : 'Modelo B2B por residencia o servicio · Un solo pago mensual para todo tu equipo clínico.'}
+              {esPlanUnico
+                ? 'Plan personal para 1 usuario titular · Edición ilimitada de expedientes e historial.'
+                : esIndividual
+                  ? 'Plan individual por usuario · Tu suscripción es personal e independiente de los demás médicos de la residencia.'
+                  : 'Modelo B2B por residencia o servicio · Un solo pago mensual para todo tu equipo clínico.'}
             </p>
           </div>
           <span className={`px-3 py-1 rounded-lg border text-xs font-bold ${metaPlan.clase}`}>
@@ -114,16 +126,42 @@ export default async function SuscripcionPage({
           </span>
         </div>
 
+        {(ctx.suscripcion.estadoEfectivo === 'TRIAL' || esPlanUnico) && (
+          <div className="px-4 py-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-100 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-bold text-sm">
+                {ctx.suscripcion.estadoEfectivo === 'TRIAL'
+                  ? 'Prueba gratis de 15 días activa'
+                  : 'Incluye 15 días de prueba gratis'}
+              </p>
+              <p className="mt-0.5 text-sky-800/90 dark:text-sky-200/90">
+                {ctx.suscripcion.estadoEfectivo === 'TRIAL'
+                  ? ctx.suscripcion.diasRestantes !== null && ctx.suscripcion.diasRestantes > 0
+                    ? `Te quedan ${ctx.suscripcion.diasRestantes} día(s) de tu prueba gratis de 15 días con acceso completo.`
+                    : 'Tu período de prueba gratis de 15 días está por finalizar o ha vencido. Activa tu plan para continuar editando sin interrupciones.'
+                  : 'Todas las cuentas nuevas inician con 15 días de prueba gratis sin cargo. Luego puedes continuar con suscripción mensual automática o pago único por período.'}
+              </p>
+            </div>
+            {ctx.suscripcion.estadoEfectivo === 'TRIAL' && fechaVencimientoAplicable && (
+              <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-sky-900/50 border border-sky-300 dark:border-sky-700 font-bold tabular-nums">
+                Finaliza: {fmtFecha(fechaVencimientoAplicable)}
+              </span>
+            )}
+          </div>
+        )}
+
         {error && (
           <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm font-medium">
-            ⚠️ {error}
+            {error}
           </div>
         )}
 
         {/* RESUMEN DEL PLAN ACTUAL */}
         <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-6 grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Residencia / Servicio</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {esPlanUnico ? 'Servicio / Interfaz' : 'Residencia / Servicio'}
+            </p>
             <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
               {ctx.residency.name}
             </p>
@@ -153,10 +191,14 @@ export default async function SuscripcionPage({
 
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {esIndividual ? 'Tu Tarifa Individual' : 'Tarifa Mensual B2B'}
+              {esPlanUnico
+                ? 'Tarifa Mensual (Plan Único)'
+                : esIndividual
+                  ? 'Tu Tarifa Individual'
+                  : 'Tarifa Mensual B2B'}
             </p>
             <p className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-              {esIndividual && precioAplicable === 0 ? (
+              {(esIndividual || esPlanUnico) && precioAplicable === 0 ? (
                 'Exonerado'
               ) : (
                 <>
@@ -166,17 +208,29 @@ export default async function SuscripcionPage({
               )}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {esIndividual
-                ? ctx.user.individualPriceUsd !== null
-                  ? 'Tarifa asignada a tu cuenta'
-                  : 'Tarifa base de la residencia'
-                : tarifaGrupal?.esDinamico
-                  ? tarifaGrupal.detalle
-                  : ctx.residency.planName}
+              {esPlanUnico
+                ? 'Plan personal · 1 usuario titular'
+                : esIndividual
+                  ? ctx.user.individualPriceUsd !== null
+                    ? 'Tarifa asignada a tu cuenta'
+                    : 'Tarifa base de la residencia'
+                  : tarifaGrupal?.esDinamico
+                    ? tarifaGrupal.detalle
+                    : ctx.residency.planName}
             </p>
           </div>
 
-          {esIndividual ? (
+          {esPlanUnico ? (
+            <div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Usuario Titular</p>
+              <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                {ctx.user.fullName}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                1 usuario titular · Edición ilimitada
+              </p>
+            </div>
+          ) : esIndividual ? (
             <div>
               <p className="text-xs text-slate-500 dark:text-slate-400">Titular de la Cuenta</p>
               <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5 truncate">
@@ -198,7 +252,11 @@ export default async function SuscripcionPage({
 
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {esIndividual ? 'Tu Vigencia Individual' : 'Vigencia del Plan'}
+              {esPlanUnico
+                ? 'Vigencia / Prueba'
+                : esIndividual
+                  ? 'Tu Vigencia Individual'
+                  : 'Vigencia del Plan'}
             </p>
             <p className="text-base font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
               {fechaVencimientoAplicable ? fmtFecha(fechaVencimientoAplicable) : 'Sin vencimiento'}
@@ -235,13 +293,14 @@ export default async function SuscripcionPage({
             monthlyPriceUsd={precioAplicable}
             residencyName={ctx.residency.name}
             billingMode={esIndividual ? 'INDIVIDUAL' : 'RESIDENCY'}
+            esPlanUnico={esPlanUnico}
             titularPago={ctx.user.fullName}
             paypalClientId={paypalClientId}
             paypalConfigurado={paypalConfigurado}
             paypalEnv={paypalEnv}
             suscripcionAutomaticaId={suscripcionAutomaticaId}
             paypalWebhookConfigurado={paypalWebhookConfigurado}
-            detalleTarifaGrupal={tarifaGrupal?.esDinamico ? tarifaGrupal.detalle : undefined}
+            detalleTarifaGrupal={!esPlanUnico && tarifaGrupal?.esDinamico ? tarifaGrupal.detalle : undefined}
           />
         )}
 
@@ -250,9 +309,11 @@ export default async function SuscripcionPage({
           <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl overflow-x-auto">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-700">
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                {esIndividual
-                  ? 'Mi Historial de Pagos Individuales'
-                  : 'Historial de Pagos de la Residencia'}
+                {esPlanUnico
+                  ? 'Mi Historial de Pagos (Plan Único)'
+                  : esIndividual
+                    ? 'Mi Historial de Pagos Individuales'
+                    : 'Historial de Pagos de la Residencia'}
               </h2>
             </div>
             <table className="w-full text-sm text-left">
@@ -302,9 +363,11 @@ export default async function SuscripcionPage({
                 {pagos.length === 0 && (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-xs text-slate-500">
-                      {esIndividual
-                        ? 'Aún no tienes pagos individuales registrados.'
-                        : 'Aún no hay pagos reportados para esta residencia.'}
+                      {esPlanUnico
+                        ? 'Aún no tienes pagos registrados en tu Plan Único.'
+                        : esIndividual
+                          ? 'Aún no tienes pagos individuales registrados.'
+                          : 'Aún no hay pagos reportados para esta residencia.'}
                     </td>
                   </tr>
                 )}
