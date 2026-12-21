@@ -310,6 +310,7 @@ export function ConsultasDashboard({
   const router = useRouter()
   const esp: EspecialidadClinica =
     especialidad ?? (esPsiquiatria ? 'PSIQUIATRIA' : 'NEFROLOGIA')
+  const esNefrologia = esp === 'NEFROLOGIA'
   const esNeurologia = esp === 'NEUROLOGIA'
   const esCosmiatria = esp === 'COSMIATRIA'
   const esConsultaMedicinaInterna = esp === 'CONSULTA_MEDICINA_INTERNA'
@@ -1958,15 +1959,17 @@ export function ConsultasDashboard({
                 placeholder={
                   esPsiquiatria
                     ? 'Ej. Insomnio, ansiedad, seguimiento terapéutico...'
-                    : esConsultaMedicinaInterna
-                      ? 'Ej. Control de hipertensión arterial, diabetes mellitus, evaluación integral...'
-                      : esConsultaUnico
-                        ? 'Ej. Motivo principal de consulta o seguimiento...'
-                        : esNeurologia
-                          ? 'Ej. Migraña, epilepsia, vértigo, temblor, neuropatía, control de ACV...'
-                          : esCosmiatria
-                            ? 'Ej. Evaluación facial, limpieza profunda, melasma, acné, rejuvenecimiento...'
-                            : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
+                    : esNefrologia
+                      ? 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
+                      : esConsultaMedicinaInterna
+                        ? 'Ej. Control de hipertensión arterial, diabetes mellitus, evaluación integral...'
+                        : esConsultaUnico
+                          ? 'Ej. Motivo principal de consulta o seguimiento...'
+                          : esNeurologia
+                            ? 'Ej. Migraña, epilepsia, vértigo, temblor, neuropatía, control de ACV...'
+                            : esCosmiatria
+                              ? 'Ej. Evaluación facial, limpieza profunda, melasma, acné, rejuvenecimiento...'
+                              : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
                 }
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />

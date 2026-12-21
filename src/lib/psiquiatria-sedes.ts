@@ -36,6 +36,12 @@ export const MEDICINA_INTERNA_SEDE_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey
   sede3: 'Medicina Interna · Sede 3',
 }
 
+export const NEFROLOGIA_SEDE_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey, string> = {
+  sede1: 'Consulta de Nefrología',
+  sede2: 'Nefrología · Sede 2',
+  sede3: 'Nefrología · Sede 3',
+}
+
 export const NEUROLOGIA_SEDE_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey, string> = {
   sede1: 'Consulta neurológica general',
   sede2: 'Neurología · Sede 2',
@@ -75,6 +81,7 @@ export function obtenerTiposSedePorEspecialidad(
   if (especialidad === 'NEUROLOGIA') return NEUROLOGIA_SEDE_CONSULTATION_TYPES
   if (especialidad === 'COSMIATRIA') return COSMIATRIA_SEDE_CONSULTATION_TYPES
   if (especialidad === 'PSIQUIATRIA') return PSIQUIATRIA_CONSULTATION_TYPES
+  if (especialidad === 'NEFROLOGIA') return NEFROLOGIA_SEDE_CONSULTATION_TYPES
   return CONSULTAS_GENERALES_SEDE_CONSULTATION_TYPES
 }
 
@@ -134,6 +141,7 @@ export function resolverSedePsiquiatriaDeTipo(consultationType?: string | null):
     val === PSIQUIATRIA_CONSULTATION_TYPES.sede2 ||
     val === CONSULTA_UNICO_CONSULTATION_TYPES.sede2 ||
     val === MEDICINA_INTERNA_SEDE_CONSULTATION_TYPES.sede2 ||
+    val === NEFROLOGIA_SEDE_CONSULTATION_TYPES.sede2 ||
     val === NEUROLOGIA_SEDE_CONSULTATION_TYPES.sede2 ||
     val === COSMIATRIA_SEDE_CONSULTATION_TYPES.sede2 ||
     val === CONSULTAS_GENERALES_SEDE_CONSULTATION_TYPES.sede2 ||
@@ -145,6 +153,7 @@ export function resolverSedePsiquiatriaDeTipo(consultationType?: string | null):
     val === PSIQUIATRIA_CONSULTATION_TYPES.sede3 ||
     val === CONSULTA_UNICO_CONSULTATION_TYPES.sede3 ||
     val === MEDICINA_INTERNA_SEDE_CONSULTATION_TYPES.sede3 ||
+    val === NEFROLOGIA_SEDE_CONSULTATION_TYPES.sede3 ||
     val === NEUROLOGIA_SEDE_CONSULTATION_TYPES.sede3 ||
     val === COSMIATRIA_SEDE_CONSULTATION_TYPES.sede3 ||
     val === CONSULTAS_GENERALES_SEDE_CONSULTATION_TYPES.sede3 ||

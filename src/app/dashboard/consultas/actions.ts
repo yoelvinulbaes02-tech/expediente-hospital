@@ -525,14 +525,19 @@ export async function cambiarEstadoConsulta(
     if (!consulta) return { ok: false, error: 'Consulta no encontrada.' }
 
     const esPersonalUnico = esModoPersonalUnico(consulta.residency)
-    if (consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPersonalUnico)) {
+    const especialidadEstado = resolverEspecialidadClinica(consulta.residency)
+    const puedeEditarArchivado =
+      esPersonalUnico ||
+      esResidenciaPsiquiatria(consulta.residency) ||
+      esPlantillaConsultaBase(especialidadEstado)
+    if (consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !puedeEditarArchivado)) {
       return {
         ok: false,
         error: 'Este expediente ya está cerrado y no puede cambiarse de estado.',
       }
     }
 
-    if (!puedeEditarNotasConsulta(consulta, ctx.user, esPersonalUnico)) {
+    if (!puedeEditarNotasConsulta(consulta, ctx.user, puedeEditarArchivado)) {
       return {
         ok: false,
         error: `Solo el médico autor (${consulta.doctorName || consulta.updatedBy || 'autor'}) puede cambiar el estado de esta consulta.`,
@@ -833,18 +838,22 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
     })
 
     const esPersonalUnico = esModoPersonalUnico(consulta.residency)
+    const especialidadConsulta = resolverEspecialidadClinica(consulta.residency)
+    const puedeEditarArchivado =
+      esPersonalUnico ||
+      esResidenciaPsiquiatria(consulta.residency) ||
+      esPlantillaConsultaBase(especialidadConsulta)
     const puedeEditarFechaConsulta =
       nuevaFechaConsulta &&
       consulta.status !== 'CANCELADA' &&
-      (esPersonalUnico || consulta.status !== 'COMPLETADA') &&
-      puedeEditarNotasConsulta(consulta, ctx.user, esPersonalUnico)
+      (puedeEditarArchivado || consulta.status !== 'COMPLETADA') &&
+      puedeEditarNotasConsulta(consulta, ctx.user, puedeEditarArchivado)
 
-    const especialidadConsulta = resolverEspecialidadClinica(consulta.residency)
     const debeActualizarNeuroMeta =
       actualizarNeuroMeta &&
       especialidadConsulta === 'NEUROLOGIA' &&
       consulta.status !== 'CANCELADA' &&
-      (esPersonalUnico || consulta.status !== 'COMPLETADA')
+      (puedeEditarArchivado || consulta.status !== 'COMPLETADA')
 
     const consultaUpdates: {
       consultationDate?: Date

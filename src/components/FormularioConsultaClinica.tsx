@@ -916,7 +916,7 @@ export function FormularioConsultaClinica({
             <ClipboardCopy className="w-3.5 h-3.5" />
             <span>Copiar peso y talla</span>
           </button>
-          {!esEstiloUnico && visitaSeleccionadaId && (
+          {(!esEstiloUnico || esNefrologia) && visitaSeleccionadaId && (
             <Link
               href={`/dashboard/consultas/${visitaSeleccionadaId}?desde=${encodeURIComponent(actualParaRetorno || consulta.id)}`}
               className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
@@ -933,15 +933,17 @@ export function FormularioConsultaClinica({
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               {esPsiquiatria
                 ? 'Historia Clínica Psiquiátrica'
-                : esConsultaMedicinaInterna
-                  ? 'Historia Clínica de Medicina Interna'
-                  : esConsultaUnico
-                    ? 'Historia Clínica'
-                    : esNeurologia
-                      ? 'Ficha Clínica de Neurología'
-                      : esCosmiatria
-                        ? 'Ficha Clínica de Medicina Estética'
-                        : 'Ficha Clínica de Consulta'}
+                : esNefrologia
+                  ? 'Historia Clínica de Nefrología'
+                  : esConsultaMedicinaInterna
+                    ? 'Historia Clínica de Medicina Interna'
+                    : esConsultaUnico
+                      ? 'Historia Clínica'
+                      : esNeurologia
+                        ? 'Ficha Clínica de Neurología'
+                        : esCosmiatria
+                          ? 'Ficha Clínica de Medicina Estética'
+                          : 'Ficha Clínica de Consulta'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {camposActualesEditables
@@ -1163,15 +1165,17 @@ export function FormularioConsultaClinica({
                   placeholder={
                     esPsiquiatria
                       ? 'Ej. Insomnio persistente, ansiedad, seguimiento de tratamiento...'
-                      : esConsultaMedicinaInterna
-                        ? 'Ej. Control de hipertensión arterial, diabetes mellitus, evaluación integral...'
-                        : esConsultaUnico
-                          ? 'Ej. Motivo principal de evaluación o seguimiento...'
-                          : esNeurologia
-                            ? 'Ej. Cefalea pulsátil, crisis convulsivas, temblor, mareo, pérdida de memoria...'
-                            : esCosmiatria
-                              ? 'Ej. Evaluación facial, acné activo, manchas solares, rejuvenecimiento, hidratación...'
-                              : 'Motivo principal de la consulta...'
+                      : esNefrologia
+                        ? 'Ej. Control de enfermedad renal crónica, hipertensión arterial, proteinuria...'
+                        : esConsultaMedicinaInterna
+                          ? 'Ej. Control de hipertensión arterial, diabetes mellitus, evaluación integral...'
+                          : esConsultaUnico
+                            ? 'Ej. Motivo principal de evaluación o seguimiento...'
+                            : esNeurologia
+                              ? 'Ej. Cefalea pulsátil, crisis convulsivas, temblor, mareo, pérdida de memoria...'
+                              : esCosmiatria
+                                ? 'Ej. Evaluación facial, acné activo, manchas solares, rejuvenecimiento, hidratación...'
+                                : 'Motivo principal de la consulta...'
                   }
                   className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />
@@ -1572,13 +1576,24 @@ export function FormularioConsultaClinica({
               autorNotas={autorNotas}
               ocultarAutoria={ocultarAutoria}
               badgeExtra={
-                tieneLaboratoriosConsulta(form.labs) ? (
-                  <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
-                    {reportesLabCount > 0
-                      ? `${reportesLabCount} análisis`
-                      : form.labs.date || 'Registrado'}
-                  </span>
-                ) : null
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {esNefrologia && evaluacionTfg.status === 'ok' && (
+                    <span
+                      className={`px-2 py-0.5 rounded border text-[10px] font-bold tabular-nums ${evaluacionTfg.resultado.badgeClass}`}
+                      title={`CKD-EPI 2021 · ${evaluacionTfg.resultado.descripcion}`}
+                    >
+                      TFG (CKD-EPI): {evaluacionTfg.resultado.tfgDisplay} mL/min ·{' '}
+                      {evaluacionTfg.resultado.estadio}
+                    </span>
+                  )}
+                  {tieneLaboratoriosConsulta(form.labs) && (
+                    <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
+                      {reportesLabCount > 0
+                        ? `${reportesLabCount} análisis`
+                        : form.labs.date || 'Registrado'}
+                    </span>
+                  )}
+                </div>
               }
             >
               <ConsultaLaboratoriosPanel

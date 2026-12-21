@@ -9,6 +9,7 @@ import { FormularioConsultaClinica } from '@/components/FormularioConsultaClinic
 import { AntecedentesConsultasRetraibles } from '@/components/AntecedentesConsultasRetraibles'
 import { DatosPacienteConsultaCard } from '@/components/DatosPacienteConsultaCard'
 import { AlergiasConsultaCard } from '@/components/AlergiasConsultaCard'
+import { CalculadoraTfgCard } from '@/components/CalculadoraTfgCard'
 import {
   BotonesRetraerExpandirTodo,
   ConsultaRetraibleProvider,
@@ -736,6 +737,16 @@ export default async function ConsultaDetallePage({
               {puedeEditar && (
                 <AlergiasConsultaCard
                   consultationId={consulta.id}
+                  retraible={esEstiloUnico}
+                  abiertoPorDefecto={true}
+                />
+              )}
+
+              {especialidad === 'NEFROLOGIA' && (
+                <CalculadoraTfgCard
+                  labsInicial={parsedLabsImagenes.labs}
+                  edadInicial={consulta.patient.age}
+                  sexoInicial={consulta.patient.sex}
                   retraible={esEstiloUnico}
                   abiertoPorDefecto={true}
                 />

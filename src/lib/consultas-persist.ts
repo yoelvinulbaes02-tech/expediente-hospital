@@ -197,8 +197,9 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   const especialidad = resolverEspecialidadClinica(consulta.residency)
   const esConsultaUnico = esPlantillaConsultaBase(especialidad)
   const esPersonalUnico = esModoPersonalUnico(consulta.residency)
+  const puedeEditarArchivado = esPersonalUnico || esPsiquiatria || esConsultaUnico
 
-  if (!puedeEditarNotasConsulta(consulta, ctx.user, esPersonalUnico)) {
+  if (!puedeEditarNotasConsulta(consulta, ctx.user, puedeEditarArchivado)) {
     const autor = consulta.doctorName || consulta.updatedBy || 'el médico autor'
     return {
       ok: false,
@@ -208,7 +209,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
   }
 
   const bloqueoPorCierre =
-    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !esPersonalUnico)
+    consulta.status === 'CANCELADA' || (consulta.status === 'COMPLETADA' && !puedeEditarArchivado)
 
   if (bloqueoPorCierre && accion !== 'reabrir') {
     return {

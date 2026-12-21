@@ -66,7 +66,11 @@ export const TIPOS_CONSULTA_MEDICINA_INTERNA = [
 ] as const
 
 export function esPlantillaConsultaBase(especialidad?: string | null): boolean {
-  return especialidad === 'CONSULTA_UNICO' || especialidad === 'CONSULTA_MEDICINA_INTERNA'
+  return (
+    especialidad === 'CONSULTA_UNICO' ||
+    especialidad === 'CONSULTA_MEDICINA_INTERNA' ||
+    especialidad === 'NEFROLOGIA'
+  )
 }
 
 function normalizarClave(texto?: string | null): string {
