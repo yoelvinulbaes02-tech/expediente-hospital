@@ -1,6 +1,10 @@
 import { prisma } from '@/lib/prisma'
 import { obtenerSesionSegura, signOut } from '@/auth'
-import { calcularTarifaGrupalResidencia, obtenerContextoResidencia } from '@/lib/tenant'
+import {
+  calcularTarifaGrupalResidencia,
+  extraerCancelacionResidencia,
+  obtenerContextoResidencia,
+} from '@/lib/tenant'
 import {
   obtenerAlertasCuentasCompartidas,
   registrarCierreSesionNonce,
@@ -201,6 +205,9 @@ export default async function PlataformaPage({
   // Asegurar que las 11 interfaces del Modelo Único de Presentación existan (idempotente y aislado)
   await asegurarModeloPresentacionDemo().catch(() => false)
 
+  const hace30Dias = new Date()
+  hace30Dias.setDate(hace30Dias.getDate() - 30)
+
   const [
     residencias,
     pagosPendientes,
@@ -216,6 +223,7 @@ export default async function PlataformaPage({
     uiLayoutStore,
     modeloUsuarioActual,
     usuariosReset,
+    cancelacionesLogs,
   ] = await Promise.all([
     prisma.residency.findMany({
       orderBy: { createdAt: 'desc' },
@@ -361,6 +369,20 @@ export default async function PlataformaPage({
       },
       orderBy: [{ role: 'asc' }, { fullName: 'asc' }],
     }),
+    prisma.auditLog.findMany({
+      where: {
+        action: 'cancel_subscription',
+        serverTs: { gte: hace30Dias },
+      },
+      orderBy: { serverTs: 'desc' },
+      take: 15,
+      select: {
+        id: true,
+        serverTs: true,
+        reason: true,
+        newValue: true,
+      },
+    }),
   ])
 
   const modeloEmailActivo = modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || null
@@ -383,7 +405,8 @@ export default async function PlataformaPage({
     })
     .filter((item) => item.diasRestantes === null || item.diasRestantes <= 5)
     .sort((a, b) => (a.diasRestantes ?? -999) - (b.diasRestantes ?? -999))
-  const totalNotifBadge = notifRecuperacionPendiente + residenciasPruebaPorVencer.length
+  const totalNotifBadge =
+    notifRecuperacionPendiente + residenciasPruebaPorVencer.length + cancelacionesLogs.length
 
   const usuariosPorResidenciaMap = new Map<string, { ids: Set<string>; hasProtectedEmail: boolean }>()
   for (const u of usuariosReset) {
@@ -625,6 +648,67 @@ export default async function PlataformaPage({
                   </div>
                 </div>
               ))}
+            </div>
+          </section>
+        )}
+
+        {cancelacionesLogs.length > 0 && (
+          <section className="bg-red-50 dark:bg-red-950/30 border-2 border-red-300 dark:border-red-800 rounded-xl p-4 space-y-2.5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
+                <div>
+                  <h2 className="text-sm font-extrabold text-red-950 dark:text-red-100">
+                    Cancelaciones de membresía recientes ({cancelacionesLogs.length})
+                  </h2>
+                  <p className="text-xs text-red-900/90 dark:text-red-200/90">
+                    Las cuentas mantienen acceso hasta el fin de su período pagado y luego pasan automáticamente a solo lectura.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/dashboard/notificaciones"
+                className="text-xs font-bold text-red-900 dark:text-red-200 hover:underline whitespace-nowrap"
+              >
+                Ver detalle →
+              </Link>
+            </div>
+            <div className="space-y-1.5">
+              {cancelacionesLogs.slice(0, 5).map((log) => {
+                const val =
+                  log.newValue && typeof log.newValue === 'object' && !Array.isArray(log.newValue)
+                    ? (log.newValue as Record<string, unknown>)
+                    : null
+                const residencyId = typeof val?.residencyId === 'string' ? val.residencyId : null
+                const residencyName = typeof val?.residencyName === 'string' ? val.residencyName : null
+                const userName = typeof val?.userName === 'string' ? val.userName : null
+                const endsAtStr =
+                  typeof val?.subscriptionEndsAt === 'string' ? val.subscriptionEndsAt : null
+                return (
+                  <div
+                    key={log.id}
+                    className="bg-white dark:bg-slate-900/70 border border-red-200 dark:border-red-800 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <p className="text-slate-800 dark:text-slate-200 min-w-0">
+                      <strong>{residencyName || 'Servicio'}</strong>
+                      {userName ? ` · ${userName}` : ''}
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {' '}
+                        · Solicitada {fmtFecha(log.serverTs)}
+                        {endsAtStr ? ` · Vigente hasta ${fmtFecha(new Date(endsAtStr))}` : ''}
+                      </span>
+                    </p>
+                    {residencyId && (
+                      <Link
+                        href={`/dashboard/plataforma/residencia/${residencyId}`}
+                        className="font-bold text-red-700 dark:text-red-300 hover:underline whitespace-nowrap"
+                      >
+                        Abrir →
+                      </Link>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </section>
         )}
@@ -1765,6 +1849,11 @@ export default async function PlataformaPage({
                       ) : (
                         <span className="block">Sin fecha</span>
                       )}
+                      {extraerCancelacionResidencia(r.surgicalStatsExtra).cancelAtPeriodEnd && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-200 text-[10px] font-bold">
+                          Cancelada al vencer
+                        </span>
+                      )}
                       {r.payments[0] && (
                         <span className="block text-[10px] text-emerald-700 dark:text-emerald-400 mt-1">
                           Últ. pago: ${r.payments[0].amountUsd.toFixed(2)} (
@@ -1797,6 +1886,17 @@ export default async function PlataformaPage({
                             </button>
                           </form>
                         )}
+                        <form action={iniciarCobroResidencia} className="inline-flex">
+                          <input type="hidden" name="residencyId" value={r.id} />
+                          <input type="hidden" name="modo" value="iniciar_prueba_15" />
+                          <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                          <button
+                            type="submit"
+                            className="px-2.5 py-1 rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            15 días de prueba
+                          </button>
+                        </form>
                         {r.planStatus === 'TRIAL' && (
                           <form action={extenderPruebaResidencia} className="inline-flex items-center gap-1">
                             <input type="hidden" name="residencyId" value={r.id} />

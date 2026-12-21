@@ -269,7 +269,7 @@ export async function crearConsulta(formData: FormData): Promise<{
           })
         }
       } else {
-        const esNeuro = especialidad === 'NEUROLOGIA'
+        const esAutoExp = especialidad === 'NEUROLOGIA' || especialidad === 'CONSULTA_UNICO'
 
         const generarSiguienteExpedienteAscendente = async (offset = 0) => {
           const existentes = await prisma.patient.findMany({
@@ -301,13 +301,13 @@ export async function crearConsulta(formData: FormData): Promise<{
           return `${prefijo}-${anio}-${String(Date.now()).slice(-6)}`
         }
 
-        let expedienteNumber = esNeuro
+        let expedienteNumber = esAutoExp
           ? await generarSiguienteExpedienteAscendente(0)
           : expInput
             ? expInput
             : await generarExpedienteUnico()
 
-        if (!esNeuro) {
+        if (!esAutoExp) {
           const duplicado = await prisma.patient.findFirst({
             where: { residencyId, expedienteNumber },
             select: { id: true },
@@ -318,7 +318,7 @@ export async function crearConsulta(formData: FormData): Promise<{
         }
 
         let nuevoPaciente
-        if (esNeuro) {
+        if (esAutoExp) {
           for (let intento = 0; intento < 10; intento++) {
             try {
               nuevoPaciente = await prisma.patient.create({
@@ -955,12 +955,16 @@ export async function guardarAntecedentesConsulta(formData: FormData): Promise<{
     const traumatic = formData.has('traumatic')
       ? String(formData.get('traumatic') ?? '').trim() || null
       : prevFamilyParsed.traumatic || null
+    const others = formData.has('others')
+      ? String(formData.get('others') ?? '').trim() || null
+      : prevFamilyParsed.others || null
     const family = serializarAntecedentesFamiliaPsiquiatria(
       familyRaw,
       psychiatricPast,
       psychiatricFamily,
       transfusions,
-      traumatic
+      traumatic,
+      others
     )
     const habits = String(formData.get('habits') ?? '').trim() || null
     const medications = String(formData.get('medications') ?? '').trim() || null

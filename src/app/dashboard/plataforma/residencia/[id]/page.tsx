@@ -2,7 +2,9 @@ import { prisma } from '@/lib/prisma'
 import {
   calcularTarifaGrupalResidencia,
   evaluarPlanEstado,
+  extraerCancelacionUsuario,
   extraerConfigPrecioGrupal,
+  limpiarCancelacionEnNota,
   obtenerContextoResidencia,
   obtenerTarifaIndividualUsuario,
 } from '@/lib/tenant'
@@ -200,17 +202,30 @@ export default async function ControlResidenciaSuperAdminPage({
       }),
     ])
 
+  const ultimoPagoPorUsuario = new Map<string, { amountUsd: number; createdAt: Date; method: string }>()
+  for (const p of pagos) {
+    if (p.status === 'APROBADO' && p.userId && !ultimoPagoPorUsuario.has(p.userId)) {
+      ultimoPagoPorUsuario.set(p.userId, {
+        amountUsd: p.amountUsd,
+        createdAt: p.createdAt,
+        method: p.method,
+      })
+    }
+  }
+
   const todosActivos = usuarios.filter((u) => u.isActive)
   let alDiaCount = 0
   let graciaCount = 0
   let suspendidosCount = 0
 
   todosActivos.forEach((u) => {
+    const cancelUser = extraerCancelacionUsuario(u.lastPaymentNote)
     const est = evaluarPlanEstado({
       isActive: u.isActive,
       planStatus: u.planStatus,
       subscriptionEndsAt: u.subscriptionEndsAt,
       modoCobro: 'INDIVIDUAL',
+      canceladaAlFinPeriodo: cancelUser.cancelAtPeriodEnd,
     })
     if (est.bloqueada) suspendidosCount++
     else if (est.enGracia) graciaCount++
@@ -873,22 +888,31 @@ export default async function ControlResidenciaSuperAdminPage({
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
               {usuarios.map((u) => {
+                const cancelUser = extraerCancelacionUsuario(u.lastPaymentNote)
+                const notaLimpia = limpiarCancelacionEnNota(u.lastPaymentNote)
                 const est = evaluarPlanEstado({
                   isActive: u.isActive,
                   planStatus: u.planStatus,
                   subscriptionEndsAt: u.subscriptionEndsAt,
                   modoCobro: 'INDIVIDUAL',
+                  canceladaAlFinPeriodo: cancelUser.cancelAtPeriodEnd,
                 })
                 const tarifaUsuario = obtenerTarifaIndividualUsuario(residency, u)
                 const tieneTarifaPersonalizada = u.individualPriceUsd !== null
+                const ultimoPago = ultimoPagoPorUsuario.get(u.id) ?? null
 
                 return (
                   <tr key={u.id}>
                     <td className="px-4 py-3">
                       <p className="font-bold text-slate-900 dark:text-white">{u.fullName}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">{u.email}</p>
-                      {u.lastPaymentNote && (
-                        <p className="text-[11px] text-slate-400 mt-0.5">{u.lastPaymentNote}</p>
+                      {ultimoPago && (
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">
+                          Últ. pago: ${Number(ultimoPago.amountUsd).toFixed(2)} · {fmtFecha(ultimoPago.createdAt)}
+                        </p>
+                      )}
+                      {notaLimpia && (
+                        <p className="text-[11px] text-slate-400 mt-0.5">{notaLimpia}</p>
                       )}
                     </td>
 
@@ -959,23 +983,31 @@ export default async function ControlResidenciaSuperAdminPage({
 
                     <td className="px-4 py-3 text-xs">
                       <span
-                        className={`px-2 py-0.5 rounded font-bold ${
+                        className={`px-2 py-0.5 rounded font-bold whitespace-nowrap ${
                           est.bloqueada
                             ? 'bg-red-100 text-red-800'
-                            : est.enGracia
-                              ? 'bg-amber-100 text-amber-800'
-                              : est.estadoEfectivo === 'TRIAL'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-emerald-100 text-emerald-800'
+                            : est.canceladaAlFinPeriodo
+                              ? 'bg-rose-100 text-rose-800'
+                              : est.enGracia
+                                ? 'bg-amber-100 text-amber-800'
+                                : est.estadoEfectivo === 'TRIAL'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-emerald-100 text-emerald-800'
                         }`}
                       >
                         {est.bloqueada
-                          ? 'Suspendida'
-                          : est.enGracia
-                            ? `Gracia (${est.diasGraciaRestantes}d)`
-                            : est.estadoEfectivo === 'TRIAL'
-                              ? 'Prueba'
-                              : 'Activa'}
+                          ? 'Solo lectura'
+                          : est.canceladaAlFinPeriodo
+                            ? u.subscriptionEndsAt
+                              ? `Cancelada (hasta ${fmtFecha(u.subscriptionEndsAt)})`
+                              : 'Cancelada'
+                            : est.enGracia
+                              ? `Gracia (${est.diasGraciaRestantes}d)`
+                              : est.estadoEfectivo === 'TRIAL'
+                                ? est.diasRestantes !== null
+                                  ? `Prueba · ${est.diasRestantes}d`
+                                  : 'Prueba'
+                                : 'Activa'}
                       </span>
                     </td>
 
@@ -996,6 +1028,18 @@ export default async function ControlResidenciaSuperAdminPage({
 
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <form action={actualizarSuscripcionUsuario}>
+                          <input type="hidden" name="residencyId" value={residency.id} />
+                          <input type="hidden" name="userId" value={u.id} />
+                          <input type="hidden" name="accion" value="prueba_15" />
+                          <button
+                            type="submit"
+                            className="px-2 py-1 rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-bold cursor-pointer whitespace-nowrap"
+                          >
+                            15d prueba
+                          </button>
+                        </form>
+
                         <form action={actualizarSuscripcionUsuario}>
                           <input type="hidden" name="residencyId" value={residency.id} />
                           <input type="hidden" name="userId" value={u.id} />

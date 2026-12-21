@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
-import { calcularTarifaGrupalResidencia } from '@/lib/tenant'
+import type { Prisma } from '@/generated/prisma'
+import {
+  calcularTarifaGrupalResidencia,
+  limpiarCancelacionResidenciaExtra,
+} from '@/lib/tenant'
 import {
   estaPayPalConfigurado,
   estaPayPalWebhookConfigurado,
@@ -197,6 +201,9 @@ export async function POST(req: NextRequest) {
               isActive: true,
               subscriptionEndsAt: nuevaFecha,
               lastPaymentNote: `Suscripción automática PayPal ${tagSub}`,
+              surgicalStatsExtra: limpiarCancelacionResidenciaExtra(
+                residency.surgicalStatsExtra
+              ) as Prisma.InputJsonValue,
             },
           })
         }

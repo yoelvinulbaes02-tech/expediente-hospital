@@ -329,6 +329,7 @@ export default async function ConsultaDetallePage({
     psychiatricFamily: familyParsed.psychiatricFamily,
     transfusions: familyParsed.transfusions,
     traumatic: familyParsed.traumatic,
+    others: familyParsed.others,
     habits: mh?.habits ?? '',
     authorName:
       (typeof mhLogData?.authorName === 'string' && mhLogData.authorName) ||
@@ -668,6 +669,7 @@ export default async function ConsultaDetallePage({
                 abiertoPorDefecto={true}
                 esNeurologia={especialidad === 'NEUROLOGIA'}
                 esCosmiatria={especialidad === 'COSMIATRIA'}
+                esConsultaUnico={esConsultaUnico}
                 neurologiaMeta={
                   especialidad === 'NEUROLOGIA'
                     ? {

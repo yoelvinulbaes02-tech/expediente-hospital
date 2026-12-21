@@ -33,6 +33,7 @@ type Props = {
   abiertoPorDefecto?: boolean
   esNeurologia?: boolean
   esCosmiatria?: boolean
+  esConsultaUnico?: boolean
   neurologiaMeta?: {
     numeroAutorizacion: string
     dominancia: string
@@ -52,6 +53,7 @@ export function DatosPacienteConsultaCard({
   abiertoPorDefecto = true,
   esNeurologia = false,
   esCosmiatria = false,
+  esConsultaUnico = false,
   neurologiaMeta,
 }: Props) {
   const router = useRouter()
@@ -393,18 +395,20 @@ export function DatosPacienteConsultaCard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
-                    No. Expediente *
-                  </label>
-                  <input
-                    value={expedienteNumber}
-                    onChange={(e) => setExpedienteNumber(e.target.value)}
-                    required
-                    className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
-                  />
-                </div>
+              <div className={esConsultaUnico ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-2'}>
+                {!esConsultaUnico && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                      No. Expediente *
+                    </label>
+                    <input
+                      value={expedienteNumber}
+                      onChange={(e) => setExpedienteNumber(e.target.value)}
+                      required
+                      className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
                     Grupo Sanguíneo
@@ -536,7 +540,7 @@ export function DatosPacienteConsultaCard({
           <p>
             <strong>Paciente:</strong> {paciente.firstName} {paciente.lastName}
           </p>
-          {!esCosmiatria && (
+          {!esCosmiatria && !esConsultaUnico && (
             <p className="tabular-nums">
               <strong>Expediente:</strong> {paciente.expedienteNumber}
             </p>
@@ -557,14 +561,14 @@ export function DatosPacienteConsultaCard({
           <p className="tabular-nums">
             <strong>Fecha y hora:</strong> {registro.consultationDateLabel}
           </p>
-          {!ocultarAutoria && !esCosmiatria && (
+          {!ocultarAutoria && !esCosmiatria && !esConsultaUnico && (
             <p>
               <strong>Médico / Firma:</strong>{' '}
               {registro.doctorName || 'Por asignar'}
               {registro.doctorRole ? ` (${etiquetaRolClinico(registro.doctorRole)})` : ''}
             </p>
           )}
-          {!esCosmiatria && (
+          {!esCosmiatria && !esConsultaUnico && (
             <p>
               <strong>Estado:</strong> {registro.estadoLabel}
             </p>

@@ -13,6 +13,72 @@ import type { BillingMode, InterfaceMode, PlanStatus, Prisma, Residency, User } 
 
 const DIAS_GRACIA = 5
 
+const REGEX_CANCEL_USER_TAG = /\s*\[\[CANCEL_AT_PERIOD_END:([^\]]+)\]\]\s*/g
+
+function fmtFechaCortaDo(d: Date): string {
+  return d.toLocaleDateString('es-DO', {
+    timeZone: 'America/Santo_Domingo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+}
+
+export type InfoCancelacion = {
+  cancelAtPeriodEnd: boolean
+  cancelledAt: string | null
+  cancelledBy: string | null
+}
+
+export function extraerCancelacionResidencia(surgicalStatsExtra: unknown): InfoCancelacion {
+  if (!surgicalStatsExtra || typeof surgicalStatsExtra !== 'object' || Array.isArray(surgicalStatsExtra)) {
+    return { cancelAtPeriodEnd: false, cancelledAt: null, cancelledBy: null }
+  }
+  const obj = surgicalStatsExtra as Record<string, unknown>
+  return {
+    cancelAtPeriodEnd: obj.cancelAtPeriodEnd === true,
+    cancelledAt: typeof obj.cancelledAt === 'string' ? obj.cancelledAt : null,
+    cancelledBy: typeof obj.cancelledBy === 'string' ? obj.cancelledBy : null,
+  }
+}
+
+export function limpiarCancelacionResidenciaExtra(actual: unknown): Record<string, unknown> {
+  return fusionarSurgicalStatsExtra(actual, {
+    cancelAtPeriodEnd: false,
+    cancelledAt: null,
+    cancelledBy: null,
+  })
+}
+
+export function extraerCancelacionUsuario(lastPaymentNote?: string | null): InfoCancelacion {
+  if (!lastPaymentNote) {
+    return { cancelAtPeriodEnd: false, cancelledAt: null, cancelledBy: null }
+  }
+  const match = /\[\[CANCEL_AT_PERIOD_END:([^\]]+)\]\]/.exec(lastPaymentNote)
+  if (!match) {
+    return { cancelAtPeriodEnd: false, cancelledAt: null, cancelledBy: null }
+  }
+  return {
+    cancelAtPeriodEnd: true,
+    cancelledAt: match[1] || null,
+    cancelledBy: null,
+  }
+}
+
+export function limpiarCancelacionEnNota(lastPaymentNote?: string | null): string {
+  if (!lastPaymentNote) return ''
+  return lastPaymentNote.replace(REGEX_CANCEL_USER_TAG, ' ').replace(/\s{2,}/g, ' ').trim()
+}
+
+export function marcarCancelacionEnNota(
+  lastPaymentNote: string | null | undefined,
+  isoDate = new Date().toISOString()
+): string {
+  const base = limpiarCancelacionEnNota(lastPaymentNote)
+  const tag = `[[CANCEL_AT_PERIOD_END:${isoDate}]]`
+  return base ? `${base} ${tag}` : tag
+}
+
 export type EstadoSuscripcion = {
   modoCobro: BillingMode
   estadoEfectivo: PlanStatus
@@ -22,6 +88,7 @@ export type EstadoSuscripcion = {
   diasRestantes: number | null
   diasGraciaRestantes: number | null
   mensajeAviso: string | null
+  canceladaAlFinPeriodo?: boolean
 }
 
 export type ContextoResidencia = {
@@ -39,11 +106,13 @@ export function evaluarPlanEstado({
   planStatus,
   subscriptionEndsAt,
   modoCobro,
+  canceladaAlFinPeriodo = false,
 }: {
   isActive: boolean
   planStatus: PlanStatus
   subscriptionEndsAt: Date | null
   modoCobro: BillingMode
+  canceladaAlFinPeriodo?: boolean
 }): EstadoSuscripcion {
   const esIndividual = modoCobro === 'INDIVIDUAL'
 
@@ -56,6 +125,7 @@ export function evaluarPlanEstado({
       porVencer: false,
       diasRestantes: 0,
       diasGraciaRestantes: 0,
+      canceladaAlFinPeriodo,
       mensajeAviso: esIndividual
         ? 'Tu suscripción individual está suspendida. Solo tienes acceso de lectura hasta renovar tu plan en "Mi Suscripción".'
         : 'La suscripción mensual de esta residencia está suspendida. Solo se permite lectura de expedientes hasta renovar el plan.',
@@ -71,12 +141,15 @@ export function evaluarPlanEstado({
       porVencer: false,
       diasRestantes: null,
       diasGraciaRestantes: null,
+      canceladaAlFinPeriodo,
       mensajeAviso:
         planStatus === 'PAST_DUE'
           ? esIndividual
             ? 'Tu suscripción individual tiene un pago pendiente de activación.'
             : 'Pago mensual pendiente de confirmación.'
-          : null,
+          : canceladaAlFinPeriodo
+            ? 'Cancelación programada por el titular.'
+            : null,
     }
   }
 
@@ -93,16 +166,50 @@ export function evaluarPlanEstado({
       estadoEfectivo: esPrueba ? 'TRIAL' : 'ACTIVE',
       bloqueada: false,
       enGracia: false,
-      porVencer,
+      porVencer: porVencer || canceladaAlFinPeriodo,
       diasRestantes,
       diasGraciaRestantes: null,
-      mensajeAviso: porVencer
-        ? esPrueba
-          ? `Tu período de prueba finaliza en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}. Activa tu plan para evitar interrupciones.`
-          : esIndividual
-            ? `Tu suscripción individual vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
-            : `El plan mensual de esta residencia vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
-        : null,
+      canceladaAlFinPeriodo,
+      mensajeAviso: canceladaAlFinPeriodo
+        ? `Cancelación programada · Tendrás acceso completo hasta el ${fmtFechaCortaDo(vence)}. Luego tu cuenta pasará a solo lectura hasta renovar.`
+        : porVencer
+          ? esPrueba
+            ? `Te quedan ${diasRestantes} día${diasRestantes === 1 ? '' : 's'} de prueba gratis. Suscríbete para seguir trabajando sin interrupciones.`
+            : esIndividual
+              ? `Tu suscripción individual vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
+              : `El plan mensual de esta residencia vence en ${diasRestantes} día${diasRestantes === 1 ? '' : 's'}.`
+          : null,
+    }
+  }
+
+  // El período de prueba (TRIAL) y las membresías canceladas voluntariamente pasan directo a solo lectura al vencer
+  if (planStatus === 'TRIAL') {
+    return {
+      modoCobro,
+      estadoEfectivo: 'SUSPENDED',
+      bloqueada: true,
+      enGracia: false,
+      porVencer: false,
+      diasRestantes: 0,
+      diasGraciaRestantes: 0,
+      canceladaAlFinPeriodo,
+      mensajeAviso:
+        'Tu período de prueba gratis de 15 días ha finalizado. Pasaste a modo solo lectura hasta suscribirte en "Mi Suscripción".',
+    }
+  }
+
+  if (canceladaAlFinPeriodo) {
+    return {
+      modoCobro,
+      estadoEfectivo: 'SUSPENDED',
+      bloqueada: true,
+      enGracia: false,
+      porVencer: false,
+      diasRestantes: 0,
+      diasGraciaRestantes: 0,
+      canceladaAlFinPeriodo: true,
+      mensajeAviso:
+        'Tu membresía cancelada llegó al final del período pagado. Pasaste a modo solo lectura hasta renovar tu plan.',
     }
   }
 
@@ -117,12 +224,10 @@ export function evaluarPlanEstado({
       porVencer: true,
       diasRestantes: 0,
       diasGraciaRestantes,
-      mensajeAviso:
-        planStatus === 'TRIAL'
-          ? `Tu prueba gratis de 15 días finalizó. El cobro ha iniciado y tienes ${diasGraciaRestantes} día(s) de gracia para activar tu suscripción antes del paso a solo lectura.`
-          : esIndividual
-            ? `Tu suscripción individual venció. Tienes ${diasGraciaRestantes} día(s) de gracia antes de pasar a solo lectura.`
-            : `Suscripción vencida. Tienes ${diasGraciaRestantes} día(s) de gracia antes del paso a solo lectura.`,
+      canceladaAlFinPeriodo: false,
+      mensajeAviso: esIndividual
+        ? `Tu suscripción individual venció. Tienes ${diasGraciaRestantes} día(s) de gracia antes de pasar a solo lectura.`
+        : `Suscripción vencida. Tienes ${diasGraciaRestantes} día(s) de gracia antes del paso a solo lectura.`,
     }
   }
 
@@ -134,24 +239,24 @@ export function evaluarPlanEstado({
     porVencer: false,
     diasRestantes: 0,
     diasGraciaRestantes: 0,
-    mensajeAviso:
-      planStatus === 'TRIAL'
-        ? 'Tu prueba gratis de 15 días y el período de gracia finalizaron. Pasaste a solo lectura hasta activar tu suscripción.'
-        : esIndividual
-          ? 'Tu período de gracia individual expiró. Pasaste a modo solo lectura hasta renovar tu suscripción.'
-          : 'El período de gracia mensual expiró. La residencia pasó a modo solo lectura hasta registrar el pago.',
+    canceladaAlFinPeriodo: false,
+    mensajeAviso: esIndividual
+      ? 'Tu período de gracia individual expiró. Pasaste a modo solo lectura hasta renovar tu suscripción.'
+      : 'El período de gracia mensual expiró. La residencia pasó a modo solo lectura hasta registrar el pago.',
   }
 }
 
 export function evaluarSuscripcion(
   residency: Residency,
-  user?: Pick<User, 'isActive' | 'planStatus' | 'subscriptionEndsAt'> | null
+  user?: Pick<User, 'isActive' | 'planStatus' | 'subscriptionEndsAt' | 'lastPaymentNote'> | null
 ): EstadoSuscripcion {
+  const cancelRes = extraerCancelacionResidencia(residency.surgicalStatsExtra)
   const estadoResidencia = evaluarPlanEstado({
     isActive: residency.isActive,
     planStatus: residency.planStatus,
     subscriptionEndsAt: residency.subscriptionEndsAt,
     modoCobro: 'RESIDENCY',
+    canceladaAlFinPeriodo: cancelRes.cancelAtPeriodEnd,
   })
 
   if (residency.billingMode === 'INDIVIDUAL' && user) {
@@ -163,11 +268,13 @@ export function evaluarSuscripcion(
       }
     }
 
+    const cancelUser = extraerCancelacionUsuario(user.lastPaymentNote)
     return evaluarPlanEstado({
       isActive: user.isActive,
       planStatus: user.planStatus,
       subscriptionEndsAt: user.subscriptionEndsAt,
       modoCobro: 'INDIVIDUAL',
+      canceladaAlFinPeriodo: cancelUser.cancelAtPeriodEnd,
     })
   }
 

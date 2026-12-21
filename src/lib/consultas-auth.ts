@@ -476,6 +476,7 @@ export type AntecedentesConsultaState = {
   psychiatricFamily?: string
   transfusions?: string
   traumatic?: string
+  others?: string
   authorName: string | null
   authorRole: string | null
   updatedAtIso: string | null
@@ -487,10 +488,18 @@ export function parsearAntecedentesFamiliaPsiquiatria(raw?: string | null): {
   psychiatricFamily: string
   transfusions: string
   traumatic: string
+  others: string
 } {
   const texto = (raw ?? '').trim()
   if (!texto) {
-    return { family: '', psychiatricPast: '', psychiatricFamily: '', transfusions: '', traumatic: '' }
+    return {
+      family: '',
+      psychiatricPast: '',
+      psychiatricFamily: '',
+      transfusions: '',
+      traumatic: '',
+      others: '',
+    }
   }
   if (texto.startsWith('{')) {
     try {
@@ -501,6 +510,7 @@ export function parsearAntecedentesFamiliaPsiquiatria(raw?: string | null): {
         psychiatricFamily?: string
         transfusions?: string
         traumatic?: string
+        others?: string
       }
       if (parsed && typeof parsed === 'object' && parsed.__v === 2) {
         return {
@@ -509,13 +519,21 @@ export function parsearAntecedentesFamiliaPsiquiatria(raw?: string | null): {
           psychiatricFamily: limpiarTexto(parsed.psychiatricFamily),
           transfusions: limpiarTexto(parsed.transfusions),
           traumatic: limpiarTexto(parsed.traumatic),
+          others: limpiarTexto(parsed.others),
         }
       }
     } catch {
       // Texto plano heredado
     }
   }
-  return { family: texto, psychiatricPast: '', psychiatricFamily: '', transfusions: '', traumatic: '' }
+  return {
+    family: texto,
+    psychiatricPast: '',
+    psychiatricFamily: '',
+    transfusions: '',
+    traumatic: '',
+    others: '',
+  }
 }
 
 export function serializarAntecedentesFamiliaPsiquiatria(
@@ -523,15 +541,17 @@ export function serializarAntecedentesFamiliaPsiquiatria(
   psychiatricPastInput?: string | null,
   psychiatricFamilyInput?: string | null,
   transfusionsInput?: string | null,
-  traumaticInput?: string | null
+  traumaticInput?: string | null,
+  othersInput?: string | null
 ): string | null {
   const family = limpiarTexto(familyInput)
   const psychiatricPast = limpiarTexto(psychiatricPastInput)
   const psychiatricFamily = limpiarTexto(psychiatricFamilyInput)
   const transfusions = limpiarTexto(transfusionsInput)
   const traumatic = limpiarTexto(traumaticInput)
+  const others = limpiarTexto(othersInput)
 
-  if (!psychiatricPast && !psychiatricFamily && !transfusions && !traumatic) {
+  if (!psychiatricPast && !psychiatricFamily && !transfusions && !traumatic && !others) {
     return family || null
   }
 
@@ -542,6 +562,7 @@ export function serializarAntecedentesFamiliaPsiquiatria(
     psychiatricFamily,
     ...(transfusions ? { transfusions } : {}),
     ...(traumatic ? { traumatic } : {}),
+    ...(others ? { others } : {}),
   })
 }
 

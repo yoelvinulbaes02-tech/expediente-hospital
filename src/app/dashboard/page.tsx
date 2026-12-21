@@ -1639,20 +1639,33 @@ export default async function DashboardPage({
             className={`mb-5 px-4 py-3 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm ${
               suscripcionBloqueada
                 ? 'bg-red-50 border-red-200 text-red-900 dark:bg-red-950/40 dark:border-red-800 dark:text-red-200'
-                : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200'
+                : suscripcion.estadoEfectivo === 'TRIAL'
+                  ? 'bg-sky-50 border-sky-300 text-sky-950 dark:bg-sky-950/40 dark:border-sky-700 dark:text-sky-100'
+                  : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-200'
             }`}
           >
-            <p className="font-medium">{suscripcion.mensajeAviso}</p>
+            <p className="font-medium">
+              {suscripcion.estadoEfectivo === 'TRIAL' && suscripcion.porVencer && (
+                <strong className="mr-1.5">Aviso diario de prueba:</strong>
+              )}
+              {suscripcion.mensajeAviso}
+            </p>
             {puedeVerSuscripcion && (
               <Link
                 href="/dashboard/suscripcion"
                 className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold text-white text-center ${
                   suscripcionBloqueada
                     ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-amber-600 hover:bg-amber-700'
+                    : suscripcion.estadoEfectivo === 'TRIAL'
+                      ? 'bg-sky-600 hover:bg-sky-700'
+                      : 'bg-amber-600 hover:bg-amber-700'
                 }`}
               >
-                {esPagoIndividual ? 'Renovar mi suscripción →' : 'Gestionar pago mensual →'}
+                {suscripcion.estadoEfectivo === 'TRIAL'
+                  ? 'Suscribirme ahora →'
+                  : esPagoIndividual
+                    ? 'Renovar mi suscripción →'
+                    : 'Gestionar pago mensual →'}
               </Link>
             )}
           </div>

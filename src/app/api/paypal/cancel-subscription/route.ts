@@ -2,13 +2,18 @@ import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
-import { obtenerContextoResidencia } from '@/lib/tenant'
+import {
+  fusionarSurgicalStatsExtra,
+  marcarCancelacionEnNota,
+  obtenerContextoResidencia,
+} from '@/lib/tenant'
 import {
   cancelarSuscripcionPayPal,
   estaPayPalConfigurado,
   extraerSuscripcionActivaDeNota,
   limpiarTagSuscripcionDeNota,
 } from '@/lib/paypal'
+import type { Prisma } from '@/generated/prisma'
 
 export async function POST() {
   try {
@@ -53,41 +58,57 @@ export async function POST() {
       `Cancelación solicitada por ${ctx.user.fullName} desde NEXO`
     )
 
+    const cancelledAt = new Date().toISOString()
     const notaLimpia = limpiarTagSuscripcionDeNota(notaActual)
-    const nuevaNota = notaLimpia
+    const notaBase = notaLimpia
       ? `${notaLimpia} · Renovación automática cancelada`
       : 'Renovación automática cancelada por el titular'
 
     if (esIndividual) {
       await prisma.user.update({
         where: { id: ctx.user.id },
-        data: { lastPaymentNote: nuevaNota },
+        data: { lastPaymentNote: marcarCancelacionEnNota(notaBase, cancelledAt) },
       })
     } else {
+      const nuevoExtra = fusionarSurgicalStatsExtra(ctx.residency.surgicalStatsExtra, {
+        cancelAtPeriodEnd: true,
+        cancelledAt,
+        cancelledBy: `${ctx.user.fullName} (${ctx.user.email})`,
+      })
       await prisma.residency.update({
         where: { id: ctx.residency.id },
-        data: { lastPaymentNote: nuevaNota },
+        data: {
+          lastPaymentNote: notaBase,
+          surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+        },
       })
     }
 
     await logAudit({
       actorId: ctx.user.id,
       actorRole: String(ctx.user.role),
-      action: 'update',
+      action: 'cancel_subscription',
       entity: 'subscription_payment',
       entityId: subId,
       newValue: {
         subscriptionID: subId,
         billingScope: esIndividual ? 'INDIVIDUAL' : 'RESIDENCY',
         residencyId: ctx.residency.id,
-        cancelledAt: new Date().toISOString(),
+        residencyName: ctx.residency.name,
+        userId: ctx.user.id,
+        userName: ctx.user.fullName,
+        userEmail: ctx.user.email,
+        cancelledAt,
+        subscriptionEndsAt:
+          (esIndividual ? ctx.user.subscriptionEndsAt : ctx.residency.subscriptionEndsAt)?.toISOString() ?? null,
       },
-      reason: 'Cancelación de renovación automática mensual PayPal (se mantiene vigencia ya pagada)',
+      reason: `Membresía cancelada por ${ctx.user.fullName} (${ctx.residency.name}) · Conserva acceso hasta fin del período`,
     })
 
     revalidatePath('/dashboard')
     revalidatePath('/dashboard/suscripcion')
     revalidatePath('/dashboard/plataforma')
+    revalidatePath('/dashboard/notificaciones')
 
     return NextResponse.json({ ok: true, cancelledSubscriptionId: subId })
   } catch (err) {

@@ -35,7 +35,10 @@ export default async function NotificacionesPage() {
     ctx.interfaceMode === 'HEMODIALISIS' ||
     ctx.esSuperAdmin
 
-  const [estadoRecuperacion, handoffs, residenciasTrialRaw] = await Promise.all([
+  const hace30Dias = new Date()
+  hace30Dias.setDate(hace30Dias.getDate() - 30)
+
+  const [estadoRecuperacion, handoffs, residenciasTrialRaw, cancelacionesLogs] = await Promise.all([
     obtenerEstadoRecuperacionUsuario(ctx.user.id),
     esModoSinTurnos
       ? Promise.resolve([])
@@ -69,6 +72,22 @@ export default async function NotificacionesPage() {
           orderBy: { subscriptionEndsAt: 'asc' },
         })
       : Promise.resolve([]),
+    ctx.esSuperAdmin
+      ? prisma.auditLog.findMany({
+          where: {
+            action: 'cancel_subscription',
+            serverTs: { gte: hace30Dias },
+          },
+          orderBy: { serverTs: 'desc' },
+          take: 25,
+          select: {
+            id: true,
+            serverTs: true,
+            reason: true,
+            newValue: true,
+          },
+        })
+      : Promise.resolve([]),
   ])
 
   const msPorDia = 1000 * 60 * 60 * 24
@@ -84,10 +103,15 @@ export default async function NotificacionesPage() {
     })
     .filter((item) => item.diasRestantes === null || item.diasRestantes <= 5)
 
+  const avisoSuscripcionUsuario = !ctx.esSuperAdmin ? ctx.suscripcion?.mensajeAviso ?? null : null
   const recuperacionPendiente =
     !ctx.esModeloDemo && estadoRecuperacion.configuredMethodsCount === 0
   const totalNotificaciones =
-    handoffs.length + (recuperacionPendiente ? 1 : 0) + pruebasPorVencer.length
+    handoffs.length +
+    (recuperacionPendiente ? 1 : 0) +
+    pruebasPorVencer.length +
+    cancelacionesLogs.length +
+    (avisoSuscripcionUsuario ? 1 : 0)
   const backHref = ctx.esSuperAdmin ? '/dashboard/plataforma' : '/dashboard'
   const backLabel = ctx.esSuperAdmin ? '← Volver a Plataforma' : '← Volver al Dashboard'
 
@@ -127,6 +151,44 @@ export default async function NotificacionesPage() {
               : 'Todo al día'}
           </span>
         </div>
+
+        {/* AVISO DE SUSCRIPCIÓN / PRUEBA PARA EL USUARIO */}
+        {avisoSuscripcionUsuario && ctx.suscripcion && (
+          <div
+            className={`rounded-xl p-5 border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              ctx.suscripcion.bloqueada
+                ? 'bg-red-50 dark:bg-red-950/35 border-red-300 dark:border-red-700 text-red-950 dark:text-red-100'
+                : ctx.suscripcion.estadoEfectivo === 'TRIAL'
+                  ? 'bg-sky-50 dark:bg-sky-950/35 border-sky-300 dark:border-sky-700 text-sky-950 dark:text-sky-100'
+                  : 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100'
+            }`}
+          >
+            <div className="space-y-1">
+              <p className="text-sm font-bold">
+                {ctx.suscripcion.bloqueada
+                  ? 'Cuenta en modo solo lectura'
+                  : ctx.suscripcion.estadoEfectivo === 'TRIAL'
+                    ? 'Aviso diario de prueba gratis'
+                    : ctx.suscripcion.canceladaAlFinPeriodo
+                      ? 'Cancelación programada'
+                      : 'Recordatorio de suscripción'}
+              </p>
+              <p className="text-xs opacity-90">{avisoSuscripcionUsuario}</p>
+            </div>
+            <Link
+              href="/dashboard/suscripcion"
+              className={`shrink-0 px-3.5 py-2 rounded-lg text-xs font-bold text-white whitespace-nowrap ${
+                ctx.suscripcion.bloqueada
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : ctx.suscripcion.estadoEfectivo === 'TRIAL'
+                    ? 'bg-sky-600 hover:bg-sky-700'
+                    : 'bg-amber-600 hover:bg-amber-700'
+              }`}
+            >
+              {ctx.suscripcion.estadoEfectivo === 'TRIAL' ? 'Suscribirme ahora →' : 'Ir a Mi Suscripción →'}
+            </Link>
+          </div>
+        )}
 
         {/* AVISO DE SEGURIDAD: RECUPERACIÓN AUTÓNOMA DE CUENTA */}
         {recuperacionPendiente && (
@@ -354,7 +416,78 @@ export default async function NotificacionesPage() {
           </section>
         )}
 
-        {esModoSinTurnos && !recuperacionPendiente && handoffs.length === 0 && pruebasPorVencer.length === 0 && (
+        {/* CANCELACIONES DE MEMBRESÍA RECIENTES (SUPER ADMIN) */}
+        {ctx.esSuperAdmin && cancelacionesLogs.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-red-500" />
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                Cancelaciones de membresía recientes (30 días)
+              </h2>
+              <span className="px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-200 text-xs font-bold">
+                {cancelacionesLogs.length}
+              </span>
+            </div>
+            <div className="space-y-2.5">
+              {cancelacionesLogs.map((log) => {
+                const val =
+                  log.newValue && typeof log.newValue === 'object' && !Array.isArray(log.newValue)
+                    ? (log.newValue as Record<string, unknown>)
+                    : null
+                const residencyId = typeof val?.residencyId === 'string' ? val.residencyId : null
+                const residencyName = typeof val?.residencyName === 'string' ? val.residencyName : null
+                const userName = typeof val?.userName === 'string' ? val.userName : null
+                const userEmail = typeof val?.userEmail === 'string' ? val.userEmail : null
+                const endsAtStr =
+                  typeof val?.subscriptionEndsAt === 'string' ? val.subscriptionEndsAt : null
+                const endsAtLabel = endsAtStr
+                  ? new Date(endsAtStr).toLocaleDateString('es-DO', {
+                      timeZone: 'America/Santo_Domingo',
+                    })
+                  : null
+                return (
+                  <div
+                    key={log.id}
+                    className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-red-200 dark:border-red-800 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-sm font-bold text-slate-900 dark:text-white">
+                        {residencyName || 'Residencia / Servicio'}
+                        {userName ? ` · ${userName}` : ''}
+                      </p>
+                      <p className="text-xs text-slate-600 dark:text-slate-300">
+                        {userEmail ? `${userEmail} · ` : ''}
+                        {log.reason || 'Membresía cancelada por el titular'}
+                      </p>
+                      <p className="text-[11px] text-slate-400 tabular-nums">
+                        Fecha de solicitud:{' '}
+                        {log.serverTs.toLocaleString('es-DO', {
+                          timeZone: 'America/Santo_Domingo',
+                        })}
+                        {endsAtLabel ? ` · Acceso vigente hasta: ${endsAtLabel}` : ''}
+                      </p>
+                    </div>
+                    {residencyId && (
+                      <Link
+                        href={`/dashboard/plataforma/residencia/${residencyId}`}
+                        className="shrink-0 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100"
+                      >
+                        Ver residencia →
+                      </Link>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {esModoSinTurnos &&
+          !recuperacionPendiente &&
+          !avisoSuscripcionUsuario &&
+          handoffs.length === 0 &&
+          pruebasPorVencer.length === 0 &&
+          cancelacionesLogs.length === 0 && (
           <div className="text-center py-12 text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
             No tienes notificaciones pendientes en este momento.
           </div>

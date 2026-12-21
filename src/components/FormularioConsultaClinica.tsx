@@ -1436,10 +1436,10 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* HISTORIA CLÍNICA ANTERIOR (PSIQUIATRÍA Y CONSULTA ÚNICO) */}
-        {esEstiloUnico && (
+        {/* HISTORIA PSIQUIÁTRICA ANTERIOR (SOLO PSIQUIATRÍA) */}
+        {esPsiquiatria && (
           <AcapiteClinico
-            titulo={esConsultaUnico ? 'Historia Clínica Anterior' : 'Historia Psiquiátrica Anterior'}
+            titulo="Historia Psiquiátrica Anterior"
             abiertoPorDefecto={!retraerTodoPorDefecto}
             puedeEditar={camposActualesEditables}
             editando={editandoSeccion.historiaPsiquiatrica}
@@ -1455,19 +1455,13 @@ export function FormularioConsultaClinica({
                 value={form.historiaPsiquiatricaAnterior}
                 onChange={(e) => actualizarCampo('historiaPsiquiatricaAnterior', e.target.value)}
                 onBlur={() => void ejecutarAutosave(false)}
-                placeholder={
-                  esConsultaUnico
-                    ? 'Episodios previos, diagnósticos anteriores, hospitalizaciones, tratamientos previos y adherencia...'
-                    : 'Episodios psiquiátricos previos, diagnósticos anteriores, hospitalizaciones, tratamientos psicofarmacológicos o psicoterapéuticos previos, adherencia e intentos previos...'
-                }
+                placeholder="Episodios psiquiátricos previos, diagnósticos anteriores, hospitalizaciones, tratamientos psicofarmacológicos o psicoterapéuticos previos, adherencia e intentos previos..."
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />
             ) : (
               renderTextoLectura(
                 form.historiaPsiquiatricaAnterior,
-                esConsultaUnico
-                  ? 'Sin historia clínica anterior registrada.'
-                  : 'Sin historia psiquiátrica anterior registrada.'
+                'Sin historia psiquiátrica anterior registrada.'
               )
             )}
           </AcapiteClinico>
@@ -1558,18 +1552,19 @@ export function FormularioConsultaClinica({
           )}
         </AcapiteClinico>
 
-        {/* EN NEUROLOGÍA Y MEDICINA ESTÉTICA: LABORATORIOS E IMÁGENES VAN ANTES DE DIAGNÓSTICO Y PLAN/PROTOCOLO */}
-        {(esNeurologia || esCosmiatria) && (
+        {/* EN NEUROLOGÍA, MEDICINA ESTÉTICA Y CONSULTA ÚNICO: LABORATORIOS E IMÁGENES VAN ANTES DE DIAGNÓSTICO Y PLAN/PROTOCOLO */}
+        {(esNeurologia || esCosmiatria || esConsultaUnico) && (
           <>
             <AcapiteClinico
               titulo="Laboratorios"
-              meta={metaSecciones.laboratorio}
+              meta={esEstiloUnico ? null : metaSecciones.laboratorio}
               abiertoPorDefecto={!retraerTodoPorDefecto}
               puedeEditar={camposActualesEditables}
               editando={editandoSeccion.laboratorio}
               onToggleEditar={() => void toggleSeccion('laboratorio')}
               bloqueadoPorAutoria={bloqueadoPorAutoria}
               autorNotas={autorNotas}
+              ocultarAutoria={ocultarAutoria}
               badgeExtra={
                 tieneLaboratoriosConsulta(form.labs) ? (
                   <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
@@ -1595,14 +1590,21 @@ export function FormularioConsultaClinica({
             </AcapiteClinico>
 
             <AcapiteClinico
-              titulo={esCosmiatria ? 'Registro Fotográfico y Estudios Cutáneos' : 'Imágenes'}
-              meta={metaSecciones.imagenes}
+              titulo={
+                esCosmiatria
+                  ? 'Registro Fotográfico y Estudios Cutáneos'
+                  : esConsultaUnico
+                    ? 'Estudios de Imágenes'
+                    : 'Imágenes'
+              }
+              meta={esEstiloUnico ? null : metaSecciones.imagenes}
               abiertoPorDefecto={!retraerTodoPorDefecto}
               puedeEditar={camposActualesEditables}
               editando={editandoSeccion.imagenes}
               ocultarBotonEditar
               bloqueadoPorAutoria={bloqueadoPorAutoria}
               autorNotas={autorNotas}
+              ocultarAutoria={ocultarAutoria}
               badgeExtra={
                 tieneImagenesConsulta(form.imaging) ? (
                   <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold text-indigo-800 dark:text-indigo-300 tabular-nums">
@@ -1850,8 +1852,8 @@ export function FormularioConsultaClinica({
           </AcapiteClinico>
         )}
 
-        {/* 8. LABORATORIOS (OTRAS ESPECIALIDADES; EN NEUROLOGÍA Y ESTÉTICA VAN ANTES DE DIAGNÓSTICO) */}
-        {!esNeurologia && !esCosmiatria && (
+        {/* 8. LABORATORIOS (OTRAS ESPECIALIDADES; EN NEUROLOGÍA, ESTÉTICA Y CONSULTA ÚNICO VAN ANTES DE DIAGNÓSTICO) */}
+        {!esNeurologia && !esCosmiatria && !esConsultaUnico && (
         <AcapiteClinico
           titulo="Laboratorios"
           meta={esEstiloUnico ? null : metaSecciones.laboratorio}
@@ -1898,8 +1900,8 @@ export function FormularioConsultaClinica({
         </AcapiteClinico>
         )}
 
-        {/* 9. ESTUDIOS DE IMÁGENES / COMPLEMENTARIOS (OTRAS ESPECIALIDADES; EN NEUROLOGÍA Y ESTÉTICA VAN ANTES DE DIAGNÓSTICO) */}
-        {!esNeurologia && !esCosmiatria && (
+        {/* 9. ESTUDIOS DE IMÁGENES / COMPLEMENTARIOS (OTRAS ESPECIALIDADES; EN NEUROLOGÍA, ESTÉTICA Y CONSULTA ÚNICO VAN ANTES DE DIAGNÓSTICO) */}
+        {!esNeurologia && !esCosmiatria && !esConsultaUnico && (
         <AcapiteClinico
           titulo={
             esPsiquiatria

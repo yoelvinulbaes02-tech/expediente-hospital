@@ -24,6 +24,7 @@ const CONSULTA_MODES = new Set(['CONSULTAS', 'PSIQUIATRIA', 'HEMODIALISIS'])
 
 const OPCIONES_INTERFAZ_CONSULTAS = [
   { value: 'CONSULTAS', label: 'Consulta de Nefrología (Ambulatorio)' },
+  { value: 'CONSULTAS_UNICO', label: 'Consulta Único (Personalizable · 1 usuario)' },
   { value: 'CONSULTAS_NEUROLOGIA', label: 'Consulta de Neurología (Ambulatorio)' },
   { value: 'CONSULTAS_COSMIATRIA', label: 'Consulta de Medicina Estética (Estética / Piel)' },
   { value: 'PSIQUIATRIA', label: 'Psiquiatría (Consulta Individual)' },

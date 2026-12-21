@@ -12,6 +12,7 @@ import {
   obtenerPayPalClientId,
 } from '@/lib/paypal'
 import { PagoHibridoSuscripcion } from '@/components/PagoHibridoSuscripcion'
+import { BotonCancelarMembresia } from '@/components/BotonCancelarMembresia'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { LegalFooter } from '@/components/LegalFooter'
@@ -104,6 +105,9 @@ export default async function SuscripcionPage({
   const suscripcionAutomaticaId = extraerSuscripcionActivaDeNota(
     esIndividual ? ctx.user.lastPaymentNote : ctx.residency.lastPaymentNote
   )
+  const canceladaAlFinPeriodo = Boolean(ctx.suscripcion.canceladaAlFinPeriodo)
+  const pruebaPorTerminar = enPrueba && ctx.suscripcion.porVencer
+  const fechaFinLabel = fechaVencimientoAplicable ? fmtFecha(fechaVencimientoAplicable) : null
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-4 md:p-8">
@@ -128,32 +132,62 @@ export default async function SuscripcionPage({
                   : 'Modelo B2B por residencia o servicio · Un solo pago mensual para todo tu equipo clínico.'}
             </p>
           </div>
-          <span className={`px-3 py-1 rounded-lg border text-xs font-bold tabular-nums ${metaPlan.clase}`}>
-            {diasPruebaTexto}
+          <span
+            className={`px-3 py-1 rounded-lg border text-xs font-bold tabular-nums ${
+              canceladaAlFinPeriodo && !ctx.suscripcion.bloqueada
+                ? 'bg-amber-100 text-amber-900 border-amber-300'
+                : metaPlan.clase
+            }`}
+          >
+            {canceladaAlFinPeriodo && !ctx.suscripcion.bloqueada
+              ? `Cancelada · hasta ${fechaFinLabel ?? 'fin de período'}`
+              : diasPruebaTexto}
           </span>
         </div>
 
         {(ctx.suscripcion.estadoEfectivo === 'TRIAL' || esPlanUnico) && (
-          <div className="px-4 py-3.5 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-100 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div
+            className={`px-4 py-3.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+              pruebaPorTerminar
+                ? 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100'
+                : 'bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-100'
+            }`}
+          >
             <div>
               <p className="font-bold text-sm">
-                {ctx.suscripcion.estadoEfectivo === 'TRIAL'
-                  ? 'Prueba gratis de 15 días activa'
-                  : 'Incluye 15 días de prueba gratis'}
+                {pruebaPorTerminar
+                  ? `Aviso diario · Te quedan ${ctx.suscripcion.diasRestantes ?? 0} día${ctx.suscripcion.diasRestantes === 1 ? '' : 's'} de prueba gratis`
+                  : ctx.suscripcion.estadoEfectivo === 'TRIAL'
+                    ? 'Prueba gratis de 15 días activa'
+                    : 'Incluye 15 días de prueba gratis'}
               </p>
-              <p className="mt-0.5 text-sky-800/90 dark:text-sky-200/90">
+              <p className="mt-0.5 opacity-90">
                 {ctx.suscripcion.estadoEfectivo === 'TRIAL'
                   ? ctx.suscripcion.diasRestantes !== null && ctx.suscripcion.diasRestantes > 0
-                    ? `Te quedan ${ctx.suscripcion.diasRestantes} día(s) de tu prueba gratis de 15 días con acceso completo.`
-                    : 'Tu período de prueba gratis de 15 días está por finalizar o ha vencido. Activa tu plan para continuar editando sin interrupciones.'
-                  : 'Todas las cuentas nuevas inician con 15 días de prueba gratis sin cargo. Luego puedes continuar con suscripción mensual automática o pago único por período.'}
+                    ? pruebaPorTerminar
+                      ? `Te quedan ${ctx.suscripcion.diasRestantes} día(s) de prueba gratis. Suscríbete para seguir trabajando sin interrupciones; al terminar la prueba pasarás a modo solo lectura.`
+                      : `Te quedan ${ctx.suscripcion.diasRestantes} día(s) de tu prueba gratis de 15 días con acceso completo.`
+                    : 'Tu período de prueba gratis de 15 días ha finalizado. Suscríbete para seguir editando.'
+                  : 'Todas las cuentas nuevas inician con 15 días de prueba gratis sin cargo. Al vencer la prueba sin suscripción, la cuenta pasa a solo lectura.'}
               </p>
             </div>
             {ctx.suscripcion.estadoEfectivo === 'TRIAL' && fechaVencimientoAplicable && (
-              <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-sky-900/50 border border-sky-300 dark:border-sky-700 font-bold tabular-nums">
+              <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-current/20 font-bold tabular-nums">
                 Finaliza: {fmtFecha(fechaVencimientoAplicable)}
               </span>
             )}
+          </div>
+        )}
+
+        {ctx.suscripcion.mensajeAviso && ctx.suscripcion.estadoEfectivo !== 'TRIAL' && (
+          <div
+            className={`px-4 py-3 rounded-xl border text-xs font-medium ${
+              ctx.suscripcion.bloqueada
+                ? 'bg-red-50 dark:bg-red-950/35 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200'
+                : 'bg-amber-50 dark:bg-amber-950/35 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100'
+            }`}
+          >
+            {ctx.suscripcion.mensajeAviso}
           </div>
         )}
 
@@ -314,6 +348,14 @@ export default async function SuscripcionPage({
             suscripcionAutomaticaId={suscripcionAutomaticaId}
             paypalWebhookConfigurado={paypalWebhookConfigurado}
             detalleTarifaGrupal={!esPlanUnico && tarifaGrupal?.esDinamico ? tarifaGrupal.detalle : undefined}
+          />
+        )}
+
+        {/* CANCELACIÓN VOLUNTARIA DE MEMBRESÍA */}
+        {puedePagar && precioAplicable > 0 && !ctx.suscripcion.bloqueada && (
+          <BotonCancelarMembresia
+            canceladaAlFinPeriodo={canceladaAlFinPeriodo}
+            fechaFinLabel={fechaFinLabel}
           />
         )}
 

@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
+import type { Prisma } from '@/generated/prisma'
 import {
   calcularTarifaGrupalResidencia,
   contarUsuariosActivosResidencia,
+  limpiarCancelacionResidenciaExtra,
   obtenerContextoResidencia,
   obtenerTarifaIndividualUsuario,
 } from '@/lib/tenant'
@@ -175,6 +177,10 @@ export async function POST(req: NextRequest) {
           },
         })
       } else {
+        const extraActual = await tx.residency.findUnique({
+          where: { id: residencyId },
+          select: { surgicalStatsExtra: true },
+        })
         await tx.residency.update({
           where: { id: residencyId },
           data: {
@@ -182,6 +188,9 @@ export async function POST(req: NextRequest) {
             isActive: true,
             subscriptionEndsAt: nuevaFecha,
             lastPaymentNote: `Suscripción automática PayPal ${tagSub}`,
+            surgicalStatsExtra: limpiarCancelacionResidenciaExtra(
+              extraActual?.surgicalStatsExtra
+            ) as Prisma.InputJsonValue,
           },
         })
       }

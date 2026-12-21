@@ -9,6 +9,7 @@ import {
   calcularTarifaGrupalResidencia,
   contarUsuariosActivosResidencia,
   fusionarSurgicalStatsExtra,
+  limpiarCancelacionResidenciaExtra,
   obtenerContextoResidencia,
 } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
@@ -696,6 +697,9 @@ export async function extenderSuscripcion(formData: FormData): Promise<void> {
       planStatus: 'ACTIVE',
       isActive: true,
       subscriptionEndsAt: nuevaFecha,
+      surgicalStatsExtra: limpiarCancelacionResidenciaExtra(
+        actual.surgicalStatsExtra
+      ) as Prisma.InputJsonValue,
     },
   })
 
@@ -749,6 +753,9 @@ export async function extenderPruebaResidencia(formData: FormData): Promise<void
       planStatus: 'TRIAL',
       isActive: true,
       subscriptionEndsAt: nuevaFecha,
+      surgicalStatsExtra: limpiarCancelacionResidenciaExtra(
+        actual.surgicalStatsExtra
+      ) as Prisma.InputJsonValue,
     },
   })
 
@@ -812,6 +819,9 @@ export async function iniciarCobroResidencia(formData: FormData): Promise<void> 
 
   const nuevoExtra = fusionarSurgicalStatsExtra(actual.surgicalStatsExtra, {
     autoBillAfterTrial: true,
+    cancelAtPeriodEnd: false,
+    cancelledAt: null,
+    cancelledBy: null,
   })
 
   let mensaje = ''
@@ -1063,6 +1073,10 @@ export async function actualizarSuscripcionUsuario(formData: FormData): Promise<
     nuevaFecha = new Date(base + dias * 24 * 60 * 60 * 1000)
     nuevoEstado = 'ACTIVE'
     nota = `Extensión manual SuperAdmin (+${dias} días)`
+  } else if (accion === 'prueba_15') {
+    nuevaFecha = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000)
+    nuevoEstado = 'TRIAL'
+    nota = 'Prueba gratis de 15 días iniciada por SuperAdmin'
   } else if (accion === 'sin_vencimiento') {
     nuevoEstado = 'ACTIVE'
     nuevaFecha = null
@@ -1264,6 +1278,9 @@ export async function procesarPagoSuscripcion(formData: FormData): Promise<void>
             isActive: true,
             subscriptionEndsAt: nuevaFecha,
             lastPaymentNote: `Aprobado pago ${pago.reference ?? pago.id} (+${pago.periodMonths} mes/es)`,
+            surgicalStatsExtra: limpiarCancelacionResidenciaExtra(
+              pago.residency.surgicalStatsExtra
+            ) as Prisma.InputJsonValue,
           },
         }),
       ])
