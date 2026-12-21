@@ -156,6 +156,8 @@ export default async function ConsultaDetallePage({
   const esEstiloUnico = esPsiquiatria || esConsultaUnico
   const usaSedes = esPsiquiatria || usaSedesMultiplesEspecialidad(especialidad)
   const puedeEditarArchivado = esPersonalUnico || esEstiloUnico
+  const ocultarAutoria = esPersonalUnico || esEstiloUnico
+  const ocultarMedico = ocultarAutoria || especialidad === 'NEUROLOGIA' || especialidad === 'COSMIATRIA'
 
   const [logsConsulta, logUltimoAntecedente] = await Promise.all([
     prisma.auditLog.findMany({
@@ -598,10 +600,7 @@ export default async function ConsultaDetallePage({
           <p className="mt-3 text-sm font-bold text-slate-900">
             Paciente: {consulta.patient.firstName} {consulta.patient.lastName} ({consulta.patient.age ?? '—'} años · {consulta.patient.sex})
           </p>
-          {!esEstiloUnico &&
-            especialidad !== 'NEUROLOGIA' &&
-            especialidad !== 'COSMIATRIA' &&
-            consulta.doctorName && (
+          {!ocultarMedico && consulta.doctorName && (
             <p className="text-xs text-slate-700">
               Médico tratante: {consulta.doctorName}
               {consulta.doctor?.role ? ` (${etiquetaRolClinico(String(consulta.doctor.role))})` : ''}
@@ -664,7 +663,7 @@ export default async function ConsultaDetallePage({
                 consultationId={consulta.id}
                 puedeEditar={puedeEditar}
                 puedeEditarFechaRegistro={puedeEditarNotas}
-                ocultarAutoria={esEstiloUnico}
+                ocultarAutoria={ocultarAutoria}
                 retraible={esEstiloUnico}
                 abiertoPorDefecto={true}
                 esNeurologia={especialidad === 'NEUROLOGIA'}
@@ -713,7 +712,7 @@ export default async function ConsultaDetallePage({
                 consultationId={consulta.id}
                 inicial={antecedentesInicial}
                 puedeEditar={puedeEditar}
-                ocultarAutoria={esEstiloUnico}
+                ocultarAutoria={ocultarAutoria}
                 abiertoPorDefecto={esExpedienteAnterior || viendoIngresoAnterior}
                 esPsiquiatria={esPsiquiatria}
                 esConsultaUnico={esConsultaUnico}
@@ -728,11 +727,7 @@ export default async function ConsultaDetallePage({
                   visitasAnteriores={consultasDelPaciente}
                   actualParaRetorno={actualParaRetorno}
                   especialidad={especialidad}
-                  ocultarAutoria={
-                    esEstiloUnico ||
-                    especialidad === 'NEUROLOGIA' ||
-                    especialidad === 'COSMIATRIA'
-                  }
+                  ocultarAutoria={ocultarMedico}
                 />
               )}
 
@@ -746,7 +741,7 @@ export default async function ConsultaDetallePage({
                 bloqueadoPorAutoria={bloqueadoPorAutoria}
                 historialVisitas={historialVisitas}
                 actualParaRetorno={actualParaRetorno}
-                metaSeccionesInicial={esEstiloUnico ? {} : metaSecciones}
+                metaSeccionesInicial={ocultarAutoria ? {} : metaSecciones}
                 usuarioActual={{
                   fullName: ctx.user.fullName,
                   role: String(ctx.user.role),

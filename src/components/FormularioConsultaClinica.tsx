@@ -322,6 +322,8 @@ export function FormularioConsultaClinica({
   const esConsultaUnico = esp === 'CONSULTA_UNICO'
   const esEstiloUnico = esPsiquiatria || esConsultaUnico
   const puedeEditarArchivado = esPersonalUnico || esPsiquiatria || esConsultaUnico
+  const ocultarAutoria = esPersonalUnico || esEstiloUnico
+  const ocultarMedico = ocultarAutoria || esNeurologia || esCosmiatria
   const tiposConsulta = obtenerTiposConsultaPorEspecialidad(esp)
   const tipoConsultaPorDefecto = obtenerTipoConsultaPorDefecto(esp)
 
@@ -900,7 +902,7 @@ export function FormularioConsultaClinica({
                 #{idx + 1} · {fmtFechaHora(v.consultationDate)} ·{' '}
                 {v.weight !== null ? `${v.weight} ${v.weightUnit ?? 'kg'}` : 'Sin peso'} /{' '}
                 {v.heightCm !== null ? `${v.heightCm} cm` : 'Sin talla'}
-                {!esEstiloUnico ? ` · ${v.doctorName || 'Sin médico'}` : ''}
+                {!ocultarMedico ? ` · ${v.doctorName || 'Sin médico'}` : ''}
               </option>
             ))}
           </select>
@@ -1065,7 +1067,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('motivo')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
         >
           {editandoSeccion.motivo && camposActualesEditables ? (
             <div className="space-y-3">
@@ -1214,7 +1216,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('antropometria')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
           badgeExtra={
             imc ? (
               <span className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-900/30 border border-teal-200 dark:border-teal-800 text-[10px] font-bold text-teal-800 dark:text-teal-300 tabular-nums">
@@ -1407,7 +1409,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('enfermedad')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
         >
           {editandoSeccion.enfermedad && camposActualesEditables ? (
             <textarea
@@ -1518,7 +1520,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('examen')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
         >
           {editandoSeccion.examen && camposActualesEditables ? (
             <textarea
@@ -1632,7 +1634,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('signos')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
         >
           {editandoSeccion.signos && camposActualesEditables ? (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1739,7 +1741,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('diagnostico')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
         >
           {editandoSeccion.diagnostico && camposActualesEditables ? (
             <input
@@ -1784,7 +1786,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('receta')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
         >
           {editandoSeccion.receta && camposActualesEditables ? (
             <textarea
@@ -1859,7 +1861,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('laboratorio')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
           badgeExtra={
             <div className="flex flex-wrap items-center gap-1.5">
               {esNefrologia && evaluacionTfg.status === 'ok' && (
@@ -1915,7 +1917,7 @@ export function FormularioConsultaClinica({
           ocultarBotonEditar
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
           badgeExtra={
             tieneImagenesConsulta(form.imaging) ? (
               <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold text-indigo-800 dark:text-indigo-300 tabular-nums">
@@ -1951,7 +1953,7 @@ export function FormularioConsultaClinica({
           onToggleEditar={() => void toggleSeccion('notas')}
           bloqueadoPorAutoria={bloqueadoPorAutoria}
           autorNotas={autorNotas}
-          ocultarAutoria={esEstiloUnico}
+          ocultarAutoria={ocultarAutoria}
         >
           {editandoSeccion.notas && camposActualesEditables ? (
             <textarea

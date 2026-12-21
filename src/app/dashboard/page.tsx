@@ -1414,10 +1414,10 @@ export default async function DashboardPage({
       weightUnit: c.weightUnit,
       heightCm: c.heightCm,
       doctorId: c.doctorId,
-      doctorName: esEstiloUnico ? null : c.doctorName,
-      doctorRole: esEstiloUnico ? null : c.doctor?.role ? String(c.doctor.role) : null,
-      updatedByName: esEstiloUnico ? null : editor?.fullName ?? editorEmail ?? null,
-      updatedByRole: esEstiloUnico ? null : editor?.role ?? null,
+      doctorName: esPersonalUnico || esEstiloUnico ? null : c.doctorName,
+      doctorRole: esPersonalUnico || esEstiloUnico ? null : c.doctor?.role ? String(c.doctor.role) : null,
+      updatedByName: esPersonalUnico || esEstiloUnico ? null : editor?.fullName ?? editorEmail ?? null,
+      updatedByRole: esPersonalUnico || esEstiloUnico ? null : editor?.role ?? null,
       patient: c.patient,
     }
   })

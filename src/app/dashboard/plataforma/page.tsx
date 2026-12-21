@@ -634,7 +634,7 @@ export default async function PlataformaPage({
 
             <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs tabular-nums">
               <span className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold">
-                {residenciasActivas.length}/{residencias.length} residencias
+                {residenciasActivas.length} activas · {residencias.length} creadas
               </span>
               <span className="px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-bold">
                 MRR: ${mrrEstimado.toFixed(2)}
@@ -652,7 +652,10 @@ export default async function PlataformaPage({
               <div className="bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
                 <p className="text-xs text-slate-500 dark:text-slate-400">Residencias activas</p>
                 <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1 tabular-nums">
-                  {residenciasActivas.length} / {residencias.length}
+                  {residenciasActivas.length}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                  de {residencias.length} creadas · Sin límite
                 </p>
               </div>
               <div className="bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4">

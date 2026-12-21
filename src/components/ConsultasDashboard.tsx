@@ -314,6 +314,7 @@ export function ConsultasDashboard({
   const esEstiloUnico = esPsiquiatria || esConsultaUnico
   const usaSedesMultiples = esEstiloUnico || esNeurologia
   const puedeEditarArchivado = esPersonalUnico || esEstiloUnico
+  const ocultarMedico = esPersonalUnico || esEstiloUnico || esNeurologia || esCosmiatria
   const muestraAgendaSeguimiento = esEstiloUnico || esNeurologia || esCosmiatria
   const tiposSede = obtenerTiposSedePorEspecialidad(esp)
   const tiposConsulta = obtenerTiposConsultaPorEspecialidad(esp)
@@ -650,12 +651,12 @@ export function ConsultasDashboard({
             esPsiquiatria ? '' : c.consultationType,
             c.chiefComplaint,
             c.diagnosis,
-            esPsiquiatria ? '' : c.doctorName,
+            ocultarMedico ? '' : c.doctorName,
           ].join(' ')
         )
         return terminos.every((t) => texto.includes(t))
       })
-  }, [consultasScope, busqueda, esPsiquiatria])
+  }, [consultasScope, busqueda, esPsiquiatria, ocultarMedico])
 
   // 2. CARPETA "EXPEDIENTES CERRADOS": numeración cronológica (#1 = primera vez), mostrando el último arriba
   const cerradosAgrupadosPorPaciente = useMemo(() => {
@@ -680,7 +681,7 @@ export function ConsultasDashboard({
           c.diagnosis,
           c.treatmentPlan,
           c.notes,
-          esPsiquiatria ? '' : c.doctorName,
+          ocultarMedico ? '' : c.doctorName,
         ]
           .filter(Boolean)
           .join(' ')
@@ -737,7 +738,7 @@ export function ConsultasDashboard({
     const terminos = normalizarTextoClinico(busqueda).split(/\s+/).filter(Boolean)
     if (terminos.length === 0) return grupos
     return grupos.filter((g) => terminos.every((t) => g.textoBusqueda.includes(t)))
-  }, [consultasScope, busqueda, esPsiquiatria])
+  }, [consultasScope, busqueda, esPsiquiatria, ocultarMedico])
 
   const totalCerradosFiltrados = useMemo(
     () => cerradosAgrupadosPorPaciente.reduce((acc, g) => acc + g.consultas.length, 0),
@@ -1837,7 +1838,7 @@ export function ConsultasDashboard({
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 dark:text-white tabular-nums">
                           #{idx + 1} · {fmtFechaHora(prev.consultationDate)}
-                          {!esEstiloUnico && !esNeurologia && !esCosmiatria && (
+                          {!ocultarMedico && (
                             <span className="font-normal text-slate-600 dark:text-slate-300">
                               {' '}
                               · {prev.doctorName || 'Sin médico'}
@@ -1877,7 +1878,7 @@ export function ConsultasDashboard({
 
           <div
             className={`grid grid-cols-1 sm:grid-cols-2 ${
-              esEstiloUnico ? 'md:grid-cols-2' : 'md:grid-cols-3'
+              ocultarMedico ? 'md:grid-cols-2' : 'md:grid-cols-3'
             } gap-3 pt-2 border-t border-slate-200 dark:border-slate-700`}
           >
             <div>
@@ -1910,7 +1911,7 @@ export function ConsultasDashboard({
                 </option>
               </select>
             </div>
-            {!esEstiloUnico && (
+            {!ocultarMedico && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Médico que atiende
@@ -1928,7 +1929,7 @@ export function ConsultasDashboard({
                 </select>
               </div>
             )}
-            <div className={esEstiloUnico ? 'sm:col-span-2' : 'sm:col-span-2 md:col-span-3'}>
+            <div className={ocultarMedico ? 'sm:col-span-2' : 'sm:col-span-2 md:col-span-3'}>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Motivo de Consulta *
               </label>
@@ -2213,13 +2214,13 @@ export function ConsultasDashboard({
                   </>
                 )}
 
-                {!esEstiloUnico && !esNeurologia && !esCosmiatria && c.doctorName && (
+                {!ocultarMedico && c.doctorName && (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Médico: <strong>{c.doctorName}</strong>
                     {c.doctorRole ? ` (${etiquetaRolClinico(c.doctorRole)})` : ''}
                   </p>
                 )}
-                {!esEstiloUnico && !esNeurologia && !esCosmiatria && c.updatedByName && (
+                {!ocultarMedico && c.updatedByName && (
                   <p className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
                     Última modif.: {c.updatedByName}
                     {c.updatedByRole ? ` (${etiquetaRolClinico(c.updatedByRole)})` : ''} ·{' '}
@@ -2411,7 +2412,7 @@ export function ConsultasDashboard({
                                 <strong>Última visita:</strong>{' '}
                                 {fmtFechaHora(masReciente.consultationDate)}
                               </span>
-                              {!esEstiloUnico && !esNeurologia && !esCosmiatria && (
+                              {!ocultarMedico && (
                                 <span>
                                   <strong>Médico que lo vio:</strong>{' '}
                                   {masReciente.doctorName || 'Sin asignar'}
@@ -2514,7 +2515,7 @@ export function ConsultasDashboard({
                                 </span>
                               </div>
 
-                              {!esEstiloUnico && !esNeurologia && !esCosmiatria && (
+                              {!ocultarMedico && (
                                 <p className="text-[11px] text-slate-600 dark:text-slate-300">
                                   <strong>Médico que lo vio:</strong>{' '}
                                   {c.doctorName || 'Sin asignar'}
@@ -2540,7 +2541,7 @@ export function ConsultasDashboard({
                                 </strong>{' '}
                                 {planItem || 'Sin plan de seguimiento registrado'}
                               </p>
-                              {!esEstiloUnico && !esNeurologia && !esCosmiatria && c.updatedByName && (
+                              {!ocultarMedico && c.updatedByName && (
                                 <p className="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
                                   Última modif.: {c.updatedByName}
                                   {c.updatedByRole
