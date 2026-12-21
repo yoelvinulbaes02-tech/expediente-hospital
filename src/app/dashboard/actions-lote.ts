@@ -13,6 +13,11 @@ const fallo = (error: string): ResultadoLote => ({ entregados: 0, omitidos: [], 
 export async function entregarLote(formData: FormData): Promise<ResultadoLote> {
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.residency) return fallo('Tu sesión venció. Vuelve a iniciar sesión.')
+  if (ctx.adminSoloGestion) {
+    return fallo(
+      'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.'
+    )
+  }
 
   const checkSuscripcion = await verificarEscrituraResidencia(ctx.residency.id)
   if (!checkSuscripcion.ok) return fallo(checkSuscripcion.error)
@@ -69,7 +74,7 @@ export async function entregarLote(formData: FormData): Promise<ResultadoLote> {
   let entregados = 0
   for (const e of episodios) {
     const paciente = `${e.patient.firstName} ${e.patient.lastName}`
-    const permisos = calcularPermisos(role, user.id, e)
+    const permisos = calcularPermisos(role, user.id, e, Boolean(ctx.adminSoloGestion))
 
     if (!permisos.activo) { omitidos.push(`${paciente}: expediente cerrado`); continue }
     if (!permisos.puedeEditar) { omitidos.push(`${paciente}: no estás a cargo de este paciente`); continue }
@@ -127,6 +132,13 @@ export async function completarTareaDesdeDashboard(
     return { ok: false, error: 'Debes cambiar tu contraseña temporal antes de continuar.' }
   }
 
+  if (ctx.adminSoloGestion) {
+    return {
+      ok: false,
+      error:
+        'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.',
+    }
+  }
   const role = String(usuarioDb.role)
   if (!ROLES_CLINICOS.includes(role)) {
     return { ok: false, error: 'No tienes permiso para marcar pendientes.' }

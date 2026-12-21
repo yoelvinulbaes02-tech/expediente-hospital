@@ -21,8 +21,10 @@ type Estado = {
 
 export function FormularioCambiarPassword({
   requiereAceptacionLegal = false,
+  bloquearSalidaDashboard = false,
 }: {
   requiereAceptacionLegal?: boolean
+  bloquearSalidaDashboard?: boolean
 }) {
   const router = useRouter()
   const [state, formAction, pending] = useActionState(cambiarPassword, {} as Estado)
@@ -173,20 +175,28 @@ export function FormularioCambiarPassword({
               <p className="text-sm font-semibold">
                 Contraseña actualizada correctamente.
               </p>
-              {state.requiresRecoverySetup && (
+              {bloquearSalidaDashboard ? (
                 <p className="text-xs text-emerald-800/90 dark:text-emerald-300">
-                  Ya puedes entrar al sistema. Tendrás un aviso activo en <strong>Notificaciones</strong> hasta que configures al menos 1 método de Recuperación Autónoma de Cuenta (también puedes completarlo abajo ahora mismo).
+                  Ahora completa el <strong>Paso 2</strong> justo abajo: elige tu plan (1 mes, 3 meses, 6 meses o 1 año) y registra tu tarjeta o PayPal ($1.00 USD pago por registro) para iniciar tus 15 días gratis y entrar al sistema.
                 </p>
+              ) : (
+                state.requiresRecoverySetup && (
+                  <p className="text-xs text-emerald-800/90 dark:text-emerald-300">
+                    Ya puedes entrar al sistema. Tendrás un aviso activo en <strong>Notificaciones</strong> hasta que configures al menos 1 método de Recuperación Autónoma de Cuenta (también puedes completarlo abajo ahora mismo).
+                  </p>
+                )
               )}
             </div>
           </div>
-          <Link
-            href="/dashboard"
-            className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold transition-colors shadow-sm"
-          >
-            <span>Ir a la Página Principal</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          {!bloquearSalidaDashboard && (
+            <Link
+              href="/dashboard"
+              className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold transition-colors shadow-sm"
+            >
+              <span>Ir a la Página Principal</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
         </div>
       )}
 

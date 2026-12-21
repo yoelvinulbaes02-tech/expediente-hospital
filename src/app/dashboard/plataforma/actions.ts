@@ -13,6 +13,14 @@ import {
   obtenerContextoResidencia,
 } from '@/lib/tenant'
 import { revalidatePath } from 'next/cache'
+import {
+  ONBOARDING_REGISTRATION_FEE_USD,
+  ONBOARDING_TRIAL_DAYS,
+  extraerOnboardingBillingResidencia,
+  fusionarOnboardingBillingResidenciaExtra,
+  guardarOnboardingBillingUsuario,
+  obtenerOnboardingBillingUsuario,
+} from '@/lib/onboarding-billing'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import type { BillingMode, InterfaceMode, PlanStatus, Prisma } from '@/generated/prisma'
 import { asegurarEnumHemodialisis } from '@/lib/hemodialisis-bootstrap'
@@ -217,10 +225,13 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
         sede2: 'Clínica San Cristóbal',
         sede3: 'Consulta Privada',
       }
-    } else if (especialidadClinica === 'CONSULTA_UNICO') {
+    } else if (
+      especialidadClinica === 'CONSULTA_UNICO' ||
+      especialidadClinica === 'CONSULTA_MEDICINA_INTERNA'
+    ) {
       extra.consultaSedes = {
-        sede1: 'Centro 1',
-        sede2: 'Centro 2',
+        sede1: 'Clínica 1',
+        sede2: 'Clínica 2',
         sede3: 'Consulta Privada',
       }
     }
@@ -353,17 +364,38 @@ export async function crearResidenciaConAdmin(formData: FormData): Promise<void>
     await asegurarEnumPsiquiatria()
   }
 
+  const requireOnboardingBilling =
+    String(formData.get('requireOnboardingBilling') ?? '') === 'true' ||
+    String(formData.get('requireOnboardingBilling') ?? '') === 'on'
+
   const extraNormal: Record<string, unknown> = {
     planModalidad,
-    ...(planStatus === 'TRIAL' ? { autoBillAfterTrial: true } : {}),
+    ...(planStatus === 'TRIAL' || requireOnboardingBilling ? { autoBillAfterTrial: true } : {}),
+    ...(requireOnboardingBilling
+      ? {
+          onboardingBilling: {
+            required: true,
+            registrationFeeUsd: ONBOARDING_REGISTRATION_FEE_USD,
+            trialDays: ONBOARDING_TRIAL_DAYS,
+            completed: false,
+            completedAt: null,
+            selectedMonths: null,
+            subscriptionId: null,
+            completedBy: null,
+          },
+        }
+      : {}),
   }
   if (especialidadClinica) {
     extraNormal.especialidadClinica = especialidadClinica
   }
-  if (especialidadClinica === 'CONSULTA_UNICO') {
+  if (
+    especialidadClinica === 'CONSULTA_UNICO' ||
+    especialidadClinica === 'CONSULTA_MEDICINA_INTERNA'
+  ) {
     extraNormal.consultaSedes = {
-      sede1: 'Centro 1',
-      sede2: 'Centro 2',
+      sede1: 'Clínica 1',
+      sede2: 'Clínica 2',
       sede3: 'Consulta Privada',
     }
   } else if (interfaceMode === 'PSIQUIATRIA') {
@@ -530,10 +562,14 @@ export async function actualizarResidencia(formData: FormData): Promise<void> {
       !Array.isArray(actualRes.surgicalStatsExtra)
         ? (actualRes.surgicalStatsExtra as Record<string, unknown>)
         : {}
-    if (especialidadClinica === 'CONSULTA_UNICO' && !prevExtraObj.consultaSedes) {
+    if (
+      (especialidadClinica === 'CONSULTA_UNICO' ||
+        especialidadClinica === 'CONSULTA_MEDICINA_INTERNA') &&
+      !prevExtraObj.consultaSedes
+    ) {
       patchExtra.consultaSedes = {
-        sede1: 'Centro 1',
-        sede2: 'Centro 2',
+        sede1: 'Clínica 1',
+        sede2: 'Clínica 2',
         sede3: 'Consulta Privada',
       }
     }
@@ -2626,5 +2662,133 @@ export async function restablecerPasswordUsuarioSuperAdminAction(params: {
     message: `Contraseña restablecida para ${target.fullName} (${target.email}).`,
   }
 }
+
+export async function toggleOnboardingBillingResidencia(formData: FormData): Promise<void> {
+  const superAdmin = await exigirSuperAdmin()
+  const residencyId = String(formData.get('residencyId') ?? '').trim()
+  const enabled = String(formData.get('enabled') ?? '') === 'true'
+  const redirectTo = String(formData.get('redirectTo') ?? '/dashboard/plataforma').trim()
+  const safeRedirect = redirectTo.startsWith('/dashboard/plataforma')
+    ? redirectTo
+    : '/dashboard/plataforma'
+
+  if (!residencyId) return
+
+  const actual = await prisma.residency.findUnique({
+    where: { id: residencyId },
+    select: { id: true, name: true, surgicalStatsExtra: true },
+  })
+  if (!actual) return
+
+  const prev = extraerOnboardingBillingResidencia(actual.surgicalStatsExtra)
+  const nextExtra = fusionarOnboardingBillingResidenciaExtra(actual.surgicalStatsExtra, {
+    required: enabled,
+    registrationFeeUsd: ONBOARDING_REGISTRATION_FEE_USD,
+    trialDays: ONBOARDING_TRIAL_DAYS,
+    completed: enabled ? false : prev.completed,
+    ...(enabled
+      ? { completedAt: null, selectedMonths: null, subscriptionId: null, completedBy: null }
+      : {}),
+  })
+
+  await prisma.residency.update({
+    where: { id: actual.id },
+    data: {
+      surgicalStatsExtra: {
+        ...nextExtra,
+        ...(enabled ? { autoBillAfterTrial: true } : {}),
+      } as Prisma.InputJsonValue,
+    },
+  })
+
+  await logAudit({
+    actorId: superAdmin.id,
+    actorRole: 'SUPERADMIN',
+    action: 'update',
+    entity: 'residency_onboarding_billing',
+    entityId: actual.id,
+    newValue: { required: enabled, registrationFeeUsd: ONBOARDING_REGISTRATION_FEE_USD, trialDays: ONBOARDING_TRIAL_DAYS },
+    reason: enabled
+      ? `SuperAdmin activó requisito de Plan + Pago de registro ($1 USD) + 15d prueba en "${actual.name}"`
+      : `SuperAdmin desactivó requisito de Plan + Pago de registro en "${actual.name}"`,
+  })
+
+  revalidatePath('/dashboard/plataforma')
+  revalidatePath(`/dashboard/plataforma/residencia/${actual.id}`)
+  revalidatePath('/dashboard/perfil')
+  revalidatePath('/dashboard')
+
+  const sep = safeRedirect.includes('?') ? '&' : '?'
+  redirect(
+    `${safeRedirect}${sep}ok=${encodeURIComponent(
+      enabled
+        ? `Activado en "${actual.name}": al entrar por primera vez deberá elegir plan, registrar tarjeta/PayPal ($1 USD pago por registro) e iniciar 15 días gratis.`
+        : `Desactivado en "${actual.name}": ya no exigirá plan ni pago de registro en el primer inicio.`
+    )}`
+  )
+}
+
+export async function toggleOnboardingBillingUsuario(formData: FormData): Promise<void> {
+  const superAdmin = await exigirSuperAdmin()
+  const residencyId = String(formData.get('residencyId') ?? '').trim()
+  const userId = String(formData.get('userId') ?? '').trim()
+  const enabled = String(formData.get('enabled') ?? '') === 'true'
+  const redirectTo = String(
+    formData.get('redirectTo') ??
+      (residencyId ? `/dashboard/plataforma/residencia/${residencyId}` : '/dashboard/plataforma')
+  ).trim()
+  const safeRedirect = redirectTo.startsWith('/dashboard/plataforma')
+    ? redirectTo
+    : '/dashboard/plataforma'
+
+  if (!userId) return
+
+  const target = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, fullName: true, email: true, residencyId: true, role: true },
+  })
+  if (!target || target.role === 'SUPERADMIN') return
+
+  const prev = await obtenerOnboardingBillingUsuario(target.id)
+  await guardarOnboardingBillingUsuario(target.id, {
+    ...prev,
+    required: enabled,
+    registrationFeeUsd: ONBOARDING_REGISTRATION_FEE_USD,
+    trialDays: ONBOARDING_TRIAL_DAYS,
+    completed: enabled ? false : prev.completed,
+    ...(enabled
+      ? { completedAt: null, selectedMonths: null, subscriptionId: null, completedBy: null }
+      : {}),
+  })
+
+  await logAudit({
+    actorId: superAdmin.id,
+    actorRole: 'SUPERADMIN',
+    action: 'update',
+    entity: 'user_onboarding_billing',
+    entityId: target.id,
+    newValue: { userId: target.id, email: target.email, required: enabled },
+    reason: enabled
+      ? `SuperAdmin activó requisito de Plan + Pago de registro ($1 USD) + 15d prueba para ${target.email}`
+      : `SuperAdmin desactivó requisito de Plan + Pago de registro para ${target.email}`,
+  })
+
+  revalidatePath('/dashboard/plataforma')
+  if (target.residencyId) {
+    revalidatePath(`/dashboard/plataforma/residencia/${target.residencyId}`)
+  }
+  revalidatePath('/dashboard/perfil')
+  revalidatePath('/dashboard')
+
+  const sep = safeRedirect.includes('?') ? '&' : '?'
+  redirect(
+    `${safeRedirect}${sep}ok=${encodeURIComponent(
+      enabled
+        ? `Activado para ${target.fullName}: al iniciar sesión deberá elegir plan y registrar tarjeta/PayPal ($1 USD pago por registro) antes de entrar.`
+        : `Desactivado para ${target.fullName}.`
+    )}`
+  )
+}
+
 
 

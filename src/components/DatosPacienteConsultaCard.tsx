@@ -6,6 +6,7 @@ import { Check, ChevronDown, Pencil, X } from 'lucide-react'
 import { etiquetaRolClinico } from '@/lib/consultas-auth'
 import { guardarDatosPacienteConsulta } from '@/app/dashboard/consultas/actions'
 import { useSeccionRetraible } from '@/components/ConsultaRetraibleContext'
+import { formatearExpedienteClinica } from '@/lib/psiquiatria-sedes'
 
 type Props = {
   consultationId: string
@@ -65,7 +66,9 @@ export function DatosPacienteConsultaCard({
 
   const [firstName, setFirstName] = useState(paciente.firstName)
   const [lastName, setLastName] = useState(paciente.lastName)
-  const [expedienteNumber, setExpedienteNumber] = useState(paciente.expedienteNumber)
+  const [expedienteNumber, setExpedienteNumber] = useState(
+    formatearExpedienteClinica(paciente.expedienteNumber)
+  )
   const [age, setAge] = useState(paciente.age !== null ? String(paciente.age) : '')
   const [sex, setSex] = useState(paciente.sex || 'Femenino')
   const [phone, setPhone] = useState(paciente.phone ?? '')
@@ -82,7 +85,7 @@ export function DatosPacienteConsultaCard({
   const handleCancelar = () => {
     setFirstName(paciente.firstName)
     setLastName(paciente.lastName)
-    setExpedienteNumber(paciente.expedienteNumber)
+    setExpedienteNumber(formatearExpedienteClinica(paciente.expedienteNumber))
     setAge(paciente.age !== null ? String(paciente.age) : '')
     setSex(paciente.sex || 'Femenino')
     setPhone(paciente.phone ?? '')
@@ -179,7 +182,7 @@ export function DatosPacienteConsultaCard({
                 if (retraible) abrir()
                 setFirstName(paciente.firstName)
                 setLastName(paciente.lastName)
-                setExpedienteNumber(paciente.expedienteNumber)
+                setExpedienteNumber(formatearExpedienteClinica(paciente.expedienteNumber))
                 setAge(paciente.age !== null ? String(paciente.age) : '')
                 setSex(paciente.sex || 'Femenino')
                 setPhone(paciente.phone ?? '')
@@ -542,7 +545,7 @@ export function DatosPacienteConsultaCard({
           </p>
           {!esCosmiatria && !esConsultaUnico && (
             <p className="tabular-nums">
-              <strong>Expediente:</strong> {paciente.expedienteNumber}
+              <strong>Expediente:</strong> {formatearExpedienteClinica(paciente.expedienteNumber)}
             </p>
           )}
           <p>

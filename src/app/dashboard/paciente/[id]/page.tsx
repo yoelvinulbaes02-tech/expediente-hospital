@@ -215,8 +215,9 @@ export default async function ExpedientePage({
     }
   }
 
+  const adminSoloGestion = Boolean(ctx.adminSoloGestion)
   const suscripcionBloqueada = !ctx.esSuperAdmin && (ctx.suscripcion?.bloqueada ?? false)
-  const permisosBase = calcularPermisos(role, userId, episode)
+  const permisosBase = calcularPermisos(role, userId, episode, adminSoloGestion)
   const permisos = suscripcionBloqueada
     ? {
         ...permisosBase,
@@ -229,7 +230,7 @@ export default async function ExpedientePage({
         puedeEntregar: false,
       }
     : permisosBase
-  const esSoloLectura = !permisos.activo || suscripcionBloqueada
+  const esSoloLectura = !permisos.activo || suscripcionBloqueada || adminSoloGestion
   const entregaPendiente = episode.handoffs[0]
   const esInterconsulta = episode.serviceType === 'interconsulta'
   const esModoMedicinaInterna = ctx.interfaceMode === 'MEDICINA_INTERNA'
@@ -826,6 +827,23 @@ export default async function ExpedientePage({
               className="shrink-0 bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold"
             >
               Renovar suscripción →
+            </Link>
+          </div>
+        )}
+
+        {adminSoloGestion && !suscripcionBloqueada && (
+          <div className="bg-indigo-50 border border-indigo-200 text-indigo-950 px-4 py-3 rounded-lg mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+            <div className="text-xs sm:text-sm">
+              <strong>Solo lectura · Cuenta de Administración:</strong>{' '}
+              <span>
+                En residencias con más de 2 usuarios, las cuentas Admin gestionan usuarios, auditorías y pagos grupales y no pueden modificar pacientes ni expedientes.
+              </span>
+            </div>
+            <Link
+              href="/dashboard/usuarios"
+              className="shrink-0 bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold"
+            >
+              Ir a Gestión →
             </Link>
           </div>
         )}

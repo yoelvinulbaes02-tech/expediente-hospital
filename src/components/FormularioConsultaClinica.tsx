@@ -33,6 +33,7 @@ import {
 } from '@/lib/consultas-auth'
 import {
   type EspecialidadClinica,
+  esPlantillaConsultaBase,
   obtenerTipoConsultaPorDefecto,
   obtenerTiposConsultaPorEspecialidad,
 } from '@/lib/especialidad-clinica'
@@ -319,7 +320,8 @@ export function FormularioConsultaClinica({
   const esNefrologia = esp === 'NEFROLOGIA'
   const esNeurologia = esp === 'NEUROLOGIA'
   const esCosmiatria = esp === 'COSMIATRIA'
-  const esConsultaUnico = esp === 'CONSULTA_UNICO'
+  const esConsultaMedicinaInterna = esp === 'CONSULTA_MEDICINA_INTERNA'
+  const esConsultaUnico = esPlantillaConsultaBase(esp)
   const esEstiloUnico = esPsiquiatria || esConsultaUnico
   const puedeEditarArchivado = esPersonalUnico || esPsiquiatria || esConsultaUnico
   const ocultarAutoria = esPersonalUnico || esEstiloUnico
@@ -931,13 +933,15 @@ export function FormularioConsultaClinica({
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               {esPsiquiatria
                 ? 'Historia Clínica Psiquiátrica'
-                : esConsultaUnico
-                  ? 'Historia Clínica'
-                  : esNeurologia
-                    ? 'Ficha Clínica de Neurología'
-                    : esCosmiatria
-                      ? 'Ficha Clínica de Medicina Estética'
-                      : 'Ficha Clínica de Consulta'}
+                : esConsultaMedicinaInterna
+                  ? 'Historia Clínica de Medicina Interna'
+                  : esConsultaUnico
+                    ? 'Historia Clínica'
+                    : esNeurologia
+                      ? 'Ficha Clínica de Neurología'
+                      : esCosmiatria
+                        ? 'Ficha Clínica de Medicina Estética'
+                        : 'Ficha Clínica de Consulta'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {camposActualesEditables
@@ -1159,13 +1163,15 @@ export function FormularioConsultaClinica({
                   placeholder={
                     esPsiquiatria
                       ? 'Ej. Insomnio persistente, ansiedad, seguimiento de tratamiento...'
-                      : esConsultaUnico
-                        ? 'Ej. Motivo principal de evaluación o seguimiento...'
-                        : esNeurologia
-                          ? 'Ej. Cefalea pulsátil, crisis convulsivas, temblor, mareo, pérdida de memoria...'
-                          : esCosmiatria
-                            ? 'Ej. Evaluación facial, acné activo, manchas solares, rejuvenecimiento, hidratación...'
-                            : 'Motivo principal de la consulta...'
+                      : esConsultaMedicinaInterna
+                        ? 'Ej. Control de hipertensión arterial, diabetes mellitus, evaluación integral...'
+                        : esConsultaUnico
+                          ? 'Ej. Motivo principal de evaluación o seguimiento...'
+                          : esNeurologia
+                            ? 'Ej. Cefalea pulsátil, crisis convulsivas, temblor, mareo, pérdida de memoria...'
+                            : esCosmiatria
+                              ? 'Ej. Evaluación facial, acné activo, manchas solares, rejuvenecimiento, hidratación...'
+                              : 'Motivo principal de la consulta...'
                   }
                   className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                 />

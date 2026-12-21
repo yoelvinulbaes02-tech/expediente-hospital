@@ -19,6 +19,7 @@ export default async function ImportarClinicoPage() {
   if (!ctx?.user) redirect('/login')
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
   if (ctx.esSuperAdmin) redirect('/dashboard/plataforma#importador-residencias')
+  if (ctx.adminSoloGestion) redirect('/dashboard')
 
   const perm = await verificarAccesoImportador(ctx)
   if (!perm.allowed || perm.isSuperAdmin || !ctx.residency) {

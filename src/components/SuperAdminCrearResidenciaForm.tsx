@@ -101,6 +101,7 @@ export function SuperAdminCrearResidenciaForm({
             className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-semibold"
           >
             <option value="CONSULTAS">Consulta de Nefrología (Ambulatorio)</option>
+            <option value="CONSULTAS_MEDICINA_INTERNA">Consulta de Medicina Interna (Ambulatorio)</option>
             <option value="CONSULTAS_UNICO">Consulta Único (Personalizable · 1 usuario)</option>
             <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología (Ambulatorio)</option>
             <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética (Estética / Piel)</option>
@@ -296,6 +297,23 @@ export function SuperAdminCrearResidenciaForm({
                   className="w-full px-2.5 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-white tabular-nums"
                 />
               </div>
+            </div>
+
+            <div className="md:col-span-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/25 p-3.5 space-y-1">
+              <label className="inline-flex items-start gap-2.5 text-xs font-bold text-indigo-950 dark:text-indigo-100 cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="requireOnboardingBilling"
+                  value="true"
+                  className="w-4 h-4 rounded mt-0.5 shrink-0"
+                />
+                <span>
+                  Exigir elección de plan y registro de tarjeta / PayPal ($1.00 USD pago por registro) en el primer inicio de sesión
+                </span>
+              </label>
+              <p className="text-[11px] text-indigo-800/90 dark:text-indigo-300 pl-6">
+                Opcional · Aplica para modalidades <strong>Grupal</strong>, <strong>Individual</strong> y <strong>Único</strong> (ideal para consultas nuevas). Al entrar por primera vez, el usuario deberá cambiar su contraseña, elegir plan (<strong>1 mes, 3 meses, 6 meses o 1 año</strong>), registrar tarjeta o PayPal con cargo automático de <strong>$1.00 USD</strong> (&quot;Pago por registro&quot;) e iniciar <strong>15 días gratis</strong> antes del cobro automático. No podrá entrar al panel hasta completarlo.
+              </p>
             </div>
 
             <div>

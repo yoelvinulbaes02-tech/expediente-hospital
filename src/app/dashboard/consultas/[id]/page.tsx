@@ -31,14 +31,17 @@ import {
 import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import {
   extraerPsiquiatriaSedes,
+  formatearExpedienteClinica,
   resolverSedePsiquiatriaDeTipo,
   usaSedesMultiplesEspecialidad,
 } from '@/lib/psiquiatria-sedes'
 import { SelectorSedePsiquiatria } from '@/components/SelectorSedePsiquiatria'
+import { evaluarOnboardingBillingPendiente } from '@/lib/onboarding-billing'
 import { ExpedienteRapidoHeader } from '@/components/ExpedienteRapidoHeader'
 import { ResumenVisitaAnterior } from '@/components/ResumenVisitaAnterior'
 import {
   esModoPersonalUnico,
+  esPlantillaConsultaBase,
   resolverClaveTemaInterfaz,
   resolverEspecialidadClinica,
 } from '@/lib/especialidad-clinica'
@@ -113,6 +116,13 @@ export default async function ConsultaDetallePage({
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
+  const evalOnboarding = await evaluarOnboardingBillingPendiente({
+    residency: ctx.residency,
+    user: ctx.user,
+    esSuperAdmin: ctx.esSuperAdmin,
+    esModeloDemo: ctx.esModeloDemo,
+  })
+  if (evalOnboarding.pendiente) redirect('/dashboard/perfil?force=true')
 
   const { id } = await params
   const { desde } = await searchParams
@@ -152,7 +162,7 @@ export default async function ConsultaDetallePage({
   const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
   const especialidad = resolverEspecialidadClinica(consulta.residency)
   const esPersonalUnico = esModoPersonalUnico(consulta.residency)
-  const esConsultaUnico = especialidad === 'CONSULTA_UNICO'
+  const esConsultaUnico = esPlantillaConsultaBase(especialidad)
   const esEstiloUnico = esPsiquiatria || esConsultaUnico
   const usaSedes = esPsiquiatria || usaSedesMultiplesEspecialidad(especialidad)
   const puedeEditarArchivado = esPersonalUnico || esEstiloUnico
@@ -399,14 +409,19 @@ export default async function ConsultaDetallePage({
       consulta.status === 'COMPLETADA' ||
       consulta.status === 'CANCELADA')
 
+  const adminSoloGestion = Boolean(ctx.adminSoloGestion)
   const suscripcionBloqueada = !ctx.esSuperAdmin && (ctx.suscripcion?.bloqueada ?? false)
   const puedeEditar =
-    ROLES_CLINICOS.includes(ctx.user.role) && !suscripcionBloqueada && !viendoIngresoAnterior
+    ROLES_CLINICOS.includes(ctx.user.role) &&
+    !suscripcionBloqueada &&
+    !viendoIngresoAnterior &&
+    !adminSoloGestion
   const tieneNotas = tieneNotasClinicasEscritas(consulta)
   const autorDeEstaConsulta = puedeEditarNotasConsulta(
     consulta,
     ctx.user,
-    puedeEditarArchivado
+    puedeEditarArchivado,
+    adminSoloGestion
   )
   const esCerradaBloqueante =
     consulta.status === 'CANCELADA' ||
@@ -476,12 +491,12 @@ export default async function ConsultaDetallePage({
                 {especialidad === 'COSMIATRIA' ? (
                   <ExpedienteRapidoHeader
                     consultationId={consulta.id}
-                    expedienteInicial={consulta.patient.expedienteNumber}
+                    expedienteInicial={formatearExpedienteClinica(consulta.patient.expedienteNumber)}
                     puedeEditar={puedeEditar}
                   />
                 ) : (
                   <>
-                    Exp: <strong>{consulta.patient.expedienteNumber}</strong>
+                    Exp: <strong>{formatearExpedienteClinica(consulta.patient.expedienteNumber)}</strong>
                   </>
                 )}
                 {consulta.patient.age !== null ? ` · ${consulta.patient.age} años` : ''}
@@ -595,7 +610,7 @@ export default async function ConsultaDetallePage({
             </div>
             <div className="text-right text-xs text-slate-600 tabular-nums">
               <p>Fecha: {fmtFecha(consulta.consultationDate)}</p>
-              <p>Exp: {consulta.patient.expedienteNumber}</p>
+              <p>Exp: {formatearExpedienteClinica(consulta.patient.expedienteNumber)}</p>
             </div>
           </div>
           <p className="mt-3 text-sm font-bold text-slate-900">
@@ -611,6 +626,22 @@ export default async function ConsultaDetallePage({
       )}
 
       <div className={`max-w-6xl mx-auto p-4 md:p-8 space-y-6 ${suscripcionBloqueada ? 'print:hidden' : ''}`}>
+        {adminSoloGestion && !suscripcionBloqueada && (
+          <div className="bg-indigo-50 border border-indigo-200 text-indigo-950 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-2 print:hidden">
+            <div className="text-xs sm:text-sm">
+              <strong>Solo lectura · Cuenta de Administración:</strong>{' '}
+              <span>
+                En residencias con más de 2 usuarios, las cuentas Admin gestionan usuarios, auditorías y pagos grupales y no pueden modificar pacientes ni expedientes.
+              </span>
+            </div>
+            <Link
+              href="/dashboard/usuarios"
+              className="shrink-0 bg-indigo-700 hover:bg-indigo-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold"
+            >
+              Ir a Gestión →
+            </Link>
+          </div>
+        )}
         {(viendoIngresoAnterior || (esCerradaBloqueante && retornoActualHref)) && (
           <div className="bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="flex items-center gap-2 text-xs sm:text-sm">
@@ -769,7 +800,7 @@ export default async function ConsultaDetallePage({
                         : consulta.residency.specialty,
                   medico: consulta.doctorName || ctx.user.fullName,
                   paciente: `${consulta.patient.firstName} ${consulta.patient.lastName}`,
-                  expediente: consulta.patient.expedienteNumber,
+                  expediente: formatearExpedienteClinica(consulta.patient.expedienteNumber),
                   fecha: fmtFecha(consulta.consultationDate),
                 }}
                 consulta={{

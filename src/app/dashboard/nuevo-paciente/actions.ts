@@ -41,6 +41,13 @@ export async function crearPaciente(
     }
     const residencyId = ctx.residency.id
     if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
+    if (ctx.adminSoloGestion) {
+      return {
+        ok: false,
+        error:
+          'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.',
+      }
+    }
     if (!ROLES_CLINICOS.includes(String(ctx.user.role))) {
       return { ok: false, error: 'No tienes permisos clínicos para registrar pacientes.' }
     }

@@ -67,12 +67,22 @@ export async function POST(req: NextRequest) {
       }
 
       const customParts = (sub.custom_id ?? '').trim().split('|')
-      const residencyId = customParts[0]?.trim()
-      const customMode = customParts[1]?.trim()
-      const userId = customParts[2]?.trim()
-      const scope = customParts[3]?.trim() === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'RESIDENCY'
+      const esOnboarding = customParts[0]?.trim() === 'ONB'
+      const residencyId = esOnboarding ? customParts[2]?.trim() : customParts[0]?.trim()
+      const customMode = esOnboarding ? 'ONB' : customParts[1]?.trim()
+      const userId = esOnboarding ? customParts[3]?.trim() : customParts[2]?.trim()
+      const scope: 'INDIVIDUAL' | 'RESIDENCY' = (
+        esOnboarding ? customParts[1]?.trim() : customParts[3]?.trim()
+      ) === 'INDIVIDUAL'
+        ? 'INDIVIDUAL'
+        : 'RESIDENCY'
+      const periodMonthsRaw = esOnboarding ? Number(customParts[4]?.trim() || '1') : 1
+      const periodMonths =
+        periodMonthsRaw === 3 || periodMonthsRaw === 6 || periodMonthsRaw === 12
+          ? periodMonthsRaw
+          : 1
 
-      if (customMode !== 'AUTO' || !residencyId) {
+      if ((customMode !== 'AUTO' && customMode !== 'ONB') || !residencyId) {
         return NextResponse.json({ ok: true, ignored: 'custom_id externo' })
       }
 
@@ -84,6 +94,22 @@ export async function POST(req: NextRequest) {
       const montoParsed = parseFloat(
         resource.amount?.total ?? sub.billing_info?.last_payment?.amount?.value ?? '0'
       )
+
+      // En onboarding el primer cargo de $1 USD (Pago por registro) ya lo registra activate-subscription
+      if (
+        esOnboarding &&
+        eventType === 'BILLING.SUBSCRIPTION.ACTIVATED'
+      ) {
+        return NextResponse.json({ ok: true, ignored: 'Activación inicial de onboarding manejada por checkout' })
+      }
+      if (
+        esOnboarding &&
+        eventType === 'PAYMENT.SALE.COMPLETED' &&
+        montoParsed > 0 &&
+        montoParsed <= 1.05
+      ) {
+        return NextResponse.json({ ok: true, ignored: 'Cargo inicial de registro ($1 USD) omitido en renovación' })
+      }
 
       const resultado = await prisma.$transaction(async (tx) => {
         if (typeof (tx as { $executeRawUnsafe?: unknown }).$executeRawUnsafe === 'function') {
@@ -132,20 +158,22 @@ export async function POST(req: NextRequest) {
           return { processed: false as const, reason: 'Pago ya acreditado' }
         }
 
-        // Evitar duplicar el primer cobro si activate-subscription lo registró en los últimos 20 días
-        const pagoRecienteSub = await tx.subscriptionPayment.findFirst({
-          where: {
-            residencyId: residency.id,
-            status: 'APROBADO',
-            OR: [{ reference: subscriptionId }, { notes: { contains: tagSub } }],
-          },
-          orderBy: { createdAt: 'desc' },
-        })
-        if (
-          pagoRecienteSub &&
-          Date.now() - pagoRecienteSub.createdAt.getTime() < 20 * 24 * 60 * 60 * 1000
-        ) {
-          return { processed: false as const, reason: 'Ciclo inicial ya acreditado' }
+        // Evitar duplicar el primer cobro si activate-subscription lo registró recientemente (en ONB permitir cobro tras prueba de 15d)
+        if (!esOnboarding) {
+          const pagoRecienteSub = await tx.subscriptionPayment.findFirst({
+            where: {
+              residencyId: residency.id,
+              status: 'APROBADO',
+              OR: [{ reference: subscriptionId }, { notes: { contains: tagSub } }],
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+          if (
+            pagoRecienteSub &&
+            Date.now() - pagoRecienteSub.createdAt.getTime() < 20 * 24 * 60 * 60 * 1000
+          ) {
+            return { processed: false as const, reason: 'Ciclo inicial ya acreditado' }
+          }
         }
 
         const activosResidencia =
@@ -154,10 +182,11 @@ export async function POST(req: NextRequest) {
                 where: { residencyId: residency.id, isActive: true, role: { not: 'SUPERADMIN' } },
               })
             : 0
-        const tarifaEsperada =
+        const tarifaMensualEsperada =
           scope === 'INDIVIDUAL'
             ? (targetUser?.individualPriceUsd ?? residency.individualPriceUsd)
             : calcularTarifaGrupalResidencia(residency, activosResidencia).totalUsd
+        const tarifaEsperada = tarifaMensualEsperada * periodMonths
         const montoUsd = !Number.isNaN(montoParsed) && montoParsed > 0 ? montoParsed : tarifaEsperada
 
         const baseActual =
@@ -165,7 +194,13 @@ export async function POST(req: NextRequest) {
             ? targetUser?.subscriptionEndsAt?.getTime() ?? 0
             : residency.subscriptionEndsAt?.getTime() ?? 0
         const base = Math.max(Date.now(), baseActual)
-        const nuevaFecha = new Date(base + 30 * 24 * 60 * 60 * 1000)
+        const nextBillingMs = sub.billing_info?.next_billing_time
+          ? new Date(sub.billing_info.next_billing_time).getTime()
+          : NaN
+        const nuevaFecha =
+          Number.isFinite(nextBillingMs) && nextBillingMs > Date.now()
+            ? new Date(nextBillingMs)
+            : new Date(base + periodMonths * 30 * 24 * 60 * 60 * 1000)
 
         await tx.subscriptionPayment.create({
           data: {
@@ -173,10 +208,10 @@ export async function POST(req: NextRequest) {
             userId: scope === 'INDIVIDUAL' && targetUser ? targetUser.id : null,
             billingScope: scope,
             amountUsd: montoUsd,
-            periodMonths: 1,
+            periodMonths,
             method: 'paypal-suscripcion',
             reference: saleId,
-            notes: `Renovación automática mensual PayPal ${tagSub}${targetUser ? ` · ${targetUser.fullName}` : ''}`,
+            notes: `Renovación automática (${periodMonths === 12 ? '1 año' : `${periodMonths} mes(es)`}) PayPal ${tagSub}${targetUser ? ` · ${targetUser.fullName}` : ''}`,
             status: 'APROBADO',
             requestedBy: targetUser?.email ?? sub.subscriber?.email_address ?? 'paypal-webhook',
             reviewedBy: 'paypal-webhook',
@@ -275,9 +310,12 @@ export async function POST(req: NextRequest) {
 
       const sub = await obtenerSuscripcionPayPal(subscriptionId).catch(() => null)
       const customParts = (sub?.custom_id ?? resource.custom_id ?? '').trim().split('|')
-      const residencyId = customParts[0]?.trim()
-      const userId = customParts[2]?.trim()
-      const scope = customParts[3]?.trim() === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'RESIDENCY'
+      const esOnboarding = customParts[0]?.trim() === 'ONB'
+      const residencyId = esOnboarding ? customParts[2]?.trim() : customParts[0]?.trim()
+      const userId = esOnboarding ? customParts[3]?.trim() : customParts[2]?.trim()
+      const scope = (esOnboarding ? customParts[1]?.trim() : customParts[3]?.trim()) === 'INDIVIDUAL'
+        ? 'INDIVIDUAL'
+        : 'RESIDENCY'
 
       if (residencyId) {
         const esFalloPago = eventType === 'BILLING.SUBSCRIPTION.PAYMENT.FAILED'

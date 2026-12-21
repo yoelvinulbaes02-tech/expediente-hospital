@@ -21,8 +21,14 @@ import {
   cambiarModalidadCobroResidencia,
   extenderPruebaResidencia,
   iniciarCobroResidencia,
+  toggleOnboardingBillingResidencia,
+  toggleOnboardingBillingUsuario,
   togglePermisoImportadorFormAction,
 } from '../../actions'
+import {
+  extraerOnboardingBillingResidencia,
+  obtenerMapaOnboardingBillingUsuarios,
+} from '@/lib/onboarding-billing'
 import { usuarioEnListaImportador } from '@/lib/importer-permissions'
 import { SuperAdminUserPasswordButton } from '@/components/SuperAdminUserPasswordButton'
 import { SuperAdminModeloTransferButton } from '@/components/SuperAdminModeloTransferButton'
@@ -85,6 +91,11 @@ const INTERFACES_DISPONIBLES = [
     id: 'CONSULTAS',
     nombre: 'Consulta de Nefrología',
     descripcion: 'Agenda ambulatoria nefrológica, estudios, analíticas renales y seguimiento clínico.',
+  },
+  {
+    id: 'CONSULTAS_MEDICINA_INTERNA',
+    nombre: 'Consulta de Medicina Interna',
+    descripcion: 'Consulta externa de medicina interna con clínicas editables, numeración independiente, laboratorios, imágenes y seguimiento.',
   },
   {
     id: 'CONSULTAS_NEUROLOGIA',
@@ -243,6 +254,10 @@ export default async function ControlResidenciaSuperAdminPage({
 
   const esModeloActual = esResidenciaModeloDemo(residency.slug, residency.surgicalStatsExtra)
   const metaModelo = extraerMetaModeloDemo(residency.surgicalStatsExtra)
+  const onboardingResidencia = extraerOnboardingBillingResidencia(residency.surgicalStatsExtra)
+  const onboardingUsuariosMap = await obtenerMapaOnboardingBillingUsuarios(
+    usuarios.map((u) => u.id)
+  )
   const modeloEmailActivo = modeloUsuarioActual?.email || MODELO_DEMO_EMAIL || null
   const userIdsSet = new Set(usuariosBaseResidencia.map((u) => u.id))
   const restorableIds = (metaModelo.demoOrigin?.suspendedUserIds ?? []).filter((uid) =>
@@ -446,6 +461,31 @@ export default async function ControlResidenciaSuperAdminPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <form action={toggleOnboardingBillingResidencia} className="inline-flex">
+                  <input type="hidden" name="residencyId" value={residency.id} />
+                  <input
+                    type="hidden"
+                    name="enabled"
+                    value={onboardingResidencia.required && !onboardingResidencia.completed ? 'false' : 'true'}
+                  />
+                  <input
+                    type="hidden"
+                    name="redirectTo"
+                    value={`/dashboard/plataforma/residencia/${residency.id}`}
+                  />
+                  <button
+                    type="submit"
+                    className={`px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                      onboardingResidencia.required && !onboardingResidencia.completed
+                        ? 'border-indigo-400 bg-indigo-100 hover:bg-indigo-200 text-indigo-900'
+                        : 'border-indigo-300 bg-white hover:bg-indigo-50 text-indigo-800'
+                    }`}
+                  >
+                    {onboardingResidencia.required && !onboardingResidencia.completed
+                      ? '✕ Quitar $1 + Plan al entrar'
+                      : 'Exigir $1 + Plan al entrar'}
+                  </button>
+                </form>
                 <form action={extenderPruebaResidencia} className="inline-flex items-center gap-1.5">
                   <input type="hidden" name="residencyId" value={residency.id} />
                   <input
@@ -633,6 +673,7 @@ export default async function ControlResidenciaSuperAdminPage({
                 <option value="HEMODIALISIS">Unidad de Hemodiálisis Ambulatoria</option>
                 <option value="CARDIOLOGIA">Cardiología</option>
                 <option value="CONSULTAS">Consulta de Nefrología</option>
+                <option value="CONSULTAS_MEDICINA_INTERNA">Consulta de Medicina Interna</option>
                 <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología</option>
                 <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética</option>
                 <option value="CONSULTAS_UNICO">Consulta Único (Personalizable)</option>
@@ -1129,6 +1170,38 @@ export default async function ControlResidenciaSuperAdminPage({
                             </button>
                           </form>
                         )}
+
+                        {u.role !== 'SUPERADMIN' && (() => {
+                          const onbU = onboardingUsuariosMap.get(u.id)
+                          const activoU = Boolean(onbU?.required && !onbU?.completed)
+                          return (
+                            <form action={toggleOnboardingBillingUsuario}>
+                              <input type="hidden" name="residencyId" value={residency.id} />
+                              <input type="hidden" name="userId" value={u.id} />
+                              <input
+                                type="hidden"
+                                name="enabled"
+                                value={activoU ? 'false' : 'true'}
+                              />
+                              <input
+                                type="hidden"
+                                name="redirectTo"
+                                value={`/dashboard/plataforma/residencia/${residency.id}`}
+                              />
+                              <button
+                                type="submit"
+                                title="Al iniciar sesión exige elegir plan (1/3/6/12 meses) y registrar tarjeta/PayPal ($1 USD pago por registro + 15d gratis)"
+                                className={`px-2 py-1 rounded border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                                  activoU
+                                    ? 'border-indigo-400 bg-indigo-100 hover:bg-indigo-200 text-indigo-900'
+                                    : 'border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-800'
+                                }`}
+                              >
+                                {activoU ? '✕ Quitar $1+Plan' : 'Exigir $1+Plan'}
+                              </button>
+                            </form>
+                          )
+                        })()}
 
                         <SuperAdminUserPasswordButton
                           userId={u.id}

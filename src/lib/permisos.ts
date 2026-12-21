@@ -25,21 +25,27 @@ export function volverAlExpediente(episodeId: string, error: string): never {
   redirect(`/dashboard/paciente/${episodeId}?error=${encodeURIComponent(error)}`)
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function calcularPermisos(role: string, userId: string, episode: any): Permisos {
+export function calcularPermisos(
+  role: string,
+  userId: string,
+  episode: { status?: string | null; responsibleId?: string | null } | null | undefined,
+  adminSoloGestion = false
+): Permisos {
   const activo = episode?.status === 'active'
   const esAdmin = role === 'ADMIN' || role === 'SUPERADMIN'
+  const bloqueadoGestion = role === 'ADMIN' && adminSoloGestion
   const esMedico = role === 'DOCTOR' || role === 'RESIDENT'
-  const esClinico = esAdmin || esMedico || role === 'NURSE' || role === 'LAB'
+  const esClinico = !bloqueadoGestion && (esAdmin || esMedico || role === 'NURSE' || role === 'LAB')
   const esResponsable = episode?.responsibleId === userId
   const sinResponsable = !episode?.responsibleId
 
   // CUALQUIER MÉDICO O RESIDENTE PUEDE DAR EL ALTA A CUALQUIER PACIENTE
-  const puedeDarAlta = activo && (esAdmin || esMedico)
-  const puedeEditar = activo && (esAdmin || esMedico || esResponsable)
-  const puedeTomar = activo && (esAdmin || esMedico) && (!esResponsable || sinResponsable)
-  const puedeReasignar = activo && esAdmin
-  const puedeEntregar = activo && (esAdmin || esResponsable || esMedico)
+  // ADMIN en residencias con >2 usuarios (no Plan Único) es solo de gestión
+  const puedeDarAlta = !bloqueadoGestion && activo && (esAdmin || esMedico)
+  const puedeEditar = !bloqueadoGestion && activo && (esAdmin || esMedico || esResponsable)
+  const puedeTomar = !bloqueadoGestion && activo && (esAdmin || esMedico) && (!esResponsable || sinResponsable)
+  const puedeReasignar = !bloqueadoGestion && activo && esAdmin
+  const puedeEntregar = !bloqueadoGestion && activo && (esAdmin || esResponsable || esMedico)
 
   return {
     activo,
@@ -104,6 +110,13 @@ export async function exigirPermiso(
 
   if (episode.status !== 'active') {
     volverAlExpediente(episodeId, 'El expediente está cerrado (paciente dado de alta).')
+  }
+
+  if (ctx.adminSoloGestion) {
+    volverAlExpediente(
+      episodeId,
+      'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.'
+    )
   }
 
   const esAdmin = role === 'ADMIN' || role === 'SUPERADMIN'

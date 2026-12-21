@@ -41,6 +41,13 @@ async function exigirEscrituraDashboard() {
   if (ctx.user.mustChangePassword) {
     return { ok: false as const, error: 'Debes cambiar tu contraseña temporal antes de continuar.' }
   }
+  if (ctx.adminSoloGestion) {
+    return {
+      ok: false as const,
+      error:
+        'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.',
+    }
+  }
   const rol = String(ctx.user.role)
   if (!ROLES_CLINICOS.includes(rol) && rol !== 'ADMIN') {
     return { ok: false as const, error: 'Tu usuario es de solo lectura.' }

@@ -48,6 +48,12 @@ export async function reasignarResponsable(formData: FormData): Promise<void> {
   const nuevoId = String(formData.get('nuevoResponsableId') ?? '')
   const motivo = String(formData.get('motivo') ?? '').trim()
   if (!episodeId) redirect('/dashboard')
+  if (ctx.adminSoloGestion) {
+    volverAlExpediente(
+      episodeId,
+      'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.'
+    )
+  }
 
   if (motivo.length < 5) volverAlExpediente(episodeId, 'Escribe el motivo de la reasignación')
 

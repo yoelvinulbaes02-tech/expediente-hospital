@@ -1610,7 +1610,8 @@ export function ConsultaLaboratoriosPanel({
                                       esNefrologia ||
                                       esp === 'NEUROLOGIA' ||
                                       esp === 'COSMIATRIA' ||
-                                      esp === 'CONSULTA_UNICO'
+                                      esp === 'CONSULTA_UNICO' ||
+                                      esp === 'CONSULTA_MEDICINA_INTERNA'
                                     }
                                     onSelect={(name, cat) => {
                                       setEditAnalitica(name)
@@ -1852,7 +1853,8 @@ export function ConsultaLaboratoriosPanel({
                         esNefrologia ||
                         esp === 'NEUROLOGIA' ||
                         esp === 'COSMIATRIA' ||
-                        esp === 'CONSULTA_UNICO'
+                        esp === 'CONSULTA_UNICO' ||
+                        esp === 'CONSULTA_MEDICINA_INTERNA'
                       }
                       onSelect={(name, cat) => {
                         setAnaliticaElegida(name)

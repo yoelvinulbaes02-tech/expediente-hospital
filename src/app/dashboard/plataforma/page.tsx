@@ -42,6 +42,7 @@ import {
   obtenerTarifaPlanUnico,
   valorSelectorInterfaz,
 } from '@/lib/especialidad-clinica'
+import { extraerOnboardingBillingResidencia } from '@/lib/onboarding-billing'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
@@ -57,6 +58,7 @@ import {
   extenderPruebaResidencia,
   extenderSuscripcion,
   iniciarCobroResidencia,
+  toggleOnboardingBillingResidencia,
   procesarPagoSuscripcion,
   reiniciarPagosPrueba,
   sincronizarModeloDemoAction,
@@ -1137,6 +1139,7 @@ export default async function PlataformaPage({
               const sel = valorSelectorInterfaz(r)
               return (
                 sel !== 'CONSULTAS' &&
+                sel !== 'CONSULTAS_MEDICINA_INTERNA' &&
                 sel !== 'CONSULTAS_NEUROLOGIA' &&
                 sel !== 'CONSULTAS_COSMIATRIA' &&
                 sel !== 'CONSULTAS_UNICO' &&
@@ -1730,6 +1733,21 @@ export default async function PlataformaPage({
                             })()}
                           </span>
                         )}
+                        {(() => {
+                          const onb = extraerOnboardingBillingResidencia(r.surgicalStatsExtra)
+                          if (!onb.required) return null
+                          return (
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                onb.completed
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              }`}
+                            >
+                              {onb.completed ? 'Registro $1 listo' : 'Exige $1 + Plan al entrar'}
+                            </span>
+                          )
+                        })()}
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {r.specialty} · <span className="font-mono">{r.slug}</span>
@@ -1780,6 +1798,7 @@ export default async function PlataformaPage({
                           <option value="HEMODIALISIS">Hemodiálisis (Ambulatoria)</option>
                           <option value="CARDIOLOGIA">Cardiología</option>
                           <option value="CONSULTAS">Consulta de Nefrología</option>
+                          <option value="CONSULTAS_MEDICINA_INTERNA">Consulta de Medicina Interna</option>
                           <option value="CONSULTAS_NEUROLOGIA">Consulta de Neurología</option>
                           <option value="CONSULTAS_COSMIATRIA">Consulta de Medicina Estética</option>
                           <option value="CONSULTAS_UNICO">Consulta Único (Personalizable)</option>
@@ -1897,6 +1916,32 @@ export default async function PlataformaPage({
                             15 días de prueba
                           </button>
                         </form>
+                        {(() => {
+                          const onb = extraerOnboardingBillingResidencia(r.surgicalStatsExtra)
+                          const activoPendiente = onb.required && !onb.completed
+                          return (
+                            <form action={toggleOnboardingBillingResidencia} className="inline-flex">
+                              <input type="hidden" name="residencyId" value={r.id} />
+                              <input
+                                type="hidden"
+                                name="enabled"
+                                value={activoPendiente ? 'false' : 'true'}
+                              />
+                              <input type="hidden" name="redirectTo" value="/dashboard/plataforma" />
+                              <button
+                                type="submit"
+                                title="Al entrar por primera vez exige cambiar contraseña, elegir plan (1/3/6/12 meses) y registrar tarjeta o PayPal ($1 USD pago por registro + 15 días gratis)"
+                                className={`px-2.5 py-1 rounded border text-xs font-bold cursor-pointer whitespace-nowrap ${
+                                  activoPendiente
+                                    ? 'border-indigo-400 bg-indigo-100 hover:bg-indigo-200 text-indigo-900'
+                                    : 'border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-800'
+                                }`}
+                              >
+                                {activoPendiente ? '✕ Quitar $1 + Plan' : 'Exigir $1 + Plan'}
+                              </button>
+                            </form>
+                          )
+                        })()}
                         {r.planStatus === 'TRIAL' && (
                           <form action={extenderPruebaResidencia} className="inline-flex items-center gap-1">
                             <input type="hidden" name="residencyId" value={r.id} />

@@ -4,6 +4,7 @@ export type EspecialidadClinica =
   | 'COSMIATRIA'
   | 'PSIQUIATRIA'
   | 'CONSULTA_UNICO'
+  | 'CONSULTA_MEDICINA_INTERNA'
 
 export type PlanModalidad = 'GRUPAL' | 'INDIVIDUAL' | 'UNICO'
 
@@ -58,6 +59,16 @@ export const TIPOS_CONSULTA_UNICO = [
   'Consulta · Sede 3',
 ] as const
 
+export const TIPOS_CONSULTA_MEDICINA_INTERNA = [
+  'Consulta de Medicina Interna',
+  'Medicina Interna · Sede 2',
+  'Medicina Interna · Sede 3',
+] as const
+
+export function esPlantillaConsultaBase(especialidad?: string | null): boolean {
+  return especialidad === 'CONSULTA_UNICO' || especialidad === 'CONSULTA_MEDICINA_INTERNA'
+}
+
 function normalizarClave(texto?: string | null): string {
   return (texto ?? '')
     .normalize('NFD')
@@ -87,7 +98,8 @@ export function extraerEspecialidadExplicita(
     raw === 'COSMIATRIA' ||
     raw === 'NEFROLOGIA' ||
     raw === 'PSIQUIATRIA' ||
-    raw === 'CONSULTA_UNICO'
+    raw === 'CONSULTA_UNICO' ||
+    raw === 'CONSULTA_MEDICINA_INTERNA'
   ) {
     return raw
   }
@@ -199,6 +211,9 @@ export function parsearSelectorInterfaz(raw: string): {
   interfaceMode: InterfaceModeBase
   especialidadClinica: EspecialidadClinica | null
 } {
+  if (raw === 'CONSULTAS_MEDICINA_INTERNA') {
+    return { interfaceMode: 'CONSULTAS', especialidadClinica: 'CONSULTA_MEDICINA_INTERNA' }
+  }
   if (raw === 'CONSULTAS_UNICO') {
     return { interfaceMode: 'CONSULTAS', especialidadClinica: 'CONSULTA_UNICO' }
   }
@@ -236,6 +251,7 @@ export function valorSelectorInterfaz(residency?: ResidencyLike | null): string 
   const mode = String(residency.interfaceMode ?? 'CONSULTAS')
   if (mode === 'CONSULTAS') {
     const esp = resolverEspecialidadClinica(residency)
+    if (esp === 'CONSULTA_MEDICINA_INTERNA') return 'CONSULTAS_MEDICINA_INTERNA'
     if (esp === 'CONSULTA_UNICO') return 'CONSULTAS_UNICO'
     if (esp === 'NEUROLOGIA') return 'CONSULTAS_NEUROLOGIA'
     if (esp === 'COSMIATRIA') return 'CONSULTAS_COSMIATRIA'
@@ -253,6 +269,8 @@ export function valorSelectorInterfaz(residency?: ResidencyLike | null): string 
 export function etiquetaInterfazResidencia(residency?: ResidencyLike | null): string {
   const val = valorSelectorInterfaz(residency)
   switch (val) {
+    case 'CONSULTAS_MEDICINA_INTERNA':
+      return 'Consulta de Medicina Interna'
     case 'CONSULTAS_UNICO':
       return 'Consulta Único'
     case 'CONSULTAS_NEUROLOGIA':
@@ -291,6 +309,7 @@ export function etiquetaInterfazResidencia(residency?: ResidencyLike | null): st
 export function obtenerTiposConsultaPorEspecialidad(
   especialidad: EspecialidadClinica
 ): readonly string[] {
+  if (especialidad === 'CONSULTA_MEDICINA_INTERNA') return TIPOS_CONSULTA_MEDICINA_INTERNA
   if (especialidad === 'CONSULTA_UNICO') return TIPOS_CONSULTA_UNICO
   if (especialidad === 'NEUROLOGIA') return TIPOS_CONSULTA_NEUROLOGIA
   if (especialidad === 'COSMIATRIA') return TIPOS_CONSULTA_COSMIATRIA
@@ -298,6 +317,7 @@ export function obtenerTiposConsultaPorEspecialidad(
 }
 
 export function obtenerTipoConsultaPorDefecto(especialidad: EspecialidadClinica): string {
+  if (especialidad === 'CONSULTA_MEDICINA_INTERNA') return TIPOS_CONSULTA_MEDICINA_INTERNA[0]
   if (especialidad === 'CONSULTA_UNICO') return TIPOS_CONSULTA_UNICO[0]
   if (especialidad === 'NEUROLOGIA') return TIPOS_CONSULTA_NEUROLOGIA[0]
   if (especialidad === 'COSMIATRIA') return TIPOS_CONSULTA_COSMIATRIA[0]
@@ -326,6 +346,7 @@ export function esTipoConsultaValidoEspecialidad(
 export function obtenerEtiquetaConsultaEspecialidad(
   especialidad: EspecialidadClinica
 ): string {
+  if (especialidad === 'CONSULTA_MEDICINA_INTERNA') return 'Consulta de Medicina Interna'
   if (especialidad === 'CONSULTA_UNICO') return 'Consulta Único'
   if (especialidad === 'NEUROLOGIA') return 'Consulta de Neurología'
   if (especialidad === 'COSMIATRIA') return 'Consulta de Medicina Estética'
@@ -336,6 +357,7 @@ export function obtenerEtiquetaConsultaEspecialidad(
 export function obtenerEtiquetaHospitalizacionEspecialidad(
   especialidad: EspecialidadClinica
 ): string {
+  if (especialidad === 'CONSULTA_MEDICINA_INTERNA') return 'Medicina Interna'
   if (especialidad === 'CONSULTA_UNICO') return 'Consulta Único'
   if (especialidad === 'NEUROLOGIA') return 'Hospitalización / Neurología'
   if (especialidad === 'COSMIATRIA') return 'Clínica / Medicina Estética'

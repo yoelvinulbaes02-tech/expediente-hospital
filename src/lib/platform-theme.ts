@@ -1,5 +1,6 @@
 export const PLATFORM_INTERFACE_KEYS = [
   'PSIQUIATRIA',
+  'CONSULTAS_MEDICINA_INTERNA',
   'CONSULTAS_UNICO',
   'CONSULTAS',
   'CONSULTAS_NEUROLOGIA',
@@ -34,6 +35,11 @@ export const PLATFORM_INTERFACE_META: Record<
     label: 'Psiquiatría',
     shortLabel: 'Psiquiatría',
     description: 'Consulta psiquiátrica, 3 clínicas, seguimiento y resaltado del médico.',
+  },
+  CONSULTAS_MEDICINA_INTERNA: {
+    label: 'Consulta de Medicina Interna',
+    shortLabel: 'Consulta Med. Interna',
+    description: 'Consulta externa de medicina interna con clínicas editables, seguimiento, laboratorios e imágenes.',
   },
   CONSULTAS_UNICO: {
     label: 'Consulta Único',

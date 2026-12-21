@@ -14,6 +14,7 @@ import {
 import { PagoHibridoSuscripcion } from '@/components/PagoHibridoSuscripcion'
 import { BotonCancelarMembresia } from '@/components/BotonCancelarMembresia'
 import { redirect } from 'next/navigation'
+import { evaluarOnboardingBillingPendiente } from '@/lib/onboarding-billing'
 import Link from 'next/link'
 import { LegalFooter } from '@/components/LegalFooter'
 import {
@@ -51,6 +52,13 @@ export default async function SuscripcionPage({
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
+  const evalOnboarding = await evaluarOnboardingBillingPendiente({
+    residency: ctx.residency,
+    user: ctx.user,
+    esSuperAdmin: ctx.esSuperAdmin,
+    esModeloDemo: ctx.esModeloDemo,
+  })
+  if (evalOnboarding.pendiente) redirect('/dashboard/perfil?force=true')
   if (!ctx.residency || !ctx.suscripcion) {
     redirect('/dashboard/plataforma')
   }

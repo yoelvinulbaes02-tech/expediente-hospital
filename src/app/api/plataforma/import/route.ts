@@ -86,6 +86,16 @@ export async function POST(req: NextRequest) {
     if (!ctx?.user) {
       return NextResponse.json({ ok: false, error: 'Sesión requerida.' }, { status: 401 })
     }
+    if (ctx.adminSoloGestion) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.',
+        },
+        { status: 403 }
+      )
+    }
     const perm = await verificarAccesoImportador(ctx)
     if (!perm.allowed) {
       const errorText =

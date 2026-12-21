@@ -25,6 +25,7 @@ import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import { resolverTipoConsultaPsiquiatria, resolverTipoConsultaSedeEspecialidad, usaSedesMultiplesEspecialidad } from '@/lib/psiquiatria-sedes'
 import {
   esModoPersonalUnico,
+  esPlantillaConsultaBase,
   esTipoConsultaValidoEspecialidad,
   obtenerTipoConsultaPorDefecto,
   resolverEspecialidadClinica,
@@ -115,6 +116,14 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
       error: 'Debes cambiar tu contraseña temporal antes de continuar.',
     }
   }
+  if (ctx.adminSoloGestion) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error:
+        'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.',
+    }
+  }
   if (!ROLES_CLINICOS.includes(ctx.user.role)) {
     return {
       ok: false,
@@ -186,7 +195,7 @@ export async function persistirConsultaClinica(payload: PayloadConsultaClinica):
 
   const esPsiquiatria = esResidenciaPsiquiatria(consulta.residency)
   const especialidad = resolverEspecialidadClinica(consulta.residency)
-  const esConsultaUnico = especialidad === 'CONSULTA_UNICO'
+  const esConsultaUnico = esPlantillaConsultaBase(especialidad)
   const esPersonalUnico = esModoPersonalUnico(consulta.residency)
 
   if (!puedeEditarNotasConsulta(consulta, ctx.user, esPersonalUnico)) {

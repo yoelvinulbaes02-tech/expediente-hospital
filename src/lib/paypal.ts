@@ -462,6 +462,179 @@ export async function obtenerPrecioPlanPayPal(planId: string): Promise<{
   }
 }
 
+export async function asegurarPlanOnboardingPayPal({
+  monthlyPriceUsd,
+  periodMonths,
+  scopeLabel,
+  registrationFeeUsd = 1,
+  trialDays = 15,
+}: {
+  monthlyPriceUsd: number
+  periodMonths: 1 | 3 | 6 | 12
+  scopeLabel: 'INDIVIDUAL' | 'RESIDENCY'
+  registrationFeeUsd?: number
+  trialDays?: number
+}): Promise<string> {
+  const token = await obtenerAccessToken()
+  const productId = await asegurarProductoPayPal(token)
+  const baseUrl = obtenerPayPalBaseUrl()
+  const totalPeriodo = Math.round(monthlyPriceUsd * periodMonths * 100) / 100
+  const feeStr = registrationFeeUsd.toFixed(2)
+  const totalStr = totalPeriodo.toFixed(2)
+  const planName = `NEXO ONB ${scopeLabel} ${periodMonths}M $${totalStr} REG$${feeStr} T${trialDays}D`
+
+  for (let page = 1; page <= 5; page++) {
+    const listRes = await fetch(
+      `${baseUrl}/v1/billing/plans?product_id=${encodeURIComponent(productId)}&page_size=20&page=${page}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        cache: 'no-store',
+      }
+    )
+    if (!listRes.ok) break
+    const listJson = (await listRes.json()) as {
+      plans?: Array<{ id?: string; name?: string; status?: string }>
+    }
+    const existente = listJson.plans?.find(
+      (p) => p.name === planName && p.status === 'ACTIVE' && p.id
+    )
+    if (existente?.id) {
+      return existente.id
+    }
+    if (!listJson.plans || listJson.plans.length < 20) break
+  }
+
+  const labelPeriodo =
+    periodMonths === 12 ? '1 año' : periodMonths === 1 ? '1 mes' : `${periodMonths} meses`
+
+  const createRes = await fetch(`${baseUrl}/v1/billing/plans`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      product_id: productId,
+      name: planName,
+      description: `Registro $${feeStr} USD + ${trialDays} días gratis + $${totalStr} USD cada ${labelPeriodo}`,
+      status: 'ACTIVE',
+      billing_cycles: [
+        {
+          frequency: {
+            interval_unit: 'DAY',
+            interval_count: trialDays,
+          },
+          tenure_type: 'TRIAL',
+          sequence: 1,
+          total_cycles: 1,
+          pricing_scheme: {
+            fixed_price: {
+              value: '0.00',
+              currency_code: 'USD',
+            },
+          },
+        },
+        {
+          frequency: {
+            interval_unit: 'MONTH',
+            interval_count: periodMonths,
+          },
+          tenure_type: 'REGULAR',
+          sequence: 2,
+          total_cycles: 0,
+          pricing_scheme: {
+            fixed_price: {
+              value: totalStr,
+              currency_code: 'USD',
+            },
+          },
+        },
+      ],
+      payment_preferences: {
+        auto_bill_outstanding: true,
+        setup_fee: {
+          value: feeStr,
+          currency_code: 'USD',
+        },
+        setup_fee_failure_action: 'CANCEL',
+        payment_failure_threshold: 3,
+      },
+    }),
+    cache: 'no-store',
+  })
+
+  const createJson = (await createRes.json()) as {
+    id?: string
+    message?: string
+    details?: Array<{ issue?: string; description?: string }>
+  }
+  if (!createRes.ok || !createJson.id) {
+    const detalle =
+      createJson.details?.[0]?.description || createJson.message || `HTTP ${createRes.status}`
+    console.error('PayPal createOnboardingPlan error:', createJson)
+    throw new Error(`No se pudo crear el plan de prueba en PayPal: ${detalle}`)
+  }
+
+  return createJson.id
+}
+
+export async function obtenerDetallesPlanPayPal(planId: string): Promise<{
+  currencyCode: string
+  regularValue: number
+  intervalUnit: string
+  intervalCount: number
+  setupFeeValue: number
+  trialDays: number
+} | null> {
+  const token = await obtenerAccessToken()
+  const res = await fetch(
+    `${obtenerPayPalBaseUrl()}/v1/billing/plans/${encodeURIComponent(planId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store',
+    }
+  )
+  if (!res.ok) return null
+  const json = (await res.json()) as {
+    billing_cycles?: Array<{
+      tenure_type?: string
+      frequency?: { interval_unit?: string; interval_count?: number }
+      pricing_scheme?: {
+        fixed_price?: { value?: string; currency_code?: string }
+      }
+    }>
+    payment_preferences?: {
+      setup_fee?: { value?: string; currency_code?: string }
+    }
+  }
+  const regular = json.billing_cycles?.find((c) => c.tenure_type === 'REGULAR')
+  const trial = json.billing_cycles?.find((c) => c.tenure_type === 'TRIAL')
+  const fixed = regular?.pricing_scheme?.fixed_price
+  if (!fixed?.value) return null
+  const regularValue = parseFloat(fixed.value)
+  if (Number.isNaN(regularValue)) return null
+  const setupFeeRaw = parseFloat(json.payment_preferences?.setup_fee?.value ?? '0')
+  const setupFeeValue = Number.isNaN(setupFeeRaw) ? 0 : setupFeeRaw
+  const trialDays =
+    trial?.frequency?.interval_unit === 'DAY' ? Number(trial.frequency.interval_count ?? 0) : 0
+
+  return {
+    currencyCode: (fixed.currency_code ?? 'USD').toUpperCase(),
+    regularValue,
+    intervalUnit: String(regular?.frequency?.interval_unit ?? 'MONTH').toUpperCase(),
+    intervalCount: Number(regular?.frequency?.interval_count ?? 1),
+    setupFeeValue,
+    trialDays,
+  }
+}
+
 export async function cancelarSuscripcionPayPal(
   subscriptionId: string,
   reason = 'Cancelación solicitada por el titular desde NEXO'

@@ -8,11 +8,14 @@ import {
   obtenerEstadoRecuperacionUsuario,
   PRESET_SECURITY_QUESTIONS,
 } from '@/lib/account-recovery'
+import { evaluarOnboardingBillingPendiente } from '@/lib/onboarding-billing'
+import { estaPayPalConfigurado, obtenerPayPalClientId } from '@/lib/paypal'
 import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { FormularioCambiarPassword } from '@/components/FormularioCambiarPassword'
 import { ConfiguracionRecuperacionCuenta } from '@/components/ConfiguracionRecuperacionCuenta'
+import { OnboardingPlanPayPalStep } from '@/components/OnboardingPlanPayPalStep'
 import { LegalFooter } from '@/components/LegalFooter'
 
 const fmtFecha = (d: Date) =>
@@ -41,10 +44,16 @@ export default async function PerfilPage({
   const ctx = await obtenerContextoResidencia()
   if (!ctx?.user) redirect('/login')
 
-  const [{ force }, aceptacionLegal, estadoRecuperacion] = await Promise.all([
+  const [{ force }, aceptacionLegal, estadoRecuperacion, evalOnboarding] = await Promise.all([
     searchParams,
     obtenerUltimaAceptacionLegal(ctx.user.id),
     obtenerEstadoRecuperacionUsuario(ctx.user.id),
+    evaluarOnboardingBillingPendiente({
+      residency: ctx.residency,
+      user: ctx.user,
+      esSuperAdmin: ctx.esSuperAdmin,
+      esModeloDemo: ctx.esModeloDemo,
+    }),
   ])
   // Si un usuario quedó retenido en el flujo anterior tras cambiar su clave, liberarlo
   let cambioObligatorio = ctx.user.mustChangePassword
@@ -56,19 +65,26 @@ export default async function PerfilPage({
     await marcarPasswordOnboardingUsuario(ctx.user.id, false)
     cambioObligatorio = false
   }
+  const onboardingBillingPendiente = evalOnboarding.pendiente
+  const bloqueoDashboard = cambioObligatorio || onboardingBillingPendiente
   const recuperacionOnboardingLista = estadoRecuperacion.configuredMethodsCount >= 1
-  const recienActualizada = force === 'true' && !cambioObligatorio
+  const recienActualizada = force === 'true' && !bloqueoDashboard
 
   const esIndividual = ctx.residency?.billingMode === 'INDIVIDUAL'
   const tarifaPersonal = ctx.residency
     ? obtenerTarifaIndividualUsuario(ctx.residency, ctx.user)
     : null
 
+  const paypalConfigurado = estaPayPalConfigurado()
+  const paypalClientId = obtenerPayPalClientId()
+  const paypalEnv: 'sandbox' | 'live' =
+    (process.env.PAYPAL_ENV ?? 'sandbox').trim().toLowerCase() === 'live' ? 'live' : 'sandbox'
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-4 md:p-8">
-      <div className="max-w-md mx-auto space-y-5">
+      <div className={`${onboardingBillingPendiente ? 'max-w-lg' : 'max-w-md'} mx-auto space-y-5`}>
         <div>
-          {!cambioObligatorio && (
+          {!bloqueoDashboard && (
             <Link
               href="/dashboard"
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline mb-2"
@@ -76,8 +92,14 @@ export default async function PerfilPage({
               ← Volver a la Página Principal
             </Link>
           )}
-          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Mi Perfil</h1>
-          <p className="text-sm text-slate-500">Configuración de cuenta y suscripción</p>
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+            {onboardingBillingPendiente ? 'Activación de Cuenta' : 'Mi Perfil'}
+          </h1>
+          <p className="text-sm text-slate-500">
+            {onboardingBillingPendiente
+              ? 'Completa ambos pasos obligatorios para entrar al sistema'
+              : 'Configuración de cuenta y suscripción'}
+          </p>
         </div>
 
         {recienActualizada && (
@@ -99,18 +121,31 @@ export default async function PerfilPage({
           </div>
         )}
 
-        {cambioObligatorio && (
+        {(cambioObligatorio || onboardingBillingPendiente) && (
           <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-xl space-y-2">
             <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-              Cambio de contraseña temporal obligatorio
+              {onboardingBillingPendiente
+                ? 'Pasos obligatorios de primer inicio de sesión'
+                : 'Cambio de contraseña temporal obligatorio'}
             </p>
-            <p className="text-xs text-amber-800 dark:text-amber-300">
-              Define tu contraseña personal y acepta las condiciones legales para entrar al panel principal. Una vez dentro, encontrarás un aviso pendiente en <strong>Notificaciones</strong> para configurar tu Recuperación Autónoma de Cuenta (o puedes completarla aquí mismo abajo).
-            </p>
+            {onboardingBillingPendiente ? (
+              <ol className="text-xs text-amber-800 dark:text-amber-300 space-y-1 list-decimal list-inside">
+                <li className={cambioObligatorio ? 'font-bold' : 'line-through opacity-75'}>
+                  Cambiar tu contraseña temporal{cambioObligatorio ? ' (pendiente)' : ' (completado)'}
+                </li>
+                <li className={!cambioObligatorio ? 'font-bold' : ''}>
+                  Elegir plan (1 mes, 3 meses, 6 meses o 1 año) y registrar tu tarjeta o PayPal ($1.00 USD pago por registro + {evalOnboarding.config.trialDays} días gratis)
+                </li>
+              </ol>
+            ) : (
+              <p className="text-xs text-amber-800 dark:text-amber-300">
+                Define tu contraseña personal y acepta las condiciones legales para entrar al panel principal. Una vez dentro, encontrarás un aviso pendiente en <strong>Notificaciones</strong> para configurar tu Recuperación Autónoma de Cuenta (o puedes completarla aquí mismo abajo).
+              </p>
+            )}
           </div>
         )}
 
-        {!cambioObligatorio && ctx.residency && ctx.suscripcion && !ctx.esSuperAdmin && (
+        {!bloqueoDashboard && ctx.residency && ctx.suscripcion && !ctx.esSuperAdmin && (
           <div className="bg-white dark:bg-slate-800 p-5 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -187,18 +222,43 @@ export default async function PerfilPage({
             )}
           </div>
 
+          {onboardingBillingPendiente && (
+            <p className="text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 mb-1">
+              Paso 1 de 2
+            </p>
+          )}
           <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-4">
             Cambiar Contraseña
           </h2>
 
-          <FormularioCambiarPassword requiereAceptacionLegal={!aceptacionLegal.aceptada} />
+          <FormularioCambiarPassword
+            requiereAceptacionLegal={!aceptacionLegal.aceptada}
+            bloquearSalidaDashboard={onboardingBillingPendiente}
+          />
 
-          <div className="mt-6 p-3.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-            <p className="text-xs text-blue-800 dark:text-blue-300 text-center">
-              ¿Quieres evitar depender de un administrador si olvidas tu clave? Activa abajo tus métodos privados de recuperación autónoma.
-            </p>
-          </div>
+          {!onboardingBillingPendiente && (
+            <div className="mt-6 p-3.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+              <p className="text-xs text-blue-800 dark:text-blue-300 text-center">
+                ¿Quieres evitar depender de un administrador si olvidas tu clave? Activa abajo tus métodos privados de recuperación autónoma.
+              </p>
+            </div>
+          )}
         </div>
+
+        {onboardingBillingPendiente && ctx.residency && (
+          <OnboardingPlanPayPalStep
+            monthlyPriceUsd={evalOnboarding.monthlyPriceUsd}
+            registrationFeeUsd={evalOnboarding.config.registrationFeeUsd}
+            trialDays={evalOnboarding.config.trialDays}
+            residencyName={ctx.residency.name}
+            esPlanUnico={evalOnboarding.esPlanUnico}
+            esIndividual={evalOnboarding.scope === 'INDIVIDUAL'}
+            paypalClientId={paypalClientId}
+            paypalConfigurado={paypalConfigurado}
+            paypalEnv={paypalEnv}
+            habilitado={!cambioObligatorio}
+          />
+        )}
 
         <ConfiguracionRecuperacionCuenta
           initialState={estadoRecuperacion}

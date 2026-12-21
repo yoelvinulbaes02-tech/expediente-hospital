@@ -9,6 +9,7 @@ import {
   esUsuarioModeloDemo,
   verificarResidenciaModeloCookie,
 } from '@/lib/modelo-demo-bootstrap'
+import { esModoPersonalUnico } from '@/lib/especialidad-clinica'
 import type { BillingMode, InterfaceMode, PlanStatus, Prisma, Residency, User } from '@/generated/prisma'
 
 const DIAS_GRACIA = 5
@@ -99,6 +100,7 @@ export type ContextoResidencia = {
   interfaceMode: InterfaceMode
   esModeloDemo?: boolean
   modeloCookieSeleccionada?: boolean
+  adminSoloGestion?: boolean
 }
 
 export function evaluarPlanEstado({
@@ -589,6 +591,12 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
     residency = await normalizarModoResidencia(residency)
   }
 
+  let adminSoloGestion = false
+  if (user.role === 'ADMIN' && !esModelo && !esModoPersonalUnico(residency)) {
+    const usuariosActivos = await contarUsuariosActivosResidencia(residency.id)
+    adminSoloGestion = usuariosActivos > 2
+  }
+
   return {
     user,
     residency,
@@ -597,6 +605,7 @@ export async function obtenerContextoResidencia(): Promise<ContextoResidencia | 
     interfaceMode: residency.interfaceMode,
     esModeloDemo: esModelo,
     modeloCookieSeleccionada,
+    adminSoloGestion,
   }
 }
 

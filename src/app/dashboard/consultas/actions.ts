@@ -1,6 +1,5 @@
 'use server'
 
-import { randomInt } from 'crypto'
 import { prisma } from '@/lib/prisma'
 import { logAudit } from '@/lib/audit'
 import { ROLES_CLINICOS, ROLES_MEDICOS } from '@/lib/permisos'
@@ -26,7 +25,11 @@ import { esResidenciaPsiquiatria } from '@/lib/psiquiatria-bootstrap'
 import {
   PSIQUIATRIA_CONSULTATION_TYPES,
   PSIQUIATRIA_SEDE_KEYS,
+  construirExpedienteClinica,
+  extraerNumeroExpedienteSede,
   extraerPsiquiatriaSedes,
+  formatearExpedienteClinica,
+  normalizarSedePsiquiatriaKey,
   obtenerTiposSedePorEspecialidad,
   resolverSedePsiquiatriaDeTipo,
   resolverTipoConsultaPsiquiatria,
@@ -37,12 +40,14 @@ import {
 } from '@/lib/psiquiatria-sedes'
 import {
   esModoPersonalUnico,
+  esPlantillaConsultaBase,
   esTipoConsultaValidoEspecialidad,
   obtenerTipoConsultaPorDefecto,
   resolverEspecialidadClinica,
   validarTipoConsultaEspecialidad,
 } from '@/lib/especialidad-clinica'
 import { obtenerContextoResidencia, verificarEscrituraResidencia } from '@/lib/tenant'
+import { evaluarOnboardingBillingPendiente } from '@/lib/onboarding-billing'
 import { revalidatePath } from 'next/cache'
 
 const ESTADOS_VALIDOS = ['PROGRAMADA', 'EN_SALA', 'EN_CONSULTA', 'COMPLETADA', 'CANCELADA'] as const
@@ -52,6 +57,20 @@ async function exigirAccesoConsulta(consultationId?: string) {
   if (!ctx?.user) throw new Error('Sesión expirada')
   if (ctx.user.mustChangePassword) {
     throw new Error('Debes cambiar tu contraseña temporal antes de continuar.')
+  }
+  const evalOnboarding = await evaluarOnboardingBillingPendiente({
+    residency: ctx.residency,
+    user: ctx.user,
+    esSuperAdmin: ctx.esSuperAdmin,
+    esModeloDemo: ctx.esModeloDemo,
+  })
+  if (evalOnboarding.pendiente) {
+    throw new Error('Debes elegir tu plan y registrar tarjeta o PayPal antes de continuar.')
+  }
+  if (ctx.adminSoloGestion) {
+    throw new Error(
+      'Tu cuenta de Administrador en residencias con más de 2 usuarios es solo para gestión (usuarios, auditoría y pagos grupales). No puedes modificar pacientes ni expedientes.'
+    )
   }
   if (!ROLES_CLINICOS.includes(ctx.user.role)) {
     throw new Error('No tienes permisos clínicos para modificar consultas.')
@@ -124,7 +143,7 @@ export async function crearConsulta(formData: FormData): Promise<{
 
     const esPsiquiatria = ctx.interfaceMode === 'PSIQUIATRIA'
     const especialidad = resolverEspecialidadClinica(ctx.residency)
-    const esConsultaUnico = especialidad === 'CONSULTA_UNICO'
+    const esConsultaUnico = esPlantillaConsultaBase(especialidad)
     const patientMode = String(formData.get('patientMode') ?? 'new')
     const visitType = String(formData.get('visitType') ?? 'Primera vez').trim() || 'Primera vez'
     const consultationTypeRaw = String(
@@ -269,43 +288,28 @@ export async function crearConsulta(formData: FormData): Promise<{
           })
         }
       } else {
-        const esAutoExp = especialidad === 'NEUROLOGIA' || especialidad === 'CONSULTA_UNICO'
+        const sedeRawInput = String(formData.get('sede') ?? '').trim()
+        const sedePaciente: PsiquiatriaSedeKey = sedeRawInput
+          ? normalizarSedePsiquiatriaKey(sedeRawInput)
+          : resolverSedePsiquiatriaDeTipo(consultationType)
+        const esAutoExp = expInput.length === 0 || esConsultaUnico || especialidad === 'NEUROLOGIA'
 
-        const generarSiguienteExpedienteAscendente = async (offset = 0) => {
+        const generarSiguienteExpedientePorClinica = async (offset = 0) => {
           const existentes = await prisma.patient.findMany({
             where: { residencyId },
             select: { expedienteNumber: true },
           })
           let maxNum = 0
           for (const row of existentes) {
-            const trimmed = (row.expedienteNumber ?? '').trim()
-            if (/^\d+$/.test(trimmed)) {
-              const n = parseInt(trimmed, 10)
-              if (Number.isFinite(n) && n > maxNum) maxNum = n
-            }
+            const n = extraerNumeroExpedienteSede(row.expedienteNumber, sedePaciente)
+            if (n !== null && n > maxNum) maxNum = n
           }
-          return String(maxNum + 1 + offset)
-        }
-
-        const generarExpedienteUnico = async () => {
-          const anio = new Date().getFullYear()
-          const prefijo = 'CON'
-          for (let intento = 0; intento < 8; intento++) {
-            const candidato = `${prefijo}-${anio}-${randomInt(1000, 10000)}`
-            const existe = await prisma.patient.findFirst({
-              where: { residencyId, expedienteNumber: candidato },
-              select: { id: true },
-            })
-            if (!existe) return candidato
-          }
-          return `${prefijo}-${anio}-${String(Date.now()).slice(-6)}`
+          return construirExpedienteClinica(sedePaciente, maxNum + 1 + offset)
         }
 
         let expedienteNumber = esAutoExp
-          ? await generarSiguienteExpedienteAscendente(0)
-          : expInput
-            ? expInput
-            : await generarExpedienteUnico()
+          ? await generarSiguienteExpedientePorClinica(0)
+          : construirExpedienteClinica(sedePaciente, expInput)
 
         if (!esAutoExp) {
           const duplicado = await prisma.patient.findFirst({
@@ -313,7 +317,10 @@ export async function crearConsulta(formData: FormData): Promise<{
             select: { id: true },
           })
           if (duplicado) {
-            return { ok: false, error: `Ya existe un paciente con el expediente ${expedienteNumber}.` }
+            return {
+              ok: false,
+              error: `Ya existe un paciente con el expediente ${formatearExpedienteClinica(expedienteNumber)} en esta clínica.`,
+            }
           }
         }
 
@@ -336,7 +343,7 @@ export async function crearConsulta(formData: FormData): Promise<{
               break
             } catch (createErr: unknown) {
               if ((createErr as { code?: string })?.code === 'P2002' && intento < 9) {
-                expedienteNumber = await generarSiguienteExpedienteAscendente(intento + 1)
+                expedienteNumber = await generarSiguienteExpedientePorClinica(intento + 1)
                 continue
               }
               throw createErr
@@ -363,7 +370,7 @@ export async function crearConsulta(formData: FormData): Promise<{
             if ((createErr as { code?: string })?.code === 'P2002') {
               return {
                 ok: false,
-                error: `Ya existe un paciente con el expediente ${expedienteNumber}.`,
+                error: `Ya existe un paciente con el expediente ${formatearExpedienteClinica(expedienteNumber)} en esta clínica.`,
               }
             }
             throw createErr
@@ -737,7 +744,7 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
 
     const firstName = String(formData.get('firstName') ?? '').trim()
     const lastName = String(formData.get('lastName') ?? '').trim()
-    const expedienteNumber = String(formData.get('expedienteNumber') ?? '').trim()
+    const expedienteNumberRaw = String(formData.get('expedienteNumber') ?? '').trim()
     const ageRaw = String(formData.get('age') ?? '').trim()
     const age = ageRaw ? parseInt(ageRaw, 10) : null
     const sex = String(formData.get('sex') ?? 'Femenino').trim() || 'Femenino'
@@ -759,7 +766,9 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
       return { ok: false, error: 'El nombre y apellido deben tener al menos 2 caracteres.' }
     }
 
-    if (expedienteNumber.length < 1) {
+    const sedeConsulta = resolverSedePsiquiatriaDeTipo(consulta.consultationType)
+    const expedienteNumber = construirExpedienteClinica(sedeConsulta, expedienteNumberRaw)
+    if (expedienteNumberRaw.length < 1) {
       return { ok: false, error: 'El número de expediente es obligatorio.' }
     }
 
@@ -787,7 +796,10 @@ export async function guardarDatosPacienteConsulta(formData: FormData): Promise<
         select: { id: true },
       })
       if (duplicado) {
-        return { ok: false, error: `Ya existe otro paciente con el expediente ${expedienteNumber}.` }
+        return {
+          ok: false,
+          error: `Ya existe otro paciente con el expediente ${formatearExpedienteClinica(expedienteNumber)} en esta clínica.`,
+        }
       }
     }
 
@@ -1151,7 +1163,7 @@ export async function iniciarNuevaAtencionConsulta(
         consulta.consultationType?.endsWith('· Sede 3'))
     const tipoConsultaNueva = esPsiquiatria
       ? resolverTipoConsultaPsiquiatria(consulta.consultationType)
-      : espNueva === 'CONSULTA_UNICO' || esSedeMarkerNueva
+      : esPlantillaConsultaBase(espNueva) || esSedeMarkerNueva
         ? resolverTipoConsultaSedeEspecialidad(consulta.consultationType, espNueva)
         : consulta.consultationType || obtenerTipoConsultaPorDefecto(espNueva)
 
@@ -1986,13 +1998,15 @@ export async function actualizarExpedienteRapidoConsulta(
   try {
     const { ctx, consulta } = await exigirAccesoConsulta(consultationId)
     if (!consulta) return { ok: false, error: 'Expediente no encontrado.' }
-    const nuevoExp = expedienteNumberRaw.trim()
-    if (!nuevoExp) {
+    const nuevoExpVisible = expedienteNumberRaw.trim()
+    if (!nuevoExpVisible) {
       return { ok: false, error: 'El número de expediente no puede estar vacío.' }
     }
-    if (nuevoExp.length > 50) {
-      return { ok: false, error: 'Máximo 50 caracteres para el expediente.' }
+    if (nuevoExpVisible.length > 45) {
+      return { ok: false, error: 'Máximo 45 caracteres para el expediente.' }
     }
+    const sedeConsulta = resolverSedePsiquiatriaDeTipo(consulta.consultationType)
+    const nuevoExp = construirExpedienteClinica(sedeConsulta, nuevoExpVisible)
 
     const pacienteActual = await prisma.patient.findUnique({
       where: { id: consulta.patientId },
@@ -2001,7 +2015,7 @@ export async function actualizarExpedienteRapidoConsulta(
     if (!pacienteActual) return { ok: false, error: 'Paciente no encontrado.' }
     const previo = pacienteActual.expedienteNumber
     if (previo === nuevoExp) {
-      return { ok: true, expedienteNumber: nuevoExp }
+      return { ok: true, expedienteNumber: formatearExpedienteClinica(nuevoExp) }
     }
 
     const existente = await prisma.patient.findFirst({
@@ -2013,7 +2027,10 @@ export async function actualizarExpedienteRapidoConsulta(
       select: { id: true },
     })
     if (existente) {
-      return { ok: false, error: `Ya existe otro paciente con el expediente "${nuevoExp}".` }
+      return {
+        ok: false,
+        error: `Ya existe otro paciente con el expediente "${formatearExpedienteClinica(nuevoExp)}" en esta clínica.`,
+      }
     }
 
     await prisma.patient.update({
@@ -2039,7 +2056,7 @@ export async function actualizarExpedienteRapidoConsulta(
 
     revalidatePath('/dashboard')
     revalidatePath(`/dashboard/consultas/${consultationId}`)
-    return { ok: true, expedienteNumber: nuevoExp }
+    return { ok: true, expedienteNumber: formatearExpedienteClinica(nuevoExp) }
   } catch (e: unknown) {
     return {
       ok: false,

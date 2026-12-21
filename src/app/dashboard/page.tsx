@@ -10,6 +10,7 @@ import { ModeloDemoHub } from '@/components/ModeloDemoHub'
 import { ArrowLeftRight, Bell, ChevronDown, FileUp, History } from 'lucide-react'
 import { ROLES_CLINICOS } from '@/lib/permisos'
 import { obtenerContextoResidencia } from '@/lib/tenant'
+import { evaluarOnboardingBillingPendiente } from '@/lib/onboarding-billing'
 import { verificarAccesoImportador } from '@/lib/importer-permissions'
 import { registrarCierreSesionNonce } from '@/lib/session-control'
 import {
@@ -66,6 +67,7 @@ import {
 } from '@/lib/medicina-interna-constants'
 import {
   esModoPersonalUnico,
+  esPlantillaConsultaBase,
   extraerPlanModalidad,
   resolverClaveTemaInterfaz,
   resolverEspecialidadClinica,
@@ -112,6 +114,16 @@ export default async function DashboardPage({
     redirect('/dashboard/plataforma')
   }
 
+  const evalOnboarding = await evaluarOnboardingBillingPendiente({
+    residency: ctx.residency,
+    user: ctx.user,
+    esSuperAdmin: ctx.esSuperAdmin,
+    esModeloDemo: ctx.esModeloDemo,
+  })
+  if (evalOnboarding.pendiente) {
+    redirect('/dashboard/perfil?force=true')
+  }
+
   if (!ctx.residency) {
     redirect('/login')
   }
@@ -120,7 +132,8 @@ export default async function DashboardPage({
   const suscripcion = ctx.suscripcion
   const suscripcionBloqueada = suscripcion?.bloqueada ?? false
   const permImportador = await verificarAccesoImportador(ctx)
-  const puedeImportarDatos = permImportador.allowed && !permImportador.isSuperAdmin
+  const puedeImportarDatos =
+    permImportador.allowed && !permImportador.isSuperAdmin && !ctx.adminSoloGestion
 
   const { doc, vista, cerrada, sede, modelos, area } = await searchParams
   const mostrarSelectorModelo = Boolean(
@@ -244,7 +257,7 @@ export default async function DashboardPage({
   const esModoCardiologia = ctx.interfaceMode === 'CARDIOLOGIA'
   const esModoQuirurgicoBase = esModoCirugia || esModoOrtopedia
   const especialidadClinica = resolverEspecialidadClinica(residency)
-  const esConsultaUnico = esModoConsultas && especialidadClinica === 'CONSULTA_UNICO'
+  const esConsultaUnico = esModoConsultas && esPlantillaConsultaBase(especialidadClinica)
   const esEstiloUnico = esModoPsiquiatria || esConsultaUnico
   const usaSedesMultiples =
     esModoPsiquiatria || (esModoConsultas && usaSedesMultiplesEspecialidad(especialidadClinica))
@@ -277,10 +290,13 @@ export default async function DashboardPage({
   const nombreMedico = ctx.user.fullName || ''
   const emailMedico = ctx.user.email || ''
   const esAdmin = userRole === 'ADMIN'
+  const adminSoloGestion = Boolean(ctx.adminSoloGestion)
   const esPagoIndividual = residency.billingMode === 'INDIVIDUAL' || esPlanUnico
   const puedeVerSuscripcion = esAdmin || esPagoIndividual
-  const puedeRegistrar = ROLES_CLINICOS.includes(userRole) && !suscripcionBloqueada
-  const puedeEditarServicio = (ROLES_CLINICOS.includes(userRole) || esAdmin) && !suscripcionBloqueada
+  const puedeRegistrar =
+    ROLES_CLINICOS.includes(userRole) && !suscripcionBloqueada && !adminSoloGestion
+  const puedeEditarServicio =
+    (ROLES_CLINICOS.includes(userRole) || esAdmin) && !suscripcionBloqueada && !adminSoloGestion
 
   const [episodesBase, doctores, turnosPendientes, consultas, pacientesClinica] = await Promise.all([
     esModoConsultaGeneral || esModoHemodialisis
@@ -1691,6 +1707,39 @@ export default async function DashboardPage({
           </div>
         )}
 
+        {adminSoloGestion && (
+          <div className="mb-5 px-4 py-3.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/90 dark:bg-indigo-950/35 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-indigo-950 dark:text-indigo-100">
+                Cuenta de Administrador · Solo gestión (residencia con más de 2 usuarios)
+              </p>
+              <p className="text-[11px] text-indigo-800 dark:text-indigo-300 mt-0.5">
+                Puedes gestionar usuarios, auditorías y pagos grupales. Los pacientes y expedientes clínicos están en modo solo lectura.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                href="/dashboard/usuarios"
+                className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold whitespace-nowrap transition-colors"
+              >
+                Usuarios
+              </Link>
+              <Link
+                href="/dashboard/auditoria"
+                className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-900 dark:text-indigo-100 text-xs font-bold whitespace-nowrap transition-colors"
+              >
+                Auditoría
+              </Link>
+              <Link
+                href="/dashboard/suscripcion"
+                className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-slate-900 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-900 dark:text-indigo-100 text-xs font-bold whitespace-nowrap transition-colors"
+              >
+                Pagos grupales
+              </Link>
+            </div>
+          </div>
+        )}
+
         {esModoConsultaGeneral ? (
           <ConsultasDashboard
             consultas={consultasSerializadas}
@@ -1699,7 +1748,7 @@ export default async function DashboardPage({
             residencyId={residency.id}
             residencyName={residency.name}
             specialty={residency.specialty}
-            puedeRenombrar={esAdmin || ctx.esModeloDemo || ctx.esSuperAdmin}
+            puedeRenombrar={(esAdmin && !adminSoloGestion) || ctx.esModeloDemo || ctx.esSuperAdmin}
             puedeRegistrar={puedeRegistrar}
             suscripcionBloqueada={suscripcionBloqueada}
             consultaRecienCerrada={cerrada === '1'}

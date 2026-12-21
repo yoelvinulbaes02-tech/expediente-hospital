@@ -23,6 +23,7 @@ export default async function NuevoPacientePage({
   if (!ctx?.user) redirect('/login')
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
   if (!ctx.residency) redirect('/dashboard')
+  if (ctx.adminSoloGestion) redirect('/dashboard')
 
   const { tipo, area } = await searchParams
   const tipoInicial = tipo === 'interconsulta' ? 'interconsulta' : 'propio'

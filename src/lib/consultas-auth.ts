@@ -779,8 +779,10 @@ export function puedeEditarNotasConsulta(
     email: string
     role: string
   },
-  esPsiquiatria = false
+  esPsiquiatria = false,
+  adminSoloGestion = false
 ): boolean {
+  if (adminSoloGestion) return false
   if (!ROLES_CLINICOS_CONSULTA.includes(user.role)) return false
   if (esPsiquiatria) return true
 

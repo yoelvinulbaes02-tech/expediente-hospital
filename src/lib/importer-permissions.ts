@@ -64,6 +64,10 @@ export async function verificarAccesoImportador(
     return { allowed: false, reason: 'forbidden' }
   }
 
+  if (ctx.adminSoloGestion) {
+    return { allowed: false, reason: 'forbidden' }
+  }
+
   if (ctx.suscripcion?.bloqueada) {
     return { allowed: false, reason: 'subscription_blocked' }
   }

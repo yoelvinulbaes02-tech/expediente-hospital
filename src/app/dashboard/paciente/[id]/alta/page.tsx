@@ -11,7 +11,10 @@ export default async function AltaPage({ params }: { params: Promise<{ id: strin
   if (ctx.user.mustChangePassword) redirect('/dashboard/perfil?force=true')
 
   const role = String(ctx.user.role)
-  if (!ROLES_MEDICOS.includes(role) && role !== 'ADMIN' && role !== 'SUPERADMIN') {
+  if (
+    ctx.adminSoloGestion ||
+    (!ROLES_MEDICOS.includes(role) && role !== 'ADMIN' && role !== 'SUPERADMIN')
+  ) {
     redirect('/dashboard')
   }
 

@@ -861,7 +861,7 @@ export function ListaPacientes({
           )}
         </div>
 
-        {esEmergencia ? null : areaGuardia !== 'biopsias' ? (
+        {esEmergencia || !puedeMarcarTareas ? null : areaGuardia !== 'biopsias' ? (
           <Link
             href={
               areaGuardia === 'interconsulta'

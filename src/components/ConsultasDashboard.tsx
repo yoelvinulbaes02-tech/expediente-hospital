@@ -25,6 +25,7 @@ import {
 } from '@/lib/consultas-auth'
 import {
   type EspecialidadClinica,
+  esPlantillaConsultaBase,
   obtenerEtiquetaConsultaEspecialidad,
   obtenerTipoConsultaPorDefecto,
   obtenerTiposConsultaPorEspecialidad,
@@ -32,6 +33,7 @@ import {
 import {
   DEFAULT_PSIQUIATRIA_SEDES,
   PSIQUIATRIA_SEDE_KEYS,
+  formatearExpedienteClinica,
   obtenerTiposSedePorEspecialidad,
   resolverSedePsiquiatriaDeTipo,
   type PsiquiatriaSedeKey,
@@ -310,7 +312,8 @@ export function ConsultasDashboard({
     especialidad ?? (esPsiquiatria ? 'PSIQUIATRIA' : 'NEFROLOGIA')
   const esNeurologia = esp === 'NEUROLOGIA'
   const esCosmiatria = esp === 'COSMIATRIA'
-  const esConsultaUnico = esp === 'CONSULTA_UNICO'
+  const esConsultaMedicinaInterna = esp === 'CONSULTA_MEDICINA_INTERNA'
+  const esConsultaUnico = esPlantillaConsultaBase(esp)
   const esEstiloUnico = esPsiquiatria || esConsultaUnico
   const usaSedesMultiples = esEstiloUnico || esNeurologia
   const puedeEditarArchivado = esPersonalUnico || esEstiloUnico
@@ -1417,7 +1420,7 @@ export function ConsultasDashboard({
                       {alerta.consulta.patient.firstName} {alerta.consulta.patient.lastName}
                     </strong>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      Exp: {alerta.consulta.patient.expedienteNumber}
+                      Exp: {formatearExpedienteClinica(alerta.consulta.patient.expedienteNumber)}
                       {alerta.consulta.patient.phone
                         ? ` · Tel: ${alerta.consulta.patient.phone}`
                         : ''}
@@ -1493,6 +1496,7 @@ export function ConsultasDashboard({
           action={handleCrearConsulta}
           className="bg-white dark:bg-slate-800 border border-teal-200 dark:border-teal-800 rounded-xl p-5 space-y-5"
         >
+          <input type="hidden" name="sede" value={sedeActiva} />
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               {esEstiloUnico ? 'Registrar Consulta / Cita' : `Registrar ${etiquetaConsulta} / Cita`}
@@ -1602,7 +1606,7 @@ export function ConsultasDashboard({
                   <option value="">Elige un paciente de la clínica...</option>
                   {catalogoPacientes.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.firstName} {p.lastName} · Exp: {p.expedienteNumber}
+                      {p.firstName} {p.lastName} · Exp: {formatearExpedienteClinica(p.expedienteNumber)}
                       {p.phone ? ` · Tel: ${p.phone}` : ''}
                     </option>
                   ))}
@@ -1660,7 +1664,7 @@ export function ConsultasDashboard({
                 <div className="sm:col-span-2 md:col-span-3 px-3.5 py-2.5 rounded-lg border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/40 text-xs text-teal-950 dark:text-teal-100">
                   <strong>Coincidencia encontrada:</strong>{' '}
                   {coincidenciasNombre.exacto.firstName} {coincidenciasNombre.exacto.lastName} (Exp:{' '}
-                  {coincidenciasNombre.exacto.expedienteNumber}). Se conservarán sus antecedentes y alergias previas.
+                  {formatearExpedienteClinica(coincidenciasNombre.exacto.expedienteNumber)}). Se conservarán sus antecedentes y alergias previas.
                 </div>
               )}
 
@@ -1679,7 +1683,7 @@ export function ConsultasDashboard({
                           <strong>
                             {pac.firstName} {pac.lastName}
                           </strong>{' '}
-                          · Exp: {pac.expedienteNumber}
+                          · Exp: {formatearExpedienteClinica(pac.expedienteNumber)}
                           {pac.age !== null ? ` · ${pac.age} años` : ''}
                         </span>
                         <button
@@ -1954,13 +1958,15 @@ export function ConsultasDashboard({
                 placeholder={
                   esPsiquiatria
                     ? 'Ej. Insomnio, ansiedad, seguimiento terapéutico...'
-                    : esConsultaUnico
-                      ? 'Ej. Motivo principal de consulta o seguimiento...'
-                      : esNeurologia
-                        ? 'Ej. Migraña, epilepsia, vértigo, temblor, neuropatía, control de ACV...'
-                        : esCosmiatria
-                          ? 'Ej. Evaluación facial, limpieza profunda, melasma, acné, rejuvenecimiento...'
-                          : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
+                    : esConsultaMedicinaInterna
+                      ? 'Ej. Control de hipertensión arterial, diabetes mellitus, evaluación integral...'
+                      : esConsultaUnico
+                        ? 'Ej. Motivo principal de consulta o seguimiento...'
+                        : esNeurologia
+                          ? 'Ej. Migraña, epilepsia, vértigo, temblor, neuropatía, control de ACV...'
+                          : esCosmiatria
+                            ? 'Ej. Evaluación facial, limpieza profunda, melasma, acné, rejuvenecimiento...'
+                            : 'Ej. Control de hipertensión arterial, enfermedad renal crónica, hematuria...'
                 }
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
               />
@@ -2068,7 +2074,7 @@ export function ConsultasDashboard({
                           {c.patient.firstName} {c.patient.lastName}
                         </strong>
                         <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                          Exp: {c.patient.expedienteNumber}
+                          Exp: {formatearExpedienteClinica(c.patient.expedienteNumber)}
                           {c.patient.phone ? ` · Tel: ${c.patient.phone}` : ''}
                         </span>
                       </div>
@@ -2111,7 +2117,7 @@ export function ConsultasDashboard({
                         {c.patient.firstName} {c.patient.lastName}
                       </strong>
                       <span className="text-slate-500 dark:text-slate-400 ml-2 tabular-nums">
-                        Exp: {c.patient.expedienteNumber}
+                        Exp: {formatearExpedienteClinica(c.patient.expedienteNumber)}
                       </span>
                     </div>
                     <Link
@@ -2200,7 +2206,7 @@ export function ConsultasDashboard({
                     {c.patient.firstName} {c.patient.lastName}
                   </h3>
                   <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    Exp: {c.patient.expedienteNumber}
+                    Exp: {formatearExpedienteClinica(c.patient.expedienteNumber)}
                     {c.patient.age !== null ? ` · ${c.patient.age} años` : ''}
                     {c.patient.phone ? ` · Tel: ${c.patient.phone}` : ''}
                   </span>
@@ -2413,7 +2419,7 @@ export function ConsultasDashboard({
                             {listaPaciente.length === 1 ? '' : 's'}
                           </span>
                           <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                            Exp: {patient.expedienteNumber}
+                            Exp: {formatearExpedienteClinica(patient.expedienteNumber)}
                             {patient.age !== null ? ` · ${patient.age} años` : ''}
                           </span>
                         </div>

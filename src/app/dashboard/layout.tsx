@@ -2,7 +2,9 @@ import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { auth } from '@/auth'
 import { obtenerContextoResidencia } from '@/lib/tenant'
+import { evaluarOnboardingBillingPendiente } from '@/lib/onboarding-billing'
 import { SessionTimeout } from '@/components/SessionTimeout'
+import { OnboardingBillingGuard } from '@/components/OnboardingBillingGuard'
 
 const PREFIJOS_COOKIE_SESION = [
   'authjs.session-token',
@@ -39,10 +41,20 @@ export default async function DashboardLayout({
     redirect('/login')
   }
 
+  const evalOnboarding = await evaluarOnboardingBillingPendiente({
+    residency: ctx.residency,
+    user: ctx.user,
+    esSuperAdmin: ctx.esSuperAdmin,
+    esModeloDemo: ctx.esModeloDemo,
+  })
+  const onboardingGateActivo = ctx.user.mustChangePassword || evalOnboarding.pendiente
+
   return (
     <>
       <SessionTimeout />
-      {children}
+      <OnboardingBillingGuard active={onboardingGateActivo}>
+        {children}
+      </OnboardingBillingGuard>
     </>
   )
 }

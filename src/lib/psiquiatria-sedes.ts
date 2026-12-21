@@ -30,26 +30,96 @@ export const CONSULTA_UNICO_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey, strin
   sede3: 'Consulta · Sede 3',
 }
 
+export const MEDICINA_INTERNA_SEDE_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey, string> = {
+  sede1: 'Consulta de Medicina Interna',
+  sede2: 'Medicina Interna · Sede 2',
+  sede3: 'Medicina Interna · Sede 3',
+}
+
 export const NEUROLOGIA_SEDE_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey, string> = {
   sede1: 'Consulta neurológica general',
   sede2: 'Neurología · Sede 2',
   sede3: 'Neurología · Sede 3',
 }
 
+export const COSMIATRIA_SEDE_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey, string> = {
+  sede1: 'Consulta de Medicina Estética',
+  sede2: 'Medicina Estética · Sede 2',
+  sede3: 'Medicina Estética · Sede 3',
+}
+
+export const CONSULTAS_GENERALES_SEDE_CONSULTATION_TYPES: Record<PsiquiatriaSedeKey, string> = {
+  sede1: 'Consulta externa general',
+  sede2: 'Consulta · Sede 2',
+  sede3: 'Consulta · Sede 3',
+}
+
 export function usaSedesMultiplesEspecialidad(especialidad?: string | null): boolean {
   return (
     especialidad === 'PSIQUIATRIA' ||
     especialidad === 'CONSULTA_UNICO' ||
-    especialidad === 'NEUROLOGIA'
+    especialidad === 'CONSULTA_MEDICINA_INTERNA' ||
+    especialidad === 'NEUROLOGIA' ||
+    especialidad === 'COSMIATRIA' ||
+    especialidad === 'GENERAL' ||
+    especialidad === 'NEFROLOGIA' ||
+    !especialidad
   )
 }
 
 export function obtenerTiposSedePorEspecialidad(
   especialidad?: string | null
 ): Record<PsiquiatriaSedeKey, string> {
+  if (especialidad === 'CONSULTA_MEDICINA_INTERNA') return MEDICINA_INTERNA_SEDE_CONSULTATION_TYPES
   if (especialidad === 'CONSULTA_UNICO') return CONSULTA_UNICO_CONSULTATION_TYPES
   if (especialidad === 'NEUROLOGIA') return NEUROLOGIA_SEDE_CONSULTATION_TYPES
-  return PSIQUIATRIA_CONSULTATION_TYPES
+  if (especialidad === 'COSMIATRIA') return COSMIATRIA_SEDE_CONSULTATION_TYPES
+  if (especialidad === 'PSIQUIATRIA') return PSIQUIATRIA_CONSULTATION_TYPES
+  return CONSULTAS_GENERALES_SEDE_CONSULTATION_TYPES
+}
+
+export function obtenerPrefijoExpedienteSede(sede: PsiquiatriaSedeKey): string {
+  if (sede === 'sede2') return 'S2-'
+  if (sede === 'sede3') return 'S3-'
+  return ''
+}
+
+export function construirExpedienteClinica(
+  sede: PsiquiatriaSedeKey,
+  numero: number | string
+): string {
+  const limpio = String(numero ?? '').trim()
+  if (!limpio) return ''
+  // Si ya trae prefijo S2-/S3- explícito, conservarlo sin duplicar
+  if (/^S[23]-/i.test(limpio)) return limpio.toUpperCase()
+  const prefijo = obtenerPrefijoExpedienteSede(sede)
+  return prefijo ? `${prefijo}${limpio}` : limpio
+}
+
+export function formatearExpedienteClinica(expedienteNumber?: string | null): string {
+  const val = (expedienteNumber ?? '').trim()
+  if (!val) return ''
+  return val.replace(/^S[23]-/i, '')
+}
+
+export function extraerNumeroExpedienteSede(
+  expedienteNumber: string | null | undefined,
+  sede: PsiquiatriaSedeKey
+): number | null {
+  const trimmed = (expedienteNumber ?? '').trim()
+  if (!trimmed) return null
+  if (sede === 'sede1') {
+    if (/^\d+$/.test(trimmed)) {
+      const n = parseInt(trimmed, 10)
+      return Number.isFinite(n) && n > 0 ? n : null
+    }
+    return null
+  }
+  const match =
+    sede === 'sede2' ? /^S2-(\d+)$/i.exec(trimmed) : /^S3-(\d+)$/i.exec(trimmed)
+  if (!match) return null
+  const n = parseInt(match[1], 10)
+  return Number.isFinite(n) && n > 0 ? n : null
 }
 
 export function normalizarSedePsiquiatriaKey(raw?: string | null): PsiquiatriaSedeKey {
@@ -63,7 +133,10 @@ export function resolverSedePsiquiatriaDeTipo(consultationType?: string | null):
   if (
     val === PSIQUIATRIA_CONSULTATION_TYPES.sede2 ||
     val === CONSULTA_UNICO_CONSULTATION_TYPES.sede2 ||
+    val === MEDICINA_INTERNA_SEDE_CONSULTATION_TYPES.sede2 ||
     val === NEUROLOGIA_SEDE_CONSULTATION_TYPES.sede2 ||
+    val === COSMIATRIA_SEDE_CONSULTATION_TYPES.sede2 ||
+    val === CONSULTAS_GENERALES_SEDE_CONSULTATION_TYPES.sede2 ||
     val.endsWith('· Sede 2')
   ) {
     return 'sede2'
@@ -71,7 +144,10 @@ export function resolverSedePsiquiatriaDeTipo(consultationType?: string | null):
   if (
     val === PSIQUIATRIA_CONSULTATION_TYPES.sede3 ||
     val === CONSULTA_UNICO_CONSULTATION_TYPES.sede3 ||
+    val === MEDICINA_INTERNA_SEDE_CONSULTATION_TYPES.sede3 ||
     val === NEUROLOGIA_SEDE_CONSULTATION_TYPES.sede3 ||
+    val === COSMIATRIA_SEDE_CONSULTATION_TYPES.sede3 ||
+    val === CONSULTAS_GENERALES_SEDE_CONSULTATION_TYPES.sede3 ||
     val.endsWith('· Sede 3')
   ) {
     return 'sede3'
