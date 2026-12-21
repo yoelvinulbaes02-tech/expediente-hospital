@@ -40,6 +40,12 @@ import {
   type PlatformThemeConfig,
 } from '@/lib/platform-theme'
 import { guardarTemaPlataformaEnDb } from '@/lib/platform-theme-db'
+import {
+  sanitizarUiLayout,
+  type UiLayoutConfig,
+  type UiLayoutStore,
+} from '@/lib/ui-layout-config'
+import { guardarUiLayoutInterfazEnDb } from '@/lib/ui-layout-db'
 import { extraerUsuariosImportador } from '@/lib/importer-permissions'
 
 async function exigirSuperAdmin() {
@@ -1326,6 +1332,118 @@ export async function reiniciarPagosPrueba(): Promise<void> {
           : 'No había transacciones activas para reiniciar.'
       )
   )
+}
+
+export async function guardarUiLayoutInterfazAction(
+  interfaceKey: string,
+  payloadJson: string | null
+): Promise<{
+  ok: boolean
+  error?: string
+  store?: UiLayoutStore
+}> {
+  const superAdmin = await exigirSuperAdmin()
+  const keyClean = String(interfaceKey ?? '').trim()
+  if (!keyClean) {
+    return { ok: false, error: 'Tipo de interfaz inválido.' }
+  }
+  if (!process.env.DATABASE_URL) {
+    return { ok: false, error: 'No hay conexión a base de datos configurada.' }
+  }
+
+  try {
+    const cleanConfig =
+      payloadJson === null ? null : sanitizarUiLayout(JSON.parse(payloadJson) as unknown)
+    const store = await guardarUiLayoutInterfazEnDb(keyClean, cleanConfig, superAdmin.email)
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'update',
+      entity: 'ui_layout_config',
+      entityId: keyClean,
+      newValue: { interfaceKey: keyClean, reset: cleanConfig === null },
+      reason:
+        cleanConfig === null
+          ? `Restauración de diseño recomendado para interfaz ${keyClean}`
+          : `Actualización de diseño y visibilidad de botones para todas las residencias de ${keyClean}`,
+    })
+
+    revalidatePath('/dashboard/plataforma')
+    revalidatePath('/dashboard/paciente', 'layout')
+    return { ok: true, store }
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[guardarUiLayoutInterfazAction]', err)
+    return { ok: false, error: 'No se pudo guardar el diseño de la interfaz.' }
+  }
+}
+
+export async function guardarUiLayoutResidenciaAction(
+  residencyId: string,
+  payloadJson: string | null
+): Promise<{
+  ok: boolean
+  error?: string
+  layout?: UiLayoutConfig | null
+}> {
+  const superAdmin = await exigirSuperAdmin()
+  const idClean = String(residencyId ?? '').trim()
+  if (!idClean) {
+    return { ok: false, error: 'Residencia inválida.' }
+  }
+
+  try {
+    const actual = await prisma.residency.findUnique({
+      where: { id: idClean },
+      select: { id: true, name: true, surgicalStatsExtra: true },
+    })
+    if (!actual) {
+      return { ok: false, error: 'La residencia no existe.' }
+    }
+
+    const cleanConfig =
+      payloadJson === null
+        ? null
+        : {
+            ...sanitizarUiLayout(JSON.parse(payloadJson) as unknown),
+            updatedAt: new Date().toISOString(),
+            updatedBy: superAdmin.email,
+          }
+
+    const nuevoExtra = fusionarSurgicalStatsExtra(actual.surgicalStatsExtra, {
+      uiLayoutConfig: cleanConfig,
+    })
+
+    await prisma.residency.update({
+      where: { id: idClean },
+      data: {
+        surgicalStatsExtra: nuevoExtra as Prisma.InputJsonValue,
+      },
+    })
+
+    await logAudit({
+      actorId: superAdmin.id,
+      actorRole: 'SUPERADMIN',
+      action: 'update',
+      entity: 'ui_layout_config',
+      entityId: idClean,
+      newValue: { residencyId: idClean, reset: cleanConfig === null },
+      reason:
+        cleanConfig === null
+          ? `Se quitó el diseño personalizado de "${actual.name}" (vuelve a heredar la interfaz)`
+          : `Actualización de diseño y visibilidad de botones exclusivo para "${actual.name}"`,
+    })
+
+    revalidatePath('/dashboard/plataforma')
+    revalidatePath(`/dashboard/plataforma/residencia/${idClean}`)
+    revalidatePath('/dashboard/paciente', 'layout')
+    return { ok: true, layout: cleanConfig }
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[guardarUiLayoutResidenciaAction]', err)
+    return { ok: false, error: 'No se pudo guardar el diseño para esta residencia.' }
+  }
 }
 
 export async function guardarTemaPlataformaAction(payloadJson: string): Promise<{

@@ -17,7 +17,10 @@ import {
   extraerMetaModeloDemo,
 } from '@/lib/modelo-demo-bootstrap'
 import { obtenerTemaPlataforma } from '@/lib/platform-theme-db'
+import { obtenerUiLayoutPlataforma } from '@/lib/ui-layout-db'
+import { extraerUiLayoutDeExtra } from '@/lib/ui-layout-config'
 import { SuperAdminThemeStudio } from '@/components/SuperAdminThemeStudio'
+import { SuperAdminLayoutStudio } from '@/components/SuperAdminLayoutStudio'
 import { SuperAdminImporter } from '@/components/SuperAdminImporter'
 import { SuperAdminImporterAccessPanel } from '@/components/SuperAdminImporterAccessPanel'
 import { SuperAdminAdminPasswordResetPanel } from '@/components/SuperAdminAdminPasswordResetPanel'
@@ -39,7 +42,7 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { InputPassword } from '@/components/InputPassword'
 import { ThemeToggle } from '@/components/ThemeToggle'
-import { BarChart3, Bell, CheckCircle2, ChevronDown, Layers, Palette, PlusCircle, ShieldAlert } from 'lucide-react'
+import { BarChart3, Bell, CheckCircle2, ChevronDown, Layers, LayoutTemplate, Palette, PlusCircle, ShieldAlert } from 'lucide-react'
 import {
   marcarPasswordOnboardingUsuario,
   obtenerEstadoRecuperacionUsuario,
@@ -210,6 +213,7 @@ export default async function PlataformaPage({
     todosUsuariosEmail,
     resumenCuentasCompartidas,
     temaActual,
+    uiLayoutStore,
     modeloUsuarioActual,
     usuariosReset,
   ] = await Promise.all([
@@ -324,6 +328,7 @@ export default async function PlataformaPage({
     }),
     obtenerAlertasCuentasCompartidas(),
     obtenerTemaPlataforma(),
+    obtenerUiLayoutPlataforma(),
     prisma.user.findFirst({
       where: {
         isActive: true,
@@ -469,6 +474,13 @@ export default async function PlataformaPage({
           >
             <Palette className="w-3.5 h-3.5" />
             Colores de la App
+          </a>
+          <a
+            href="#diseno-botones"
+            className="hidden md:inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:underline px-2 py-1"
+          >
+            <LayoutTemplate className="w-3.5 h-3.5" />
+            Diseño y Botones
           </a>
           <ThemeToggle />
           <Link
@@ -1031,6 +1043,32 @@ export default async function PlataformaPage({
               }
             })
             .sort((a, b) => a.shortLabel.localeCompare(b.shortLabel, 'es'))}
+        />
+
+        {/* EDITOR DE DISEÑO, POSICIÓN Y VISIBILIDAD DE BOTONES */}
+        <SuperAdminLayoutStudio
+          initialStore={uiLayoutStore}
+          residencies={residencias
+            .filter((r) => {
+              const sel = valorSelectorInterfaz(r)
+              return (
+                sel !== 'CONSULTAS' &&
+                sel !== 'CONSULTAS_NEUROLOGIA' &&
+                sel !== 'CONSULTAS_COSMIATRIA' &&
+                sel !== 'CONSULTAS_UNICO' &&
+                sel !== 'PSIQUIATRIA'
+              )
+            })
+            .map((r) => ({
+              id: r.id,
+              name: r.name,
+              slug: r.slug,
+              interfaceKey: valorSelectorInterfaz(r),
+              interfaceLabel: etiquetaInterfazResidencia(r),
+              isModel: esResidenciaModeloDemo(r.slug, r.surgicalStatsExtra),
+              customLayout: extraerUiLayoutDeExtra(r.surgicalStatsExtra),
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'es'))}
         />
 
         {/* MONITOR ANTI-CUENTAS COMPARTIDAS */}
